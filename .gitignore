@@ -1,0 +1,6 @@
+node_modules
+dist
+tools/out
+tools/tmp
+public/valley
+public/audio

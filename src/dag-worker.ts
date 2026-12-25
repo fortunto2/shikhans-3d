@@ -1,0 +1,27 @@
+// Builds meshes' cluster DAGs (nanite-lib's buildDag) off the main thread, one at a time; a tree variant is grown first (tree-grow.ts).
+// (straight from the module, not the library's index: a worker's bundle takes only what it imports)
+import { buildDag } from './nanite-lib/dag/build.ts';
+import { generateTree } from './tree-grow.ts';
+import type { DagJob, DagReply } from './trees.ts';
+
+// (typed as a worker scope: the project's lib is the DOM's, where `self` is the window)
+const scope = self as unknown as { onmessage: (e: MessageEvent<DagJob>) => void; postMessage(msg: DagReply, transfer?: Transferable[]): void };
+scope.onmessage = async (e) => {
+  const job = e.data;
+  try {
+    if ('grow' in job) {
+      const t = performance.now();
+      const src = generateTree(job.grow);
+      const growMs = performance.now() - t;
+      // (the DAG from a copy: the source meshes go back as they were grown, for the impostor bake)
+      const r = await buildDag({ ...job, bark: structuredClone(src.bark), leaves: structuredClone(src.leaves) });
+      const { bark, leaves } = src;
+      scope.postMessage({ ...r, src, growMs }, [r.vtx.buffer, r.idx.buffer, r.rec.buffer, r.meta.buffer, bark.pos.buffer, bark.nrm.buffer, bark.uv.buffer, bark.idx.buffer, leaves.pos.buffer, leaves.nrm.buffer, leaves.uv.buffer]);
+    } else {
+      const r = await buildDag(job);
+      scope.postMessage(r, [r.vtx.buffer, r.idx.buffer, r.rec.buffer, r.meta.buffer]);
+    }
+  } catch (err) {
+    scope.postMessage({ id: job.id, error: String(err instanceof Error ? (err.stack ?? err) : err) });
+  }
+};

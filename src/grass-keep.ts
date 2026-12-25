@@ -1,0 +1,378 @@
+// The grass's keep test, in compute: one thread per cell of each ring's tiles in view decides whether its blade is
+// drawn (density from the canopy cover, the slope and patch noise, tufts, the rings' cross-fade and morph, behind the
+// camera) and appends the kept ones with what the vertex shader needs (root, height, width, lean, bend, colour) to the
+// ring's list; the ring is one indirect draw of that many blades. It was all in the vertex shader, with every cell's
+// blade drawn and the dropped ones collapsed onto their root: the vertex invocations cost, kept or not (x4 the blades
+// +0.3-0.5 ms on the dev GPU, the same on the forest floor where nearly every blade is dropped).
+import * as THREE from 'three/webgpu';
+import {
+  Fn, If, instanceIndex, uniform, uniformArray, storage, float, vec2, vec3, vec4, int, ivec2, uint, uvec4, hash, sin,
+  cos, mix, clamp, smoothstep, textureLoad, texture, select, sqrt, atomicAdd, atomicStore, atomicLoad,
+} from 'three/tsl';
+import { minU } from './nanite-lib/index.ts';
+import { curve, detailPos } from './planet.ts';
+import { noiseAt } from './noise-map.ts';
+import { standAt } from './meadow/stands.ts';
+import { vetchAt } from './bloom.ts';
+import { channel } from './river/map.ts';
+import { groundNode, reliefNode, normalNode, roadDistanceNode, steepness } from './ground-map.ts';
+import { meadowColourAt } from './terrain.ts';
+import { rootable } from './ground/stone.ts';
+import { floatAsUint, packHalf, packUnorm4 } from './three-gaps.ts';
+import type { Bool, Float, Uint, Vec2, Vec3 } from './types.ts';
+import { SALT } from './seed.ts';
+
+const params = new URLSearchParams(location.search);
+const TOUCH = matchMedia('(pointer: coarse)').matches; // (fewer blades there, each wider: kept slim enough to read as grass)
+/** A blade grows in over this share of its keep chance (`?grassgrow=`, 0 = pops): popping in whole, walking forward
+ * showed grass appearing ahead (the user); over 0.3 of it, blades rose within a metre or two of walking, a band of
+ * them moving along ahead ("a redraw circle": `--sweep=detail` 53 -> 13 jumps on `meadow`, the same image). */
+const GROW = Number(params.get('grassgrow') ?? 0.6);
+const CLUMP = 0.8; // m: the tufts' grid (one jittered centre per cell)
+/** How much the blades gather into tufts where grass is sparse / dense (`?grassclump=sparse,dense`, 0,0 = evenly). */
+const [CLUMP_SPARSE, CLUMP_DENSE] = (params.get('grassclump') ?? '0.88,0.19').split(',').map(Number);
+/**
+ * The share of the blades drawn past THIN_NEAR, live (auto quality's low-end tiers, through `thin` in src/grass.ts, eased): each
+ * blade has its own chance, so the same ones stay in every ring, and the kept ones widen so the ground stays covered (`THIN_WIDEN`,
+ * by the root of the share the ground read paler). Near the viewer it stays full: evenly, at a sixth, the blades at your feet were
+ * chunky; and most blades are further out, a few pixels each. Over a wide band: it moves with the viewer, and over 3-10 m walking
+ * showed it (`--sweep=detail` on `meadow` 38 -> 347 jumps; over this, 38). The laptop's Intel Xe2 spent 5.1 of its 17.4 ms on the grass.
+ */
+export const grassShare = uniform(Number(params.get('grassshare') ?? 1));
+export const grassThin = { target: grassShare.value };
+const THIN_NEAR = [2, 40]; // m: full density to the first, the share from the second
+const THIN_WIDEN = 0.6;
+export const ARGS = 5; // uints of indexed indirect draw args per ring (index count, instances, first index, base vertex, first instance)
+export const BLADE = 2; // uvec4s per kept blade
+
+/** Patches of thicker and thinner grass (0..1). */
+export const patchAt = (p: Vec2): Float => noiseAt(p.mul(0.045), 0).mul(0.5).add(0.5);
+
+/** Where short turf covers the ground (0..1): everywhere off the roads, thinner under the crowns. `cover`: the canopy's. */
+export const turfAt = (p: Vec2, cover: Float): Float => smoothstep(0.1, 0.9, roadDistanceNode(p, 0)).mul(float(1).sub(cover.mul(0.7).min(1)));
+/** The meadow's usual colour (meadowColourAt over green ground). */
+const MEADOW = vec3(0.2, 0.27, 0.088);
+
+/** 0..1 from a whole-cell index and a salt. */
+const cellHash = (c: Vec2, salt: number): Float =>
+  hash(uint(int(c.x).add(1 << 20)).mul(73856093).bitXor(uint(int(c.y).add(1 << 20)).mul(19349663)).add(salt));
+
+/**
+ * The rings share their blades: ring k's cells are 2^k of the first ring's, and the blade of a ring-k cell is the
+ * blade of one of its four ring-(k-1) cells (picked by a hash: `childOf`), down to a cell of the first ring, whose
+ * hash makes the blade (position, height, colour...). So ring k-1, thinning out towards ring k, keeps exactly the
+ * blades ring k has, and where they hand over each blade is drawn by one ring or the other, the same blade: with
+ * blades of their own the rings' hand-overs were bands where one set sank and another rose, sliding along as you
+ * walked (the user: "a line, only visible when moving").
+ */
+const childOf = (c: Vec2, level: number): Vec2 => {
+  const h = cellHash(c, 977 + level * 131).mul(3.999).floor();
+  return vec2(h.mod(2), h.div(2).floor());
+};
+/** The first ring's cell holding the blade of ring k's cell `ci`. */
+function leafOf(ci: Vec2, k: number): Vec2 {
+  let c = ci;
+  for (let j = k; j > 0; j--) c = c.mul(2).add(childOf(c, j));
+  return c;
+}
+/** Whether ring k's cell `c` holds the blade of its ring-(k+1) cell (kept to the end of the thinning). */
+export const isRep = (c: Vec2, k: number) => {
+  const p = c.div(2).floor();
+  const rc = p.mul(2).add(childOf(p, k + 1));
+  return rc.x.equal(c.x).and(rc.y.equal(c.y));
+};
+
+/** The tuft a point belongs to: the nearest of the 4 jittered clump centres round it (its cell, centre, distance). */
+function clumpOf(p: Vec2): { cell: Vec2; centre: Vec2; d: Float } {
+  const g = p.div(CLUMP).sub(0.5).floor();
+  let cell: Vec2 = g, centre: Vec2 = g.add(0.5).mul(CLUMP), d: Float = float(1e9);
+  for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+    const c = g.add(vec2(i, j));
+    const o = c.add(vec2(cellHash(c, 11), cellHash(c, 23)).mul(0.8).add(0.1)).mul(CLUMP);
+    const dd = p.sub(o).length();
+    const closer = dd.lessThan(d);
+    cell = select(closer, c, cell);
+    centre = select(closer, o, centre);
+    d = d.min(dd);
+  }
+  return { cell, centre, d };
+}
+
+/** The same pocket mask underlies both shoots and the earth caught in scree. */
+export function screePocket(p: Vec2): Float {
+  const tuft = clumpOf(p);
+  return smoothstep(0.52, 0.89, cellHash(tuft.cell, 51)).mul(float(1).sub(smoothstep(0.08, 0.38, tuft.d)));
+}
+
+const ss = (a: number, b: number, x: number): number => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+export interface KeepRing {
+  k: number; // (its place in the counters, and among the grass's rings its level)
+  level?: number; // how many times its cells were doubled, where that isn't k (the flowers' rings)
+  cell: number; // m
+  radius: number; // m (scaled)
+  inner: number; // the ring inside's radius (m), 0 for the first
+  nextCell: number | null; // the next ring's cell (the morph's end)
+  S: number; // cells a side per tile
+  tiles: number; // tiles a side
+  turf?: boolean; // the short bristles at your feet, in the ground's own colour (src/grass.ts TURF)
+  toGround: [number, number] | null; // the outermost ring: its blades turn to the ground's colour over this span (m)
+}
+
+/** The most blades a ring can keep: its cells where the cross-fade and the morph leave a chance, all of it (x1.3). */
+export function ringCapacity(r: KeepRing): number {
+  let sum = 0;
+  const steps = 512, dr = r.radius / steps;
+  for (let s = 0; s < steps; s++) {
+    const d = (s + 0.5) * dr;
+    const fade = (r.k === 0 ? 1 : ss(r.inner * 0.8, r.inner, d)) * (1 - ss(r.radius * 0.8, r.radius, d));
+    const m = r.nextCell ? 1 + (r.nextCell / r.cell - 1) * ss(r.k === 0 ? 3 : r.inner, r.radius * 0.8, d) : 1;
+    sum += (2 * Math.PI * d * dr * fade) / (m * m);
+  }
+  return Math.ceil((sum / (r.cell * r.cell)) * 1.3) + 1024;
+}
+
+export interface KeepContext {
+  sunDir: Vec3;
+  cover: { texture: THREE.Texture; extent: number }; // canopy cover (r cover, g fallen leaves)
+  scale: number; // the rings' radii, x
+  counters: ReturnType<typeof makeGrassCounters>;
+}
+
+/** Each ring's indirect draw args (ARGS uints a ring; the index count set, the blade count from the keep pass). */
+export function makeGrassCounters(indexCounts: number[]) {
+  const init = new Uint32Array(indexCounts.length * ARGS);
+  indexCounts.forEach((n, k) => (init[k * ARGS] = n));
+  const attr = new THREE.IndirectStorageBufferAttribute(init, 1);
+  return { attr, atomic: storage(attr, 'uint', init.length).toAtomic() };
+}
+
+/** Zeroes every ring's blade count (before the keep passes), and clamps it to the list (after). */
+export function countersPasses(c: KeepContext['counters'], caps: number[]) {
+  const reset = Fn(() => {
+    for (let k = 0; k < caps.length; k++) atomicStore(c.atomic.element(k * ARGS + 1), uint(0));
+  })().compute(1, [1]);
+  const clampCount = Fn(() => {
+    for (let k = 0; k < caps.length; k++) {
+      const e = c.atomic.element(k * ARGS + 1);
+      atomicStore(e, minU(atomicLoad(e) as unknown as Uint, caps[k]));
+    }
+  })().compute(1, [1]);
+  return { reset, clampCount };
+}
+
+/** Ground height and slope (|gradient|) at world xz (ground-map.ts). */
+const groundOf = (_ctx: KeepContext) => (p: Vec2) => {
+  const substrate = groundNode(p, 0, false).toVar(), wet = substrate.z.toVar(), y = reliefNode(p).toVar();
+  channel(p, y, wet); // One sample for elevation and plant exclusion, after tuft gathering.
+  return { y, wet, substrate, slope: steepness(normalNode(p, 0)) };
+};
+
+/** A ring's inputs, set per frame by src/grass.ts: the grid's corner cell, the tiles in view, the camera's view. */
+export function ringInputs(r: KeepRing) {
+  const tileValues = Array.from({ length: r.tiles * r.tiles }, () => new THREE.Vector4());
+  return {
+    origin: uniform(new THREE.Vector2()), // the grid's corner cell (whole cells)
+    tileValues,
+    tiles: uniformArray<'vec4'>(tileValues, 'vec4'), // the tiles in view: their first cell (xy, from origin)
+    count: uniform(0, 'uint'), // listed tiles x S x S
+    view: uniform(new THREE.Matrix4()), // the camera's view matrix (blades behind it are dropped)
+  };
+}
+export type RingInputs = ReturnType<typeof ringInputs>;
+
+/** The cell `index` of a ring's listed tiles (S x S cells each): its grid cell, the blade's own cell and random numbers. */
+export function bladeSeed(r: KeepRing, inp: RingInputs, index: Uint) {
+  const { S } = r, k = r.level ?? r.k;
+  const local = index.mod(uint(S * S));
+  const ci = vec2(float(local.mod(uint(S))), float(local.div(uint(S)))).add(inp.tiles.element(index.div(uint(S * S))).xy).add(inp.origin);
+  const leaf = leafOf(ci, k).toVar(); // (the blade's own cell, in the first ring: see childOf)
+  const seed = uint(int(leaf.x).add(1 << 22)).mul(73856093).bitXor(uint(int(leaf.y).add(1 << 22)).mul(19349663)).add(SALT);
+  const rnd = (j: number): Float => hash(seed.add(j * 101));
+  const at = leaf.add(vec2(rnd(0), rnd(1))).mul(r.cell / 2 ** k).toVar(); // (the blade's place on the ground)
+  const share = mix(float(1), grassShare, smoothstep(THIN_NEAR[0], THIN_NEAR[1], at.sub(detailPos.xz).length())).toVar();
+  return { ci, leaf, rnd, at, share };
+}
+type BladeSeed = ReturnType<typeof bladeSeed>;
+
+/**
+ * The blade of a ring's cell (`index`: in the listed tiles, S x S cells each): whether it's drawn (kept, and not
+ * behind the camera) and its shape. The compute pass lists the drawn ones (WebGPU); the WebGL mode, which has no
+ * compute, runs it in the vertex shader and collapses the rest (src/grass.ts). `seed`: its `bladeSeed`. Call inside a Fn.
+ */
+export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rnd, at, share }: BladeSeed) {
+  const { cell, radius, inner } = r, k = r.turf ? 0 : r.k;
+  const ground = groundOf(ctx);
+  const coverAt = (p: Vec2) => texture(ctx.cover.texture, p.div(ctx.cover.extent * 2).add(0.5));
+  const patch = patchAt(at);
+  // (thinner under the canopy, and where the fallen leaves lie thick: under the red trees most)
+  const cv = coverAt(at);
+  // (none on the road and the plaza: src/road.ts)
+  const flat = smoothstep(0.1, 0.9, roadDistanceNode(at, 0)).mul(float(1).sub(cv.r.mul(0.6))).mul(float(1).sub(cv.g.mul(1.4).min(1).mul(cv.r).mul(0.85))).mul(mix(0.74, 1, smoothstep(0.05, 0.45, patch))).toVar();
+  // the tuft: how much blades gather into it (where grass is sparse; dense, it's an even carpet: pulled together,
+  // a meadow was tufts with bare ground between), faded out by ~44 m, where a ring's cells get as big as tufts (by
+  // the distance along the ground: from high up there's nothing left to see anyway); its blades are pulled a
+  // little towards its centre
+  const tuft = clumpOf(at);
+  const near = float(1).sub(smoothstep(23 * ctx.scale, 44 * ctx.scale, at.sub(detailPos.xz).length()));
+  const clumpy = (r.turf ? float(0) : mix(CLUMP_SPARSE, CLUMP_DENSE, smoothstep(0.1, 0.6, flat)).mul(near)).toVar();
+  const xz = mix(at, tuft.centre, clumpy.mul(0.3)).toVar();
+  const g = ground(xz);
+  const d = vec3(xz.x, g.y, xz.y).sub(detailPos).length(); // (3D: flying up, the grass thins out evenly)
+  // the hand-over, over the inner ring's last 20%: each blade there is drawn by one ring or the other (by its own
+  // chance `swap`); the outermost ring fades out to nothing over its own last 20%
+  const fadeIn = k === 0 ? float(1) : smoothstep(inner * 0.8, inner, d);
+  const fadeOut = float(1).sub(smoothstep(radius * 0.8, radius, d));
+  const swap = rnd(11);
+  // (rooted where the blade ends up, not where its cell is: a blade pulled half a metre onto the stone stands in nothing)
+  const substrate = g.substrate;
+  const soil = rootable(xz, substrate, steepness(normalNode(xz, 0)));
+  // Only isolated fans grow in pockets at the scree margin. Keep bare
+  // walls clear and sample at the final root, after gathering the tuft.
+  const stones = smoothstep(0.08, 0.34, substrate.w.max(substrate.y)).toVar();
+  const pocket = smoothstep(0.52, 0.89, cellHash(tuft.cell, 51)).mul(stones)
+    .mul(float(1).sub(smoothstep(0.34, 0.64, substrate.y))).mul(near);
+  const density = flat.mul(float(1).sub(smoothstep(0.3, 0.5, g.wet))).mul(soil.max(pocket.mul(0.65))).mul(float(1).sub(smoothstep(0.48, 0.93, g.slope))).toVar();
+  // the same share of blades, gathered: where it's sparse a share of whole tufts (each kept by its own chance),
+  // full ones; in a tuft kept more near its centre, none past its edge (x1.7: the mean of `inTuft` over a cell
+  // is ~0.6)
+  const dn = tuft.d.div(mix(0.3, 0.5, cellHash(tuft.cell, 37)).mul(CLUMP)).toVar();
+  const inTuft = float(1).sub(smoothstep(0.35, 1.05, dn));
+  const tuftShare = density.mul(3).clamp(1e-3, 1);
+  const tufted = select(cellHash(tuft.cell, 61).lessThan(tuftShare), density.div(tuftShare).mul(inTuft).mul(1.7), float(0));
+  // thinning towards the next ring across this one, to its blades only (1 / m^2 of them, wider by m), so where they
+  // hand over (the last 20%) both have the same blades
+  const m = r.nextCell ? mix(1, 2, smoothstep(k === 0 ? 3 : inner, radius * 0.8, d)) : float(1);
+  const thin = r.nextCell ? select(isRep(ci, k), float(1), float(4).div(m.mul(m)).sub(1).div(3).clamp(0, 1)) : fadeOut;
+  const under = r.turf ? turfAt(at, cv.r) : float(1); // (the bristles stand between the tufts too)
+  const keep = (r.turf ? under.mul(float(1).sub(smoothstep(0.3, 0.5, g.wet))).mul(soil).mul(float(1).sub(smoothstep(0.55, 1, g.slope))).mul(float(1).sub(smoothstep(radius * 0.5, radius, d))) : mix(density, tufted, clumpy).mul(thin)).mul(share).toVar();
+  let drawn: Bool = rnd(2).lessThan(keep);
+  if (k > 0) drawn = drawn.and(swap.greaterThanEqual(float(1).sub(fadeIn)));
+  if (r.nextCell) drawn = drawn.and(swap.lessThan(fadeOut));
+  const base = vec3(xz.x, g.y.sub(0.04), xz.y).toVar();
+  // (and those behind the camera: decided per blade, at the root)
+  const behind = inp.view.mul(vec4(curve(base), 1)).z.greaterThan(1);
+  // the blade (the compute pass computes it for the drawn ones only: its uses are inside an If)
+  // how far it's grown: from nothing where it's just kept to full size a share GROW of the chance further in, so
+  // the blades that come and go with the distance rise out of the ground and sink back instead of popping
+  const grown = GROW > 0 ? clamp(keep.sub(rnd(2)).div(keep.mul(GROW).max(1e-4)), 0, 1) : float(1);
+  // the blade: height (the tuft's and its own), width (wider in the outer rings: same covered fraction)
+  const lush = smoothstep(0.3, 0.8, patch);
+  // (lower where the flowers stand thick: src/bloom.ts)
+
+  const fescue = smoothstep(0.64, 0.92, cellHash(tuft.cell, 93)).mul(near);
+  const stand = standAt(xz, 0);
+  const meadow = float(1).sub(cv.r.max(stones).min(1));
+  const height = mix(0.42, 0.83, rnd(3)).mul(stones.mul(0.32).add(1).mul(float(1).sub(pocket.mul(0.19)))).mul(mix(0.94, 0.61, vetchAt(xz, 0).mul(float(1).sub(smoothstep(0.1, 0.35, cv.r))))).mul(mix(0.88, 1.16, lush)).mul(mix(0.76, 1.17, cellHash(tuft.cell, 41))).mul(mix(1, stand.height, meadow)).mul(grown);
+  const envelope = float(cell * (TOUCH ? 0.4 : 0.5)).mul(m).mul(sqrt(grown)).div(share.pow(THIN_WIDEN)).min(height.mul(mix(0.2, TOUCH ? 0.45 : 0.2, smoothstep(5, 18, d)))); // (never a stake by the viewer; further off the width is the cover)
+  const reed = stand.tall.mul(meadow);
+  const width = mix(envelope.min(mix(0.004, 0.009, rnd(16))), envelope, smoothstep(1.25, 10.5, d)).mul(reed.mul(0.35).add(1));
+  // leaning away from the tuft's centre (a fan), its own way where there's no tuft
+  const yaw = rnd(4).mul(6.2832);
+  const out = at.sub(tuft.centre);
+  const lean = mix(vec2(sin(yaw).negate(), cos(yaw)), out.div(out.length().max(1e-4)), clumpy.mul(smoothstep(0.02, 0.1, out.length()))).normalize();
+  const soilTone = meadowColourAt(xz, g.slope, 0).toVar();
+  // A basal layer fills open ground even between the taller seed-bearing tufts.
+  const basal = smoothstep(0.08, 0.65, under).mul(float(1).sub(smoothstep(0.1, 0.55, cv.r)));
+  if (r.turf) return {
+    drawn: drawn.and(behind.not()), base: base.add(vec3(0, 0.03, 0)), height: mix(0.035, 0.075, rnd(3)).add(basal.mul(mix(0.18, 0.42, rnd(17)))).mul(grown), width: mix(0.005, 0.011, rnd(16)).mul(d.mul(0.17).add(1)), lean,
+    tilt: rnd(9).mul(0.75).add(0.08), bendK: mix(0.2, 1.3, rnd(5)), flutter: rnd(6).mul(0.99), through: float(1).sub(cv.r.mul(0.85)).mul(0.5),
+    tip: mix(soilTone, stand.colour, basal.mul(0.72)).mul(mix(vec3(0.72, 0.8, 0.8), vec3(1.42, 1.28, 1.1), rnd(10))).min(1), rootDark: float(0.23),
+  };
+  // an arc: tilted at the root (the tuft's outer blades most), bending further along it
+  const tilt = mix(0.04, 0.48, clamp(dn, 0, 1).mul(clumpy)).add(rnd(9).mul(0.29));
+  const bendK = mix(0.13, 1.32, rnd(5)).mul(float(1).sub(reed.mul(0.57))).mul(float(1).sub(fescue.mul(0.42)));
+  // colour: lighter and a little yellow at the tip, patches and tufts of drier grass
+  const dry = stones.mul(0.48).add(smoothstep(0.15, 0.62, g.slope).mul(0.21)).add(smoothstep(240, 380, g.y).mul(0.25)).add(smoothstep(0.55, 0.9, noiseAt(xz.mul(0.11).add(17), 0).mul(0.5).add(0.5)).mul(0.6)).add(rnd(7).mul(0.25)).add(cellHash(tuft.cell, 53).sub(0.5).mul(0.3)).clamp(0, 1);
+  // each blade its own green, from blue-green to yellow-green (one green for all read as a flat carpet)
+  // (and by what grows there: fescue in blue-green tufts, fresh meadow grass, yellow-green young shoots, in patches of ten metres; a tuft in
+  // six is last year's straw; under the trees it is deep green and never dry)
+  const wood = smoothstep(0.15, 0.6, cv.r), sort = noiseAt(xz.mul(0.09).add(211), 0).mul(0.42).add(cellHash(tuft.cell, 71).sub(0.5).mul(0.5));
+  const hue = rnd(8).mul(0.6).add(0.2).add(sort).clamp(0, 1), straw = select(cellHash(tuft.cell, 83).greaterThan(0.82), float(0.65), float(0)).mul(near);
+  const green = mix(mix(mix(vec3(0.18, 0.31, 0.145), vec3(0.24, 0.42, 0.1), smoothstep(0, 0.5, hue)), vec3(0.44, 0.55, 0.13), smoothstep(0.55, 1, hue)), vec3(0.2, 0.37, 0.09), wood.mul(0.55));
+  let tip = mix(mix(green, vec3(0.16, 0.235, 0.145), fescue), mix(vec3(0.32, 0.261, 0.19), vec3(0.61, 0.47, 0.26), rnd(14)), dry.add(straw).add(pocket.mul(0.26)).min(1).mul(float(1).sub(wood.mul(0.75)))).mul(mix(0.65, 1.25, rnd(10)));
+  // A dense tuft shades its neighbours below the tips. Let this wash
+  // out before the distant rings take their tint from the ground.
+  tip = mix(tip, stand.colour.mul(mix(0.58, 1.55, rnd(10))), meadow.mul(mix(0.31, 0.91, smoothstep(0, 0.46, rnd(15)))));
+  // At low sun the next metre of reeds can shade this edge. Shorter
+  // blades also catch less skylight inside the stand.
+  const sunward = standAt(xz.add(ctx.sunDir.xz.mul(1.35)), 0);
+  const lee = smoothstep(0.02, 0.4, sunward.height.sub(stand.height))
+    .mul(float(1).sub(smoothstep(0.15, 0.62, ctx.sunDir.y)));
+  const exposed = smoothstep(0.34, 0.78, height.div(stand.height));
+  const shelter = mix(0.74, 1.14, exposed).mul(float(1).sub(lee.mul(0.41)));
+  tip = tip.mul(mix(1, shelter, meadow));
+  const crowd = smoothstep(0.14, 0.67, density).mul(near);
+  tip = tip.mul(mix(vec3(1), vec3(0.86, 0.89, 0.92), crowd.mul(inTuft.mul(0.43).add(0.57))));
+  // what grows: mostly blades; in patches feather grass with silver plumes (2) and the ears of wheatgrass, brome and fescue (1), straw, grey-green or
+  // russet; the flowers have rings of their own (src/flowers.ts)
+  const open = float(1).sub(smoothstep(0.1, 0.35, cv.r)), pick = rnd(12);
+  const plume = smoothstep(0.02, 0.3, noiseAt(xz.mul(0.021).add(31), 0)).mul(0.024).mul(open);
+  const ears = smoothstep(-0.35, 0.35, noiseAt(xz.mul(0.027).add(77), 0)).mul(0.06).add(0.01).add(reed.mul(0.095)).mul(k < 4 ? 1 : 0).mul(open);
+  const sp = select(pick.lessThan(plume), float(2), select(pick.greaterThan(float(1).sub(ears)), float(1), float(0))).toVar();
+  const ripe = noiseAt(xz.mul(0.05).add(140), 0).mul(0.7).add(rnd(13)).toVar();
+  const petal = mix(mix(vec3(0.34, 0.4, 0.19), vec3(0.56, 0.47, 0.26), smoothstep(0.1, 0.55, ripe)), vec3(0.42, 0.29, 0.22), smoothstep(0.7, 1.15, ripe)).mul(mix(0.8, 1.2, rnd(10)));
+  tip = select(sp.equal(2), vec3(0.80, 0.76, 0.62).mul(mix(0.85, 1.1, rnd(10))), select(sp.equal(1), mix(petal, vec3(0.31, 0.122, 0.051), reed.mul(0.85)), tip));
+  // The same blade can be emitted by either ring during a handover.
+  // Distance, rather than the ring number, must set its tint.
+  // (grass on a pale, dry field is itself pale and dry: blade and ground share the picture's tone)
+  // Thinned fields expose isolated dark roots from above. Move
+  // towards the average blade earlier as fewer neighbours remain.
+  const aerial = smoothstep(2.5, 11, detailPos.y.sub(g.y)).mul(smoothstep(6, 18, d));
+  const wash = smoothstep(18 * ctx.scale, 95 * ctx.scale, d).max(aerial);
+  tip = mix(tip.mul(mix(vec3(1), soilTone.div(MEADOW).clamp(0.75, 1.7), 0.7)), soilTone.mul(mix(1.08, 1.22, aerial)), wash.mul(mix(0.68, 0.82, aerial)));
+  // sun through the blade, less under the canopy (in its shade, which the shadow map gives the surface light
+  // only, a glow would stay); the root's darkening: deepest in a dense tuft
+  let through: Float = float(1).sub(cv.r.mul(0.85)).mul(float(1).sub(wash.mul(0.72)));
+  let rootDark: Float = mix(mix(0.58, 0.14, density.mul(mix(1, inTuft, clumpy))), 0.94, wash);
+  // the outermost ring's blades turn to the ground's own colour, unshaded, as they thin out, so the grass ends
+  // in the plain ground rather than at a line (paler tips and darker roots than the ground: the user)
+  if (r.toGround) {
+    const far = smoothstep(r.toGround[0], r.toGround[1], d);
+    tip = mix(tip, soilTone, far);
+    through = through.mul(float(1).sub(far));
+    rootDark = mix(rootDark, 1, far);
+  }
+  // From above, sparse tall ribbons read as isolated black marks.
+  const stalk = height.mul(select(sp.equal(2), float(1.36), select(sp.equal(1), float(1.32), float(1))));
+  return {
+    drawn: drawn.and(behind.not()), base, height: stalk.min(1.32).mul(mix(1, 0.32, aerial)), width, lean, tilt,
+    bendK: bendK.mul(select(sp.equal(1), float(0.3), float(1))),
+    flutter: rnd(6).mul(0.99).add(sp.mul(2)), through, tip, rootDark,
+  };
+}
+
+/**
+ * A ring's keep pass: a thread per cell of the tiles listed in `tiles` (`count` = listed tiles x S x S), appending
+ * the kept blades to `list` (BLADE uvec4s each: root xyz, half(height, width); half(lean xz), half(tilt, bend),
+ * half(flutter phase, sun through), unorm8(colour, root's darkening)).
+ */
+export function buildKeepPass(ctx: KeepContext, r: KeepRing, cap: number) {
+  const inp = ringInputs(r);
+  const listAttr = new THREE.StorageBufferAttribute(new Uint32Array(cap * BLADE * 4), 4);
+  const list = storage(listAttr, 'uvec4', cap * BLADE);
+  const ctr = ctx.counters.atomic.element(r.k * ARGS + 1);
+
+  const pass = Fn(() => {
+    If(instanceIndex.lessThan(inp.count), () => {
+      const seed = bladeSeed(r, inp, instanceIndex);
+      // (thinned out: settled before the noise and the terrain's lookups, so the pass costs less too)
+      If(seed.rnd(2).lessThan(seed.share), () => {
+        const b = bladeOf(ctx, r, inp, seed);
+        If(b.drawn, () => {
+          const slot = atomicAdd(ctr, uint(1)).toVar();
+          If(slot.lessThan(uint(cap)), () => {
+            const bits = floatAsUint;
+            list.element(slot.mul(BLADE)).assign(uvec4(bits(b.base.x), bits(b.base.y), bits(b.base.z), packHalf(vec2(b.height, b.width))));
+            list.element(slot.mul(BLADE).add(1)).assign(uvec4(packHalf(b.lean), packHalf(vec2(b.tilt, b.bendK)), packHalf(vec2(b.flutter, b.through)), packUnorm4(vec4(b.tip, b.rootDark))));
+          });
+        });
+      });
+    });
+  })().compute(r.tiles * r.tiles * r.S * r.S, [64]);
+
+  return { pass, listAttr, ...inp };
+}

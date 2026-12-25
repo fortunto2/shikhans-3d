@@ -1,0 +1,59 @@
+import type { PlantConfig } from '../planting.ts';
+import { mulberry32 } from '../noise.ts';
+
+// Compare against the original heights so suppression never cascades with scan order.
+// A tile owns its neighbours. Ease out the effect over the last few metres at its edge.
+export function compete(out: number[], cfg: PlantConfig, x0: number, z0: number, size: number) {
+  const n = size / 8, heads = new Int32Array(n * n).fill(-1), next = new Int32Array(out.length / 8);
+  const cell = (i: number) => Math.floor((out[i] - x0) / 8) + n * Math.floor((out[i + 2] - z0) / 8);
+  const high = new Float32Array(next.length);
+  for (let i = 0; i < out.length; i += 8) {
+    const k = cell(i);
+    high[i / 8] = cfg.heights[out[i + 6]] * out[i + 3];
+    next[i / 8] = heads[k];
+    heads[k] = i;
+  }
+  const names = cfg.names, roll = mulberry32(cfg.salt ^ Math.imul(x0, 7919) ^ z0);
+  const young: Partial<Record<number, number>> = {
+    [names['Birch Old']]: names['Birch Young'],
+    [names['Oak Stand']]: names['Oak Sapling'],
+    [names['Lime Small']]: names['Lime Young'],
+    [names['Maple Norway']]: names['Maple Young'],
+    [names['Aspen Tall']]: names['Aspen Young'],
+  };
+  for (let i = 0; i < out.length; i += 8) {
+    const x = out[i], z = out[i + 2], k = cell(i), h = high[i / 8];
+    let shade = 0;
+    for (let dz = -1; dz <= 1; dz++) {
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let j = heads[k + dx + dz * n] ?? -1; j >= 0; j = next[j / 8]) {
+          const tall = high[j / 8];
+          if (tall <= h) continue;
+          const d2 = (x - out[j]) ** 2 + (z - out[j + 2]) ** 2;
+          shade = Math.max(shade, 1 - d2 / Math.min(64, tall * tall * .061));
+        }
+      }
+    }
+    const edge = Math.min(x - x0, z - z0, x0 + size - x, z0 + size - z);
+    shade *= .65 + .35 * Math.min(1, edge / 5);
+    const type = out[i + 6], chance = roll();
+    let target = h * (1 - .47 * shade);
+    if (type === names['Lime Small'] && shade > .26) target *= .68;
+    let id = type;
+    // Short, sunlit recruits in gaps, without introducing new candidates.
+    if (!shade && h < 12 && chance > .79 && (type === names['Birch Young'] || type === names['Aspen Tall'])) {
+      target = 2.3 + 3.4 * (chance - .79) / .21;
+    }
+    if (target < 10) id = young[type] ?? type;
+    if (!shade && type === names['Oak Stand'] && chance > .77) {
+      id = names['Oak Open'];
+      target = Math.min(19, h * 1.12);
+    }
+    if (chance < 1 / 80) {
+      id = names['Snag'];
+      target = h * .82;
+    }
+    out[i + 6] = id;
+    out[i + 3] = Math.max(.19, Math.min(1.5, target / cfg.heights[id]));
+  }
+}

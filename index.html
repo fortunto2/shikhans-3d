@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <title>Лес у Торатау</title>
+    <meta name="description" content="Торатау в новом движке: рельеф с шагом в метр, 1,6 миллиона деревьев и трава из отдельных травинок. Прямо в браузере." />
+    <meta name="theme-color" content="#14181c" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!--sda-->
+    <style>
+      :root { --ink: #f2efe8; --dim: rgba(242, 239, 232, 0.62); --bg: #14181c; --panel: rgba(20, 24, 28, 0.78); --line: rgba(242, 239, 232, 0.22); --go: #b9d37a; --sheet: rgba(20, 24, 28, 0.92); }
+      html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); font: 14px/1.45 Inter, system-ui, sans-serif; color: var(--ink); }
+      canvas { display: block; width: 100%; height: 100%; }
+      button, a.btn { min-height: 40px; box-sizing: border-box; padding: 9px 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--panel); color: var(--ink); font: inherit; text-decoration: none; cursor: pointer; }
+      button:hover, a.btn:hover { border-color: var(--ink); }
+      :is(button[aria-pressed='true'], button[aria-expanded='true'], button[aria-current]) { background: var(--ink); color: var(--bg); }
+      :focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+      #top { position: fixed; z-index: 4; display: flex; gap: 6px; }
+      /* the panel, as on the flight page: ways to move and three doors, one open at a time (src/menu.ts) */
+      #ui { position: fixed; z-index: 4; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(920px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+      #ui > * { pointer-events: auto; }
+      #bar, .pop { border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
+      #bar { display: flex; justify-content: space-between; gap: 10px; padding: 9px 10px; background: var(--panel); }
+      #bar button, .pop button { background: transparent; white-space: nowrap; }
+      .seg { display: flex; } .seg button { border-radius: 0; margin-left: -1px; flex-shrink: 0; } .seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; } .seg button:last-child { border-radius: 0 7px 7px 0; }
+      #modes { min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; } #doors { display: flex; gap: 6px; flex-shrink: 0; } #b_hour { min-width: 66px; font-variant-numeric: tabular-nums; }
+      .pop { align-self: flex-end; width: min(420px, 100%); padding: 14px 16px; max-height: min(680px, calc(100dvh - 150px)); overflow: auto; background: var(--sheet); }
+      .pop h2 { margin: 16px 0 6px; color: var(--dim); font: inherit; } .pop > h2:first-child, .pop > div:first-child > h2:first-child { margin-top: 0; }
+      .pop small, .pop p { display: block; margin: 8px 0 0; color: var(--dim); font-size: 12px; line-height: 1.45; } .pop a { color: var(--ink); } .pop summary { margin-top: 14px; cursor: pointer; }
+      .pop input { display: block; width: 100%; height: 28px; margin: 0 0 6px; accent-color: var(--go); touch-action: none; }
+      .row { display: flex; flex-wrap: wrap; gap: 6px; } #places { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #places button { text-align: left; } #places .hill:nth-of-type(4) { margin-bottom: 8px; } #places .hill:nth-of-type(3) { margin-bottom: 8px; }
+      :is(#bar, .pop) button:is([aria-pressed='true'], [aria-expanded='true'], [aria-current]) { background: var(--ink); color: var(--bg); }
+      #b_menu { position: fixed; z-index: 4; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); } body:not(.folded) #b_menu, body.folded :is(#ui, #top) { display: none; } body.touch #b_menu { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
+      #top { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
+      #tip { position: fixed; z-index: 3; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); border-radius: 12px; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 9px 14px; background: var(--panel); text-align: center; pointer-events: none; transition: opacity 0.8s; }
+      #tip.gone { opacity: 0; } body.choosing #tip { visibility: hidden; }
+      #card { position: fixed; z-index: 4; top: 60px; left: 12px; max-width: min(380px, 88vw); padding: 12px 14px; background: var(--panel); } body.choosing #card { visibility: hidden; } #card { max-height: calc(100dvh - 140px); overflow: auto; box-sizing: border-box; } #card h2 { margin: 0 0 8px; font: inherit; font-weight: 600; } #card p { margin: 0 0 10px; color: var(--dim); } #card ol { margin: 0 0 12px; padding-left: 20px; } #card li { margin: 0 0 10px; } #card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } #card li .row { margin-top: 6px; } #card code { user-select: all; overflow-wrap: anywhere; font-size: 12px; }
+      body.touch #tip { bottom: auto; top: 64px; }
+      body.touch.choosing :is(#tip, #hud, #corner, .touch-stick, .touch-pad), body:has(#card:not([hidden])) #tip { visibility: hidden; }
+      body.touch #ui { bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); } body.touch #bar { flex-direction: column; gap: 6px; padding: 8px; }
+      body.touch #doors button { flex: 1; padding-inline: 4px; } body.touch #doors #b_hide { flex: 0 0 44px; } body.touch .pop { width: auto; align-self: stretch; max-height: calc(100dvh - 190px); }
+      @media (max-height: 460px) { body.touch #bar { flex-direction: row; } body.touch .pop { max-height: calc(100dvh - 90px); } body.touch .touch-pad { display: grid; grid-template-columns: 1fr 1fr; } }
+      body:not(.is-ready) :is(#top, #ui, #b_menu, #tip) { visibility: hidden; }
+      body.captured #top { opacity: 0.35; }
+      #corner { position: fixed; top: 64px; right: 12px; z-index: 3; }
+      body:not(.stats) :is(#hud, #corner) { display: none; }
+      #hud {
+        position: fixed; z-index: 3; padding: 10px 12px 9px; color: rgb(220 244 237 / 52%); font-size: 0.85rem; font-weight: 700;
+        letter-spacing: 0.06em; line-height: 1.6; white-space: pre; pointer-events: none;
+        background: linear-gradient(145deg, rgb(3 13 15 / 82%), rgb(4 9 12 / 68%)); border: 1px solid rgb(139 231 209 / 15%);
+        border-radius: 4px; box-shadow: 0 14px 40px rgb(0 0 0 / 26%); backdrop-filter: blur(14px);
+      }
+      #hud { top: 330px; right: 12px; box-sizing: border-box; } /* (min-width set from offsetWidth: src/hud.ts) */
+      #hud i { display: inline-block; width: 6.8em; color: #8ee6d0; font-style: normal; letter-spacing: 0.12em; }
+      #hud b { color: rgb(220 244 237 / 85%); font-variant-numeric: tabular-nums; }
+      /* ---- performance panel (src/perf-panel.js, after cape-physics) */
+      .perf {
+        width: min(250px, calc(100vw - 28px)); padding: 10px 12px 9px; color: #8ee6d0; text-align: left; font: inherit;
+        background: linear-gradient(145deg, rgb(3 13 15 / 82%), rgb(4 9 12 / 68%)); border: 1px solid rgb(139 231 209 / 15%);
+        border-radius: 4px; box-shadow: 0 14px 40px rgb(0 0 0 / 26%); backdrop-filter: blur(14px); cursor: copy; touch-action: manipulation;
+      }
+      .perf:hover { border-color: rgb(139 231 209 / 34%); }
+      .perf strong { display: block; font-size: 1.34rem; font-variant-numeric: tabular-nums; line-height: 1; letter-spacing: 0.025em; }
+      .perf strong b { font: inherit; }
+      .perf strong i { color: rgb(220 244 237 / 45%); font-size: 0.52rem; font-style: normal; letter-spacing: 0.13em; }
+      .perf > span, .perf small { display: block; margin-top: 5px; color: rgb(220 244 237 / 50%); font-size: 0.56rem; font-weight: 700; letter-spacing: 0.1em; }
+      .perf small b { color: rgb(220 244 237 / 78%); font-variant-numeric: tabular-nums; }
+      .perf svg { display: block; width: 100%; height: 32px; margin-top: 7px; overflow: visible; }
+      .perf svg line { stroke: rgb(220 244 237 / 9%); stroke-width: 1; }
+      .perf svg path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+      .perf svg .low { stroke: #f6b66e; stroke-dasharray: 2.5 2.5; opacity: 0.82; }
+      .perf.has-drop { color: #f6b66e; border-color: rgb(246 182 110 / 28%); }
+      .perf.is-warming > strong, .perf.is-warming > small, .perf.is-warming > svg { opacity: 0.55; }
+      .perf .perf__hw { overflow-wrap: anywhere; }
+      .perf .perf__copy { margin-top: 7px; color: rgb(220 244 237 / 36%); font-size: 0.5rem; }
+      .perf[data-copy="copied"] .perf__copy { color: rgb(142 230 208 / 90%); }
+      .perf[data-copy="failed"] .perf__copy { color: #f6b66e; }
+      /* (lines never wrap and keep their height: a number changing width moved everything under it) */
+      .perf small:not(.perf__hw) { min-height: 1.45em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      /* desktop: bigger type (the user: "too small on desktop"); touch keeps the compact sizes */
+      body:not(.touch) .perf { width: 400px; padding: 12px 14px 11px; }
+      body:not(.touch) .perf strong { font-size: 2.1rem; }
+      body:not(.touch) .perf strong i { font-size: 0.8rem; }
+      body:not(.touch) .perf > span, body:not(.touch) .perf small { font-size: 0.82rem; }
+      body:not(.touch) .perf .perf__copy { font-size: 0.74rem; }
+      body:not(.touch) .perf svg { height: 40px; }
+      .touch-stick { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); width: 148px; height: 148px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 45%); background: rgb(8 14 20 / 34%); touch-action: none; user-select: none; -webkit-user-select: none; }
+      .touch-stick.on { background: rgb(8 14 20 / 48%); }
+      .touch-stick i { position: absolute; width: 40px; height: 40px; display: grid; place-items: center; color: #e8eef2; font: 600 17px/1 ui-monospace, monospace; pointer-events: none; }
+      .touch-stick .n { left: 52px; top: 2px; } .touch-stick .s { left: 52px; bottom: 2px; } .touch-stick .w { left: 2px; top: 52px; } .touch-stick .e { right: 2px; top: 52px; }
+      .touch-knob { position: absolute; left: 48px; top: 48px; width: 48px; height: 48px; border-radius: 50%; background: rgb(255 255 255 / 45%); pointer-events: none; }
+      .touch-pad { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); display: flex; flex-direction: column; gap: 10px; }
+      .touch-btn { width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 45%); background: rgb(8 14 20 / 45%); color: #e8eef2; font: 600 16px/1 system-ui, sans-serif; touch-action: none; padding: 0; user-select: none; -webkit-user-select: none; }
+      .touch-btn.on { background: rgb(166 220 142 / 60%); }
+      body:not(.is-ready) :is(.touch-stick, .touch-pad) { visibility: hidden; }
+      @media (max-height: 460px) { body.touch #tip { top: 62px; max-width: calc(100vw - 180px); } :is(.touch-stick, .touch-pad) { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 74px); } .touch-stick { width: 128px; height: 128px; } .touch-stick .n, .touch-stick .s { left: 42px; } .touch-stick .w, .touch-stick .e { top: 42px; } .touch-knob { left: 38px; top: 38px; } .touch-btn { width: 50px; height: 50px; } }
+      .loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; gap: 14px; padding: 24px; box-sizing: border-box; background: var(--bg); transition: opacity 900ms, visibility 900ms; }
+      .is-ready .loading { visibility: hidden; opacity: 0; pointer-events: none; }
+      .loading > * { width: min(460px, 86vw); margin: 0; }
+      .loading h1 { font-size: clamp(28px, 7vw, 44px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
+      .loading p { color: var(--dim); }
+      .loading__track { height: 3px; background: var(--line); overflow: hidden; }
+      .loading__track i { display: block; height: 100%; background: var(--go); transform: scaleX(0.02); transform-origin: 0 50%; transition: transform 450ms ease; will-change: transform; }
+      .loading small { display: flex; justify-content: space-between; gap: 12px; color: var(--dim); font-size: 13px; }
+      .loading__error { padding: 14px 16px; border: 1px solid var(--line); box-sizing: border-box; }
+      .loading__error[hidden], .loading__error button[hidden], .loading__log, .has-error .loading__track { display: none; }
+      .loading__error code { display: block; margin-top: 10px; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+      .loading__error a { display: inline-block; margin-top: 12px; }
+    </style>
+  </head>
+  <body>
+    <nav id="top"><a class="btn" data-home href="/fly/"></a></nav>
+    <div id="ui">
+      <div class="pop" id="p_go" hidden><div id="places"></div><div id="world"></div></div>
+      <div class="pop" id="p_hour" hidden><div id="clock"></div></div>
+      <div class="pop" id="p_set" hidden></div>
+      <div id="bar"><div class="seg" id="modes"></div><div id="doors"><button type="button" id="b_places"></button><button type="button" id="b_hour"></button><button type="button" id="b_set"></button><button type="button" id="b_hide">×</button></div></div>
+    </div>
+    <button type="button" id="b_menu"></button>
+    <div id="tip" role="status"></div>
+    <div id="card" role="status" hidden></div>
+    <div id="corner"></div>
+    <div id="hud"></div>
+    <section class="loading" data-loading role="status" aria-live="polite">
+      <h1 data-title></h1>
+      <p data-about></p>
+      <div class="loading__track"><i data-loading-bar></i></div>
+      <small><span data-loading-status></span><span data-loading-progress>0%</span></small>
+      <ol class="loading__log" data-loading-log></ol>
+      <div class="loading__error" data-loading-error hidden>
+        <span data-loading-error-hint></span>
+        <code data-loading-error-detail></code>
+        <a class="btn" data-home href="/fly/"></a>
+        <button type="button" data-loading-continue hidden></button>
+      </div>
+    </section>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
