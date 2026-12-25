@@ -26,6 +26,14 @@ npm run build
 
 `?hill=kushtau&hour=6&seed=5` in the address: another hill, hour, world. The same seed grows the same world.
 
+## One file, no network
+
+[Releases](https://github.com/fortunto2/shikhans-3d/releases/latest) hold the whole page as one file for Windows and one for macOS
+(about 45 MB, everything inside), for people whose network does not let the site through. `desktop/` is the program: a few
+hundred lines of Rust without dependencies that serve the built page to this computer only and open it in a window of Edge or
+Chrome with the strong graphics card asked for. `npm run build`, then `cargo run --release --manifest-path desktop/Cargo.toml`
+does the same from a checkout, on Linux too. A tag `v*` builds and publishes both (`.github/workflows/desktop.yml`).
+
 ## What is where
 
 | | |
@@ -36,6 +44,7 @@ npm run build
 | `src/river/`, `src/sky/` | water and banks; clouds, mist, sun, moon and stars |
 | `src/ride/` | the ways to move, with their sounds |
 | `land/` | the programs that make the land: relief, woods, water |
+| `desktop/` | the page as one file: a small local server and the window |
 | `data/` | the list of the land's files with their checksums; the files themselves come from the site into `public/valley/` |
 | `docs/engine-notes.md` | notes on the renderer by its first author |
 
