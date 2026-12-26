@@ -3,8 +3,8 @@
 // Nothing of it is a picture: the forge (../forge) makes the tiles on the card from the world's seed as the page starts.
 // The tiles are laid on the side the ground faces, along its real slope: nothing stretches on a steep rib.
 import * as THREE from 'three/webgpu';
-import { Break, If, Loop, abs, float, fract, int, log2, max, min, mix, normalize, positionWorld, select, smoothstep, sqrt, texture, uniform, vec2, vec3, cameraPosition, pow, vec4 } from 'three/tsl';
-import type { Float, Vec2, Vec3 } from '../types.ts';
+import { Break, If, Loop, abs, float, fract, int, log2, max, min, mix, normalize, positionWorld, select, smoothstep, sqrt, texture, uniform, vec2, vec3, cameraPosition, vec4 } from 'three/tsl';
+import type { Float, Vec2, Vec3, Vec4 } from '../types.ts';
 import { noiseAt } from '../noise-map.ts';
 import { footprint } from '../nanite-lib/index.ts';
 import { lightDirection } from '../sky/hours.ts';
@@ -18,7 +18,7 @@ const SIZE = Number(params.get('closesize') ?? (small ? 1024 : 2048));
 /** m: past this the hill's own tiles carry the rock alone. */
 export const CLOSE = Math.max(0.01, Number(params.get('close') ?? 42));
 export const SCREE_END = CLOSE * 1.48;
-const WIDE = 4.3, TILE = 1.6, LICHEN_TILE = 2.7;
+const WIDE = 4.3, TILE = 1.6;
 /** Relief in metres and mean colour (linear) of each kind: weathered reef, knobbly crust, a bed full of shells, chips. */
 const REEF = 0, CRUST = 1, FOSSIL = 2, SCREE = 3;
 const DEPTH = [0.04, 0.04, 0.03, 0.05], MEAN = [vec3(0.56, 0.54, 0.49), vec3(0.53, 0.495, 0.425), vec3(0.56, 0.54, 0.49), vec3(0.5, 0.47, 0.42)]; // (the crust's mean is a little under its own: it stays warmer)
@@ -51,8 +51,8 @@ export async function loadCloseStone(renderer: THREE.WebGPURenderer, live: () =>
 }
 
 /** What the near rock is at a pixel; the variables live outside the branch it is computed in. */
-export interface Close { on: Float; colour: Vec3; lean: Vec3; height: Float; sun: Float; open: Float }
-export const closeVars = (): Close => ({ on: float(0).toVar(), colour: vec3(1).toVar(), lean: vec3(0).toVar(), height: float(0.5).toVar(), sun: float(1).toVar(), open: float(1).toVar() });
+export interface Close { on: Float; colour: Vec3; lean: Vec3; height: Float; sun: Float; open: Float; moss: Float; garden: Vec4 }
+export const closeVars = (): Close => ({ on: float(0).toVar(), colour: vec3(1).toVar(), lean: vec3(0).toVar(), height: float(0.5).toVar(), sun: float(1).toVar(), garden: vec4(0).toVar(), moss: float(0).toVar(), open: float(1).toVar() });
 
 const linear = (t: Vec3): Vec3 => t.mul(t).mul(t.mul(0.305).add(0.695)); // (sRGB to linear, near enough)
 
@@ -61,7 +61,7 @@ const linear = (t: Vec3): Vec3 => t.mul(t).mul(t.mul(0.305).add(0.695)); // (sRG
  * `n`; `sun` how much of the sun gets past the relief; `open` how open to the sky. `chips`: scree rather than rock. Inside a Fn, in a
  * branch: `w`, `dx`, `dy` are the world position and its derivatives, taken before it.
  */
-export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: Float, dist: Float): void {
+export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: Float, dist: Float, footWet: Float = float(0)): void {
   // Keep the same chip positions and normals past the parallax range.
   const reach = mix(float(CLOSE), float(SCREE_END), chips);
   o.on.assign(float(1).sub(smoothstep(reach.mul(0.55), reach, dist)).mul(arrived));
@@ -79,6 +79,14 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
   const l = patches(first).toVar(), l0 = l.floor().toVar(), across = smoothstep(0.4, 0.6, l.fract()).toVar(), other = patches(second).add(0.5).floor().toVar();
   const colour = vec3(0).toVar(), lean = vec3(0).toVar(), height = float(0).toVar(), sun = float(0).toVar(), sum = float(0).toVar();
   const foot = footprint().toVar(), flat = smoothstep(CLOSE * 0.7, CLOSE * 0.25, dist).toVar();
+  // Long-term exposure depends on aspect, never the time of day.
+  const habitat = noiseAt(w.xz.mul(0.85).add(w.y.mul(0.46)), 0).mul(0.32)
+    .sub(n.z.mul(0.51)).add(n.y.mul(0.21)).add(footWet).sub(0.34).toVar();
+  const growth = float(1).sub(chips.mul(0.88)).mul(smoothstep(-0.25, 0.09, habitat)).mul(float(1).sub(smoothstep(9, 18, dist))).toVar();
+  const white = smoothstep(-0.57, -0.02, habitat.add(0.16)).mul(float(1).sub(smoothstep(5, 11, dist))).toVar();
+  const level = smoothstep(0.72, 0.97, n.y).toVar();
+  const headroom = growth.mul(level.mul(0.017).add(0.04)).add(white.mul(0.003)).toVar();
+  const moss = float(0).toVar(), gardenHit = vec4(0).toVar();
   Loop(3, ({ i }) => {
     const j = float(i).toVar(), share = select(j.lessThan(0.5), float(1).sub(across).mul(float(1).sub(turn)), select(j.lessThan(1.5), across.mul(float(1).sub(turn)), turn)).toVar();
     If(share.greaterThan(0.05), () => {
@@ -98,19 +106,39 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
       const uv = vec2(w.dot(U), w.dot(V)).div(span).add(off).toVar();
       const gx = vec2(dx.dot(U), dx.dot(V)).div(span).mul(foot).toVar(), gy = vec2(dy.dot(U), dy.dot(V)).div(span).mul(foot).toVar();
       const lod = log2(max(sqrt(gx.length().mul(gy.length())).mul(SIZE), 1)).toVar();
-      const layer = int(kind).toVar(), h = (q: Vec2): Float => texture(tiles, q).depth(layer).level(lod).a;
+      const layer = int(kind).toVar();
+      const garden = (q: Vec2) => texture(tiles, q).depth(int(LICHEN)).level(lod);
+      const cushion = (m: Vec4, rock: Float) => {
+        const wet = m.z.add(habitat).add(float(0.52).sub(rock).mul(0.42));
+        return smoothstep(0.56, 1.08, wet).mul(m.z.mul(0.75).add(0.25)).mul(growth);
+      };
+      // Cracked plates stand 1–3 mm proud. Pale thalli on the level
+      // parts of wet mats can overtop their green neighbours.
+      const lift = (m: Vec4, rock: Float, pad: Float = cushion(m, rock).toVar()) => {
+        const twig = smoothstep(0.15, 0.5, m.x).mul(level).mul(smoothstep(0.05, 0.22, pad));
+        const spore = smoothstep(0.89, 0.99, m.w).mul(smoothstep(0.16, 0.37, pad));
+        return pad.mul(0.037).add(m.x.mul(white).mul(0.003)).add(twig.mul(0.017))
+          .add(m.w.mul(0.003).mul(pad)).add(spore.mul(0.01));
+      };
+      const h = (q: Vec2): Float => {
+        const stone = texture(tiles, q).depth(layer).level(lod).a.toVar();
+        If(white.max(growth).greaterThan(0.001), () => { stone.addAssign(lift(garden(q), stone).div(depth)); });
+        return stone;
+      };
       // a metre under the ground, along the tile's own axis, moves a ray this far over the tile, whatever the slope
       const facing = lay.dot(side).abs().toVar(), slideBy = (d: Vec3, least: number): Vec2 => vec2(d.dot(U), d.dot(V)).mul(facing).div(max(d.dot(lay), least)).div(TILE);
       const deep = depth.mul(flat).toVar(), hit = uv.toVar(), down = float(0).toVar();
       If(closeSteps.greaterThan(0).and(deep.greaterThan(0.001)).and(share.greaterThan(0.22)), () => { // (a patch fading out keeps its picture, flat)
-        const slide = slideBy(eye, 0.18).negate().mul(deep).toVar(), steps = max(4, closeSteps.mul(mix(float(1), float(0.45), eye.dot(lay).clamp(0, 1))).mul(mix(float(1), float(0.5), smoothstep(3, 14, dist))).floor()).toVar();
-        const layerH = float(1).div(steps).toVar(), before = float(0).toVar(), gap = float(0).toVar();
+        const slide = slideBy(eye, 0.18).negate().mul(deep).toVar(), steps = max(4, closeSteps.mul(0.64).mul(mix(float(1), float(0.45), eye.dot(lay).clamp(0, 1))).mul(mix(float(1), float(0.5), smoothstep(3, 14, dist))).floor()).toVar();
+        // Extend the top of the ray without shifting the old stone datum.
+        const extra = headroom.div(depth).toVar();
+        const layerH = extra.add(1).div(steps).toVar(), before = float(0).toVar();
         Loop(32, ({ i: s }) => {
           If(float(s).greaterThan(steps), () => Break());
-          const ray = float(s).mul(layerH), under = float(1).sub(h(uv.add(slide.mul(ray)))).toVar(), g = under.sub(ray).toVar(); // (> 0: the ray is still above the ground)
+          const ray = float(s).mul(layerH).sub(extra), under = float(1).sub(h(uv.add(slide.mul(ray)))).toVar(), g = under.sub(ray).toVar(); // (> 0: the ray is still above the ground)
           If(g.lessThanEqual(0), () => {
             // between the last two layers by their gaps, then twice halved
-            const lo = max(ray.sub(layerH), 0).toVar(), hi = ray.toVar(), guess = mix(lo, hi, before.div(max(before.sub(g), 1e-4))).toVar();
+            const lo = max(ray.sub(layerH), extra.negate()).toVar(), hi = ray.toVar(), guess = mix(lo, hi, before.div(max(before.sub(g), 1e-4))).toVar();
             for (let k = 0; k < 2; k++) {
               const at = float(1).sub(h(uv.add(slide.mul(guess)))).sub(guess);
               If(at.greaterThan(0), () => { lo.assign(guess); }).Else(() => { hi.assign(guess); });
@@ -120,21 +148,23 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
             Break();
           });
           before.assign(g);
-          gap.assign(ray);
           down.assign(ray);
         });
         hit.assign(uv.add(slide.mul(min(down, 1))));
       });
       const c = texture(tiles, hit).depth(layer).grad(gx, gy).toVar(), both = texture(tiles, hit).depth(int(kind.mul(0.5).floor().add(COUNT))).grad(gx, gy).toVar(), t = select(kind.equal(1).or(kind.equal(3)), both.zw, both.xy).mul(2).sub(1).toVar();
+      const colony = garden(hit).toVar(), pad = cushion(colony, c.a).toVar(), riseAtHit = lift(colony, c.a, pad).div(depth).toVar();
+      gardenHit.addAssign(colony.mul(share));
+      moss.addAssign(pad.mul(share));
       // the sun's way out of the relief: how far something on it stands above the ray
       const lit = float(1).toVar(), high = sunDir.dot(lay);
       If(closeSun.greaterThan(0).and(deep.greaterThan(0.001)).and(high.greaterThan(0.02)).and(dist.lessThan(16)).and(share.greaterThan(0.22)), () => {
-        const here = float(1).sub(c.a).toVar(), way = slideBy(sunDir, 0.12).mul(deep).toVar(), dark = float(0).toVar();
+        const here = float(1).sub(c.a).add(headroom.div(depth).sub(riseAtHit)).toVar(), way = slideBy(sunDir, 0.12).mul(deep).toVar(), dark = float(0).toVar();
         Loop(12, ({ i: s }) => {
-          const q = float(s).add(0.7).div(closeSun);
+          const q = float(s).add(0.7).div(closeSun.mul(0.75).max(1));
           If(q.greaterThan(1), () => Break());
           const rise = here.mul(q.mul(q)); // (closer steps at the foot of what throws the shadow)
-          dark.assign(max(dark, h(hit.add(way.mul(rise))).sub(float(1).sub(here).add(rise)).sub(0.015).mul(mix(float(16), float(5), q))));
+          dark.assign(max(dark, h(hit.add(way.mul(rise))).sub(c.a.add(riseAtHit).add(rise)).sub(0.015).mul(mix(float(16), float(5), q))));
         });
         lit.assign(mix(float(1).sub(dark.clamp(0, 1)), float(1), smoothstep(9, 16, dist)));
       });
@@ -142,6 +172,12 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
       const slope = t.div(sqrt(max(float(1).sub(t.dot(t)), 0.08))).toVar(), tone = linear(c.rgb).div(mean).toVar();
       // (and paler or darker than the stone by more than the picture has it)
       tone.assign(mix(tone, tone.mul(tone.dot(vec3(0.33))), select(kind.equal(FOSSIL), float(0.7), float(0))));
+      If(riseAtHit.greaterThan(0.002), () => {
+        const e = 0.0016;
+        const grad = (delta: Vec2) => lift(garden(hit.add(delta)), c.a).sub(riseAtHit.mul(depth));
+        const tilt = vec2(grad(vec2(e, 0)), grad(vec2(0, e))).mul(1 / (e * TILE));
+        slope.assign(slope.mul(float(1).sub(pad.mul(0.7))).add(tilt.clamp(-0.65, 0.65).mul(vec2(-1, 1))));
+      });
       // the same reef once more, WIDE times larger: pits, cracks and swells of a hand to a metre, between the tile and the hill's own relief
       If(chips.lessThan(0.5), () => {
         const q = uv.div(WIDE).add(0.37), qx = gx.div(WIDE), qy = gy.div(WIDE), s = texture(tiles, q).depth(int(COUNT)).grad(qx, qy).xy.mul(2).sub(1).toVar();
@@ -156,6 +192,8 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
     });
   });
   const k = float(1).div(max(sum, 0.01));
+  o.moss.assign(moss.mul(k));
+  o.garden.assign(gardenHit.mul(k));
   o.colour.assign(mix(vec3(1), colour.mul(k), o.on));
   o.lean.assign(lean.mul(k).mul(o.on));
   o.height.assign(mix(float(0.5), height.mul(k), o.on));
@@ -167,33 +205,39 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
 const seen = (dx: Vec3, dy: Vec3): Vec3 => smoothstep(vec3(0.05), vec3(0.25), abs(dx.cross(dy).normalize()));
 
 /** Lichen and moss on the rock's colour: white and grey-green crusts, a few orange rounds, a black film in the damp, moss in the hollows of the shaded side. */
-export function growLichen(o: Close, colour: Vec3, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, share: Float, dist: Float): void {
-  // (laid from three sides, eased over their edges)
-  const b3 = pow(abs(n).mul(seen(dx, dy)), vec3(9)).add(1e-6).toVar(), weight = b3.div(b3.x.add(b3.y).add(b3.z)).toVar();
-  const size = log2(max(sqrt(dx.length().mul(dy.length())).mul(footprint()).div(LICHEN_TILE).mul(SIZE), 1)).toVar(), m = vec4(0).toVar();
-  const from = (k: Float, at: Vec2): void => { If(k.greaterThan(0.03), () => { m.addAssign(texture(tiles, at.div(LICHEN_TILE)).depth(int(LICHEN)).level(size).mul(k)); }); };
-  from(weight.x, w.zy);
-  from(weight.y, w.xz);
-  from(weight.z, w.xy);
+export function growLichen(o: Close, colour: Vec3, w: Vec3, n: Vec3, share: Float, dist: Float): void {
+  // Colour and height must meet at the same hit, even at grazing angles.
+  const m = o.garden;
   const grain = m.w.mul(1.5).add(0.25).toVar();
   const a = noiseAt(w.xz.mul(0.37).add(w.y.mul(0.2)), 0).toVar(), b = noiseAt(w.xz.mul(1.15).add(vec2(5, 11)), 0).toVar(), shaded = n.z.negate().mul(0.6).add(a.mul(0.5)).toVar();
   const on = share.mul(o.on).mul(float(1).sub(smoothstep(CLOSE * 0.6, CLOSE, dist))).toVar();
   // (whole faces are bare, others overgrown)
-  const grown = smoothstep(0.0, 0.3, a.add(b.mul(0.35))).toVar();
-  const crust = m.x.mul(smoothstep(-0.45, 0.1, a.add(b.mul(0.4)))).mul(on), film = m.z.mul(smoothstep(-0.35, 0.35, shaded.sub(b.mul(0.3)))).mul(on).mul(0.8), old = smoothstep(0.38, 0.85, m.y.sub(a.mul(0.45)).add(0.12)), orange = smoothstep(0.17, 0.42, m.y).mul(grown).mul(on);
+  const grown = smoothstep(-0.15, 0.22, a.add(b.mul(0.35))).toVar();
+  const crust = m.x.mul(smoothstep(-0.45, 0.1, a.add(b.mul(0.4)))).mul(on), film = smoothstep(0.63, 0.92, m.z).mul(smoothstep(-0.35, 0.35, shaded.sub(b.mul(0.3)))).mul(on).mul(0.8), old = smoothstep(0.38, 0.85, m.y.sub(a.mul(0.45)).add(0.12)), orange = smoothstep(0.17, 0.42, m.y).mul(grown).mul(on);
   colour.assign(mix(colour, vec3(0.095, 0.09, 0.08).mul(grain), film));
   // (white rounds with a thin dark rim, on stone they have dulled a little: white on white would not show)
-  const round = smoothstep(0.3, 0.62, crust), rim = smoothstep(0.06, 0.24, crust).mul(float(1).sub(round));
-  colour.mulAssign(float(1).sub(smoothstep(-0.2, 0.25, a.add(b.mul(0.4))).mul(0.14).mul(on)).sub(rim.mul(0.3)));
-  colour.assign(mix(colour, mix(vec3(0.80, 0.80, 0.755), vec3(0.38, 0.412, 0.332), smoothstep(0.04, 0.28, b)).mul(grain.mul(0.8).add(0.2)), round.mul(0.88)));
+  const round = smoothstep(0.28, 0.57, crust), rim = smoothstep(0.03, 0.23, crust).mul(float(1).sub(round));
+  colour.mulAssign(float(1).sub(smoothstep(-0.2, 0.25, a.add(b.mul(0.4))).mul(0.14).mul(on)).sub(rim.mul(0.42)));
+  colour.assign(mix(colour, mix(vec3(0.88, 0.855, 0.79), vec3(0.53, 0.56, 0.535), smoothstep(0.04, 0.28, b)).mul(grain.mul(0.8).add(0.2)), round.mul(0.88)));
   colour.assign(mix(colour, mix(vec3(0.84, 0.235, 0.018), vec3(0.21, 0.032, 0.012), old).mul(grain), orange));
   // Water collects behind knobs even on steep faces. Let the grain break the wet boundary.
   const damp = shaded.mul(0.46).add(b.mul(0.28)).sub(n.dot(lightDirection).mul(0.22))
     .add(float(0.785).sub(o.height)).add(grain.sub(1).mul(0.34)).toVar();
   const wash = smoothstep(-0.16, 0.34, a.sub(b.mul(0.52)).add(grain.sub(1).mul(0.38))).mul(on);
   colour.mulAssign(vec3(1).sub(vec3(0.08, 0.21, 0.36).mul(wash)));
-  colour.assign(mix(colour, vec3(0.53, 0.57, 0.46).mul(grain), smoothstep(0.18, 0.58, crust.add(damp.mul(0.35))).mul(on).mul(0.58)));
-  const moss = smoothstep(0.045, 0.295, damp).mul(on);
-  colour.assign(mix(colour, mix(vec3(0.045, 0.084, 0.018), vec3(0.16, 0.21, 0.052), smoothstep(0.1, 0.6, o.height)).mul(grain), moss.mul(0.91)));
-  o.lean.mulAssign(float(1).sub(moss.mul(0.5)));
+  colour.assign(mix(colour, vec3(0.53, 0.57, 0.46).mul(grain), smoothstep(0.18, 0.58, crust.add(damp.mul(0.35))).mul(on).mul(0.29)));
+  const moss = smoothstep(0.012, 0.12, o.moss).mul(on);
+  const tips = smoothstep(0.04, 0.65, o.moss.add(grain.sub(1).mul(0.63)));
+  const green = mix(vec3(0.042, 0.075, 0.013), vec3(0.24, 0.34, 0.056), tips);
+  const twig = smoothstep(0.15, 0.5, m.x).mul(smoothstep(0.72, 0.97, n.y)).mul(smoothstep(0.05, 0.22, o.moss));
+  const ivory = vec3(0.81, 0.77, 0.62).mul(grain.mul(1.35).sub(0.35).max(0.14));
+  const dry = smoothstep(0.32, 0.6, b.sub(o.moss.mul(0.57)).add(m.w.mul(0.28)));
+  const tipsColour = mix(green, vec3(0.255, 0.149, 0.047), dry.mul(0.83)).mul(grain);
+  const spore = smoothstep(0.87, 0.97, m.w).mul(smoothstep(0.13, 0.35, o.moss));
+  const tuft = mix(mix(tipsColour, ivory, twig), vec3(0.29, 0.069, 0.017), spore);
+  // Backlit shoots are most visible across the edges of a cushion.
+  const view = normalize(cameraPosition.sub(w)).toVar();
+  const edge = float(1).sub(n.add(o.lean).normalize().dot(view).abs()).toVar();
+  const fringe = edge.mul(edge).mul(smoothstep(0.33, 0.78, m.w)).mul(smoothstep(-0.3, 0.83, view.dot(lightDirection).negate()));
+  colour.assign(mix(colour, tuft.add(vec3(0.32, 0.31, 0.081).mul(fringe)), moss));
 }

@@ -38,7 +38,7 @@ export class Rides {
   private c: FlyControls;
   private scene: THREE.Scene;
   private land: Land;
-  private cover: Vec4;
+  readonly cover: Vec4;
   // Keep one rig per visited mode. Rebuilding on each switch would leave more attributes
   // in the renderer upload tracker and compile materials again on a phone.
   private built = new Map<Mode,Rig>();

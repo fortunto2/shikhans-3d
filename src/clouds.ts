@@ -3,7 +3,7 @@ import { cameraNear, cameraFar, cameraViewMatrix, Fn, float, perspectiveDepthToV
 import { cirrusDrift } from './evening.ts';
 import { viewerPos } from './planet.ts';
 import { lightDirection, localHour } from './sky/hours.ts';
-import { base, clock, extent, footprint, forecast, march, samples, shadowOffset, show, slope, wind } from './sky/banks.ts';
+import { base, clock, cloudStep, extent, footprint, forecast, march, phase, samples, shadowOffset, show, slope, wind } from './sky/banks.ts';
 import { starField } from './sky/stars.ts';
 import { SEED } from './seed.ts';
 import type { Vec3, Float } from './types.ts';
@@ -54,8 +54,11 @@ export function createClouds() {
       group.position.copy(cam.position);
       show.value = group.visible ? 1 : 0;
       clock.value = t;
+      cloudStep.value.copy(wind.value);
       wind.value.set(t * 34 + ((SEED - 1) % 97) * 830, t * 14 + ((SEED - 1) % 101) * 1200);
-      cirrusDrift.value.copy(wind.value).multiplyScalar(1 / 6200);
+      cloudStep.value.subVectors(wind.value, cloudStep.value);
+      phase.value = (phase.value + 0.618034) % 1;
+      cirrusDrift.value.set(t * 52, t * -23).multiplyScalar(1 / 6200); // (high up another wind blows)
       // Hoist the common projection out of every shadow receiver.
       const dir = lightDirection.value;
       slope.value.set(dir.x, dir.z).multiplyScalar(1 / (1900 * Math.max(dir.y, 0.06)));

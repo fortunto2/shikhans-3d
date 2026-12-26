@@ -3,7 +3,7 @@
 declare const __FILES__: Record<string, string>;
 const PRINTS: Record<string, string> = typeof __FILES__ === 'undefined' ? {} : __FILES__;
 export const versioned = (url: string): string => {
-  const print = PRINTS[/(?:valley|audio|sky)\/[^?#]*$/.exec(url)?.[0] ?? ''];
+  const print = PRINTS[/(?:valley|audio|sky|life)\/[^?#]*$/.exec(url)?.[0] ?? ''];
   return print ? `${url}?v=${print}` : url;
 };
 

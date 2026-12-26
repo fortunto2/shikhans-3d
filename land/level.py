@@ -65,7 +65,17 @@ for k in json.loads(Path(__file__).with_name('lakes.json').read_text()):
         draw.line(line, fill=1, width=round(k['width'] / STEP * 4), joint='curve')
     else:
         draw.polygon(line, fill=1)
+# Tugar-Salgan is a photo interpretation in Toratau metres. Replace the
+# satellite blot, including its soft fringe, before judging connected bodies.
+tugar = json.loads(Path(__file__).with_name('tugar-salgan.json').read_text())
+west, north, east, south = tugar['replace']
+replace = (x >= west) & (x <= east) & (z >= north) & (z <= south)
+wet[replace] = False
+for ring, fill in [('shore', 1), ('islet', 0)]:
+    draw.polygon([((a - X0) / STEP * 4 + 2, (b - Z0) / STEP * 4 + 2)
+                  for a, b in tugar[ring]], fill=fill)
 lake = np.asarray(fine_cells, float).reshape(H, 4, W, 4).mean((1, 3))
+print('Tugar-Salgan ha', lake[replace].sum() * STEP**2 / 10000)
 wet &= lake < 0.42  # judged without them
 
 # metres from the Belaya's edge (below 0: in it) and its level there
@@ -120,7 +130,7 @@ wet &= ~dry
 body, count, pond = bodies(wet)
 size = np.bincount(body.ravel())
 wet &= size[body] > 3  # a few cells left over
-dry |= (mask > 0.42) & ~wet
+dry |= replace | ((mask > 0.42) & ~wet)
 edge = nd.binary_dilation(dry) & ~wet
 mask[dry | edge] = 0
 mask = np.maximum(mask, lake)

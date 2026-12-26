@@ -1,0 +1,129 @@
+import { hill } from '../hill.ts';
+import type { FlyControls } from '../controls.ts';
+import { heightAt } from '../valley.ts';
+import { clamp } from '../ride/rules.ts';
+
+export type Row = [number,number,number,number,number,number,number,number,number,number];
+const dx = 585 + hill.at[0], dz = 10049.6 + hill.at[1];
+// 2024 is the eighth dated stop, followed by four prehistoric stops.
+export const today = 7;
+const tau = Math.PI*2;
+const wrap = (n:number, p:number) => n - p*Math.floor(n/p);
+const period = (kind:number) => [3,5,7].includes(kind) ? 1 : tau;
+const modes = {glider:0,bike:2,sup:3,horse:5,ufo:6};
+
+export function tracker(c:FlyControls) {
+  let x=Infinity,z=Infinity,speed=0,phase=0;
+  return (dt:number, gesture:number):Row => {
+    const s=c.rides?.state, p=s ?? c.camera.position;
+    const d=Math.hypot(p.x-x,p.z-z);
+    x=p.x; z=p.z;
+    if (s || d>5) speed=0;
+    else if (dt>0) {
+      speed+=(d/dt-speed)*Math.min(1,6*dt);
+      phase=wrap(phase+d*tau/(1.4+.12*speed),tau);
+    }
+    const k=s ? modes[s.mode] : c.walking ? 1 : 0;
+    const h=gesture===1.2 ? 1.7 : p.y-heightAt(x,z);
+    const yaw=s?.yaw ?? c.yaw;
+    if(s?.mode==='horse') phase=wrap(phase+dt*(s.speed<.1?0:s.speed<2.6?1:s.speed<6?1.5:2),1);
+    return [k,x,z,clamp(h,-90,2900),Math.atan2(Math.sin(yaw),Math.cos(yaw)),
+      k===1 ? gesture : clamp(s?.pitch ?? c.pitch,-1.5,1.5),clamp(s?.roll ?? 0,-3,3),
+      clamp(s?.speed ?? speed,-40,150),wrap(s && k!==5 ? s.phase : phase,period(k)),today];
+  };
+}
+
+export interface Peer { id:number; name:number; row:Row; queue:{at:number;row:Row}[] }
+export function sample(p:Peer,now:number) {
+  const q=p.queue, t=now-240;
+  while(q.length>1 && q[1].at<=t) q.shift();
+  const [a,b]=q;
+  if(!b || t<=a.at) return a.row;
+  const r:Row=[...a.row], u=(t-a.at)/(b.at-a.at);
+  for(let i=1;i<=8;i++) {
+    if(i===5 && r[0]===1) continue;
+    const cycle=i===4 ? tau : i===8 ? period(r[0]) : 0;
+    let diff=b.row[i]-r[i];
+    if(cycle) diff-=Math.round(diff/cycle)*cycle;
+    r[i]+=diff*u;
+    if(i===8) r[i]=wrap(r[i],cycle);
+  }
+  return r;
+}
+
+export class Valley {
+  peers=new Map<number,Peer>();
+  self?:number;
+  private id?:number;
+  private socket?:WebSocket;
+  private retry=0;
+  private delay=1000;
+  private last=-Infinity;
+  private enabled=false;
+  constructor(){
+    document.addEventListener('visibilitychange',()=>this.connect(this.enabled));
+    window.addEventListener('pagehide',()=>this.close());
+    window.addEventListener('pageshow',()=>this.connect(this.enabled));
+  }
+  private close(){
+    clearTimeout(this.retry);
+    this.socket?.close();
+    this.socket=undefined;
+    this.id=this.self=undefined;
+    this.peers.clear();
+  }
+  connect(on:boolean){
+    this.enabled=on;
+    if(!on || document.hidden) return this.close();
+    if(this.socket || !['shikhans.rustman.org','localhost'].includes(location.hostname)) return;
+    const retry=()=>{
+      this.close();
+      this.retry=window.setTimeout(()=>this.connect(this.enabled),this.delay);
+      this.delay=Math.min(60000,this.delay*2);
+    };
+    let ws:WebSocket;
+    try { ws=this.socket=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/room'); }
+    catch { retry(); return; }
+    ws.onclose=()=>{ if(this.socket===ws) retry(); };
+    ws.onmessage=e=>{
+      if(this.socket!==ws) return;
+      let msg:unknown;
+      try { msg=JSON.parse(e.data); } catch { return; }
+      if(!Array.isArray(msg)) return;
+      const [type,id,num,rows]=msg;
+      if(type==='hello' && Number.isInteger(id) && Number.isInteger(num) && Array.isArray(rows)){
+        this.id=id; this.self=num; this.delay=1000; this.last=-Infinity;
+        for(const [key,name,a] of rows) this.join(key,name,a);
+      } else if(type==='joined') this.join(id,num);
+      else if(type==='left') this.peers.delete(id);
+      else if(type==='batch' && Array.isArray(id)) for(const [key,a] of id) this.push(key,a);
+    };
+  }
+  private join(id:number,name:number,a?:unknown){
+    if(!Number.isInteger(id)||!Number.isInteger(name)||id===this.id) return;
+    this.peers.set(id,{id,name,row:[1,0,0,0,0,0,0,0,0,-1],queue:[]});
+    // A burst of joins must still respect the same outbound pacing.
+    if(a) this.push(id,a);
+  }
+  private push(id:number,a:unknown){
+    const p=this.peers.get(id);
+    if(!p || !Array.isArray(a) || a.length!==10 || !a.every(Number.isFinite)) return;
+    const row=a as Row;
+    row[1]-=dx; row[2]-=dz;
+    const old=p.row;
+    if(old[0]!==row[0] || old[9]!==row[9] || Math.hypot(row[1]-old[1],row[2]-old[2])>40) p.queue.length=0;
+    p.row=row;
+    p.queue.push({at:performance.now(),row});
+    if(p.queue.length>5) p.queue.shift();
+  }
+  send(row:Row,now:number){
+    const ws=this.socket;
+    if(this.id===undefined || ws?.readyState!==1 || ws.bufferedAmount>1024 ||
+      now-this.last<(this.peers.size?200:5000)) return;
+    const a=[...row]; a[1]+=dx; a[2]+=dz;
+    if(Math.abs(a[1])>50000 || Math.abs(a[2])>50000 || !a.every(Number.isFinite)) return;
+    ws.send(JSON.stringify(a.map(v=>Math.trunc(v*10000)/10000)));
+    this.last=now;
+  }
+}
+

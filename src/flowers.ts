@@ -1,7 +1,13 @@
+import { verge } from './road.ts';
+import { trampled } from './lake/ford.ts';
+import { riverMask } from './river/map.ts';
+import { pad, pads } from './lake/pads.ts';
 // The flowers of the meadow, drawn round the viewer as the grass is (src/grass.ts runs these rings with its own): a compute pass keeps the
 // plants of a grid of cells in the world, an indirect draw stands them up. A plant is a stem, a few leaves and a head of florets (small
 // petals) set out by the plant's form: up a spike, on an umbel, round a daisy's heart, over a ball, in a froth. Close by 16 sprays, further
 // off a few big ones that cover as much, then two; past the last ring the flowers are a tint of the ground (meadowColourAt).
+import { pressed } from './life/bugs-nod.ts';
+import { rememberFlowers } from './life/bugs-flowers.ts';
 import { crownLight } from './light/crowns.ts';
 import { floretAtlas } from './ground/floret-atlas.ts';
 import { gust } from './meadow/wind.ts';
@@ -12,7 +18,7 @@ import {
 } from 'three/tsl';
 import { curve, detailPos, viewerPos } from './planet.ts';
 import { ARGS, BLADE, bladeSeed, isRep, ringInputs, type KeepContext, type KeepRing } from './grass-keep.ts';
-import { groundNode, heightNode, normalNode, roadDistanceNode, steepness } from './ground-map.ts';
+import { groundNode, heightNode, normalNode, steepness } from './ground-map.ts';
 import { noiseAt } from './noise-map.ts';
 import { rootable } from './ground/stone.ts';
 import { vetchAt, VETCH, DAISY, bloomAt, hearts, petals, shapes, speciesAt } from './bloom.ts';
@@ -42,11 +48,11 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
       const { ci, rnd, at, share } = bladeSeed(r, inp, instanceIndex);
       If(rnd(21).lessThan(share.mul(THICK)), () => { // (the rest is settled before any lookup)
         const base = vec3(at.x, heightNode(at).sub(0.02), at.y).toVar(), d = base.sub(detailPos).length().mul(rnd(22).mul(0.16).add(0.92)).toVar();
-        const cv = texture(ctx.cover.texture, at.div(ctx.cover.extent * 2).add(0.5)).level(float(0)).r, kind = groundNode(at, 0).toVar(), slope = steepness(normalNode(at, 0));
+        const cv = texture(ctx.cover.texture, at.div(ctx.cover.extent * 2).add(0.5)).level(float(0)).r, soilMap = groundNode(at, 0, false).toVar(), kind = vec4(soilMap.xy, riverMask(at, soilMap.z), soilMap.w).toVar(), slope = steepness(normalNode(at, 0));
         // (none on the road, in the water and on bare rock; a few between the stones of a scree; hardly any in the wood's shade)
         const stony = smoothstep(0.12, 0.3, kind.w).max(smoothstep(0.55, 0.8, slope)).toVar();
         const soil = rootable(at, kind, slope).max(stony.mul(0.22).mul(float(1).sub(smoothstep(0.3, 0.5, kind.y)))).mul(float(1).sub(smoothstep(0.3, 0.5, kind.z)))
-          .mul(smoothstep(0.2, 1.4, roadDistanceNode(at, 0))).mul(float(1).sub(smoothstep(1, 1.5, slope)));
+          .mul(float(1).sub(trampled(at, rnd(22).sub(0.5)))).mul(smoothstep(.15, .72, verge(at).gap)).mul(float(1).sub(smoothstep(1, 1.5, slope)));
         const shade = smoothstep(0.08, 0.4, cv);
         const room = soil.mul(float(1).sub(shade.mul(0.92)));
         const damp = noiseAt(at.mul(0.48), 0);
@@ -64,7 +70,8 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
           .mul(mix(0.64, 1.15, smoothstep(0.44, 0.92, bloom)));
         const behind = inp.view.mul(vec4(curve(base), 1)).z.greaterThan(1);
         const herb = rnd(23).greaterThanEqual(keep).toVar(), leafy = detailedHead(r.florets) ? room.mul(0.18).add(carpet) : float(0);
-        If(rnd(23).lessThan(keep.add(leafy)).and(d.lessThan(r.radius)).and(d.greaterThanEqual(r.inner)).and(behind.not()), () => {
+        const floating = r.level ? float(0) : pads(kind.z.min(soilMap.z), damp, noiseAt(at.mul(0.071).add(95), 0), d).mul(stays);
+        If(rnd(23).lessThan(keep.add(leafy).max(floating)).and(d.lessThan(r.radius)).and(d.greaterThanEqual(r.inner)).and(behind.not()), () => {
           const s = speciesAt(at, rnd(24).sub(0.5), stony, patch).toVar(), shape = shapes.element(int(s));
           const age = rnd(25), grown = r.thins || !r.level ? float(1) : float(1).sub(smoothstep(r.radius * 0.7, r.radius, d));
           const woodland = rnd(23).greaterThanEqual(keep.add(room.mul(0.18)));
@@ -79,7 +86,7 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
           If(slot.lessThan(uint(cap)), () => {
             list.element(slot.mul(BLADE)).assign(uvec4(bits(base.x), bits(base.y), bits(base.z), packHalf(vec2(height, size))));
             // Zero denotes meadow. Shift moisture out of [-1,1] for woodland herbs.
-            const life = packHalf(vec2(select(woodland, damp.add(2), float(0)), age));
+            const life = packHalf(vec2(select(floating.greaterThan(0), float(-1), select(woodland, damp.add(2), float(0))), age));
             list.element(slot.mul(BLADE).add(1)).assign(uvec4(
               packHalf(vec2(sin(yaw), cos(yaw)).mul(rnd(28).mul(select(woodland, float(1), float(1.45))))), packHalf(vec2(s.add(0.5), rnd(29))),
               packHalf(vec2(rnd(30), float(1).sub(cv.mul(0.3)))), life));
@@ -88,6 +95,7 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
       });
     });
   })().compute(r.tiles * r.tiles * r.S * r.S, [64]);
+  if (!r.inner) rememberFlowers(listAttr, r.k);
   return { pass, listAttr, ...inp };
 }
 
@@ -236,11 +244,20 @@ export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttri
     const local = (close ? select(petiole, twig, plant) : plant).toVar();
     const fallen = wood.and(low).and(fl.y.greaterThan(2.5));
     if (close) If(fallen, () => { local.assign(curledLeaf(base, out, height, jitter, x, y, twist)); });
-    const t = select(fallen, float(0), local.y.div(height.max(0.001)).clamp(0, 1.2));
+    const floating = life.x.lessThan(0), padTint = vec3(0).toVar();
+    if (!r.level) If(floating, () => {
+      pad(fl, N, seed, life.y, local, padTint);
+      blade.assign(vec4(0));
+    });
+    const t = select(fallen.or(floating), float(0), local.y.div(height.max(0.001)).clamp(0, 1.2));
     const windAt = (time: Float): Vec3 => { // (the grass's gusts, on a stiffer stalk)
       const roll = gust(base.xz, time), flutter = sin(time.mul(4.1).add(misc.x.mul(6.28))).mul(0.25);
       return vec3(0.83, 0, 0.55).mul(t.mul(t).mul(height).mul(u.wind).mul(roll.mul(roll).mul(seed.mul(0.24).add(0.17)).add(flutter.mul(0.23)).add(0.025)));
     };
+    if (close) {
+      const weight = pressed.z.mul(float(1).sub(smoothstep(0.001, 0.012, base.xz.sub(pressed.xy).length())));
+      local.y.subAssign(weight.mul(t).mul(t));
+    }
     const world = curve(base.add(local).add(windAt(u.time)));
     normalLocal.assign(select(part.lessThan(1.5), up.add(out.mul(y.sub(0.44).mul(part).mul(1.6))).add(vec3(out.z.negate(), 0, out.x).mul(x.mul(0.38).sub(twist.mul(y)))), mix(n, up, 0.35)).normalize());
     // a floret darkens into its base and differs from its neighbour; a daisy's disc is its heart
@@ -260,6 +277,10 @@ export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttri
     const live = select(wood.and(part.equal(1)), senescent, albedo);
     const tint = select(fallen, dry, select(low.and(wood.not()), straw, live));
     vColour.assign(scatter(tint, eye, sun, part));
+    if (!r.level) If(floating, () => {
+      normalLocal.assign(up);
+      vColour.assign(padTint);
+    });
     vSky.assign(misc.y);
     vColour.mulAssign(crownLight(misc.y));
     const seen = cameraProjectionMatrix.mul(cameraViewMatrix); // (the TAA's motion vectors)

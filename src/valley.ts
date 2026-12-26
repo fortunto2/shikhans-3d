@@ -1,3 +1,4 @@
+import { roadLine } from './road/clearance.ts';
 import { carved, makeCourse, receive, setBox } from './river/course.ts';
 import { grab } from './grab.ts';
 import { centre, NORTH, SOUTH } from './survey.ts';
@@ -162,6 +163,9 @@ export const kindAt = (x: number, z: number): number => {
 };
 /** Metres past the nearest road's edge, below 0 on it (27.8 = that or more). */
 export function roadDistance(x: number, z: number): number {
+  // Keep stones off narrow bends even where the raster misses a path.
+  const precise = roadLine?.(x, z);
+  if (precise !== undefined && precise < 4) return precise;
   if (!available(z)) return 27.8;
   const m = ROAD.n, u = ((x + HALF) / (HALF * 2)) * m - 0.5, v = ((localZ(z) + HALF) / (HALF * 2)) * m - 0.5;
   if (u < 0 || u >= m - 1 || (!page && (v < 0 || v >= m - 1))) return 27.8;

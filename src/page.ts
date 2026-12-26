@@ -1,3 +1,4 @@
+import { bindRoom } from './room/main.ts';
 import type { Theme } from './theme.ts';
 import { flightProbe } from './valley-flight.ts';
 // The page over the picture: ways to move, places to go, the hour, settings (src/menu.ts); and our own counter (no cookies, no names).
@@ -65,6 +66,7 @@ export function createPage({ controls, music, theme, touch, harness, look, quali
     hide = window.setTimeout(() => tip.classList.add('gone'),4500);
   })) : [];
   createClock($('clock'), $('b_hour'), (h) => say('hour_chosen', { placement: String(Math.round(h) % 24) }));
+  bindRoom(controls,menu);
   createSettings(set, look, (what) => say('setting_changed', { placement: what }));
   const card = createCard(touch, EN);
   put(set, 'h2', T.more);
@@ -167,7 +169,10 @@ export function createPage({ controls, music, theme, touch, harness, look, quali
   const note = put(world, 'p', `${T.note} ${SEED}. `), made = document.createElement('a');
   made.href = 'credits.txt';
   made.textContent = T.credits;
-  note.append(made);
+  const code = document.createElement('a');
+  code.href = 'https://github.com/fortunto2/shikhans-3d';
+  code.textContent = T.code;
+  note.append(made, ' ', code);
   tip.textContent = touch ? T.tipTouch : T.tip;
   let hide = 0;
   const gone = (): void => { if (rides?.state) return; clearTimeout(hide); hide = window.setTimeout(() => tip.classList.add('gone'), touch ? 2500 : 9000); };

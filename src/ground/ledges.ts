@@ -1,3 +1,4 @@
+import { exposure } from './rib-mask.ts';
 // Isolated reef lenses. Keep the displacement continuous at cell edges and the
 // brow wider than several mesh cells, even across a diagonal of the grid.
 import { If, dot, float, fract, sin, smoothstep, vec2, vec3 } from 'three/tsl';
@@ -63,7 +64,7 @@ function textureRelief(p: Vec2, y: Float): Float {
 
 export const ledge = (p: Vec2, y: Float, share: Float, _slope: Float): Float => {
   const mesh = float(1).sub(smoothstep(25, 43, vec3(p.x, y, p.y).sub(viewerPos).length()));
-  const strength = mesh.mul(share).toVar(), dy = float(0).toVar();
+  const strength = mesh.mul(share).mul(smoothstep(0.32, 0.72, exposure(p))).toVar(), dy = float(0).toVar();
   If(strength.greaterThan(0.001), () => {
     const h = textureRelief(p, y);
     dy.assign((HILL_KEY === 'shakhtau' ? h : h.add(lens(p))).mul(strength));
@@ -71,8 +72,9 @@ export const ledge = (p: Vec2, y: Float, share: Float, _slope: Float): Float => 
   return dy;
 };
 
-export function ledgeNormal(p: Vec2, y: Float, n: Vec3, whole: Float, _slope: Float, corner: Float): Vec3 {
+export function ledgeNormal(p: Vec2, y: Float, n: Vec3, whole: Float, _slope: Float, corner: Float, bare: Float): Vec3 {
   const out = n.toVar();
+  whole = whole.mul(smoothstep(0.32, 0.72, bare)).toVar();
   If(whole.greaterThan(0.01), () => {
     const e = 0.06, g = n.xz.negate().div(n.y.max(0.2)).toVar();
     const h = textureRelief(p, y).toVar(), gradient = vec2(0).toVar();

@@ -19,6 +19,7 @@ import {
   Fn, uniform, texture, textureLoad, ivec2, int, vec2, vec3, vec4, float, max, min, select, clamp, dot, sqrt, exp,
   screenUV, screenSize, abs, length, If,
 } from 'three/tsl';
+import { base, cloudStep, extent, show } from './sky/banks.ts';
 import { PLANET_RADIUS } from './planet.ts';
 import { ditherShift } from './nanite-lib/index.ts';
 import type { Float, IVec2, Vec2, Vec3 } from './types.ts';
@@ -221,7 +222,15 @@ export class TAA {
       // (the planet's curve moves with the viewer: undo this frame's drop, apply last frame's; small, so the
       // imprecise world position is good enough for it)
       const lift = drop(world, u.viewer).sub(drop(world, u.prevViewer)).mul(w4.w);
-      const prevClip = u.reproject.mul(ndc).add(u.prevViewProj.mul(vec4(0, lift, 0, 0)));
+      const prevClip = u.reproject.mul(ndc).add(u.prevViewProj.mul(vec4(0, lift, 0, 0))).toVar();
+      // The sky has no depth. Meet the ray with the low deck, take back what the deck drifted, then look through last frame's
+      // camera: taken for still, a cloud was held in place and thrown on, sixteen times its own motion (forest/skystep.py)
+      const sky = zMin.greaterThanEqual(1).and(show.greaterThan(0));
+      If(sky, () => {
+        const ray = w4.xyz.sub(u.viewer.mul(w4.w)), height = base.add(extent.mul(0.3)).sub(u.viewer.y);
+        const inverse = ray.y.mul(height).div(height.mul(height).max(160000)).max(0);
+        prevClip.assign(u.prevViewProj.mul(vec4(ray.add(u.viewer.add(vec3(cloudStep.x, 0, cloudStep.y)).mul(inverse)), inverse)));
+      });
       // (minus the trees' own motion in the wind: depth only knows where the scenery was)
       const prevUv = vec2(prevClip.x.div(prevClip.w).mul(0.5).add(0.5), prevClip.y.div(prevClip.w).mul(-0.5).add(0.5))
         .sub(wind ? textureLoad(wind, p).xy : vec2(0)); // (none in the WebGL mode: src/webgl/output.ts)
@@ -231,7 +240,8 @@ export class TAA {
       const hist = toYCoCg(enc(histTaps.rgb));
       const d = hist.sub(mean);
       const moved = clamp(length(prevUv.sub(screenUV).mul(screenSize)).mul(4), 0, 1);
-      const ext = max(sigma.mul(moved.mul(BOX_MOVING - BOX_STILL).add(BOX_STILL)), vec3(1e-4));
+      // (nine samples share one of the half-size cloud pass: their spread misses what changes from phase to phase)
+      const ext = max(sigma.mul(moved.mul(BOX_MOVING - BOX_STILL).add(BOX_STILL)), select(sky, vec3(0.12, 0.045, 0.045), vec3(1e-4)));
       const outside = max(max(abs(d.x).div(ext.x), abs(d.y).div(ext.y)), abs(d.z).div(ext.z)); // (> 1: outside the box)
       const clipped = toRGB(select(outside.greaterThan(1), mean.add(d.div(outside)), hist));
       // the history's weight: none off screen or after a reset, less the further outside the box it was

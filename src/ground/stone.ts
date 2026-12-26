@@ -106,7 +106,7 @@ export function bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean,
   const stone = lime.mul(rough).mul(float(1).sub(band).sub(split.mul(0.36).mul(on))).toVar();
   if (close) If(on.greaterThan(0), () => {
     stone.mulAssign(close.colour);
-    growLichen(close, stone, w, dx, dy, n, float(1), dist);
+    growLichen(close, stone, w, n, float(1), dist);
     lean.addAssign(close.lean.mul(rock));
   });
   if (HILL_KEY === 'shakhtau') stone.mulAssign(vec3(0.74, 0.77, 0.84));
@@ -161,7 +161,7 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
       const damp = smoothstep(0.14, 0.6, wash.negate().sub(stands).add(n1)).mul(on);
       chip.mulAssign(mix(close.colour, vec3(0.92, 0.81, 0.65).mul(n2.mul(0.28).add(1)), fine.mul(0.69)));
       chip.mulAssign(vec3(1).sub(vec3(0.57, 0.59, 0.62).mul(damp)));
-      growLichen(close, chip, w, dx, dy, n, float(0.12), dist);
+      growLichen(close, chip, w, n, float(0.12), dist);
       lean.addAssign(close.lean.mul(loose).mul(float(1).sub(fine.mul(0.59))));
     });
     c.addAssign(chip.mul(loose));

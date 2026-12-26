@@ -1,3 +1,7 @@
+import { verge } from './road.ts';
+import { trampled } from './lake/ford.ts';
+import { rushes } from './lake/reeds.ts';
+import { cutGullies } from './ground/rib-mask.ts';
 // The grass's keep test, in compute: one thread per cell of each ring's tiles in view decides whether its blade is
 // drawn (density from the canopy cover, the slope and patch noise, tufts, the rings' cross-fade and morph, behind the
 // camera) and appends the kept ones with what the vertex shader needs (root, height, width, lean, bend, colour) to the
@@ -15,7 +19,7 @@ import { noiseAt } from './noise-map.ts';
 import { standAt } from './meadow/stands.ts';
 import { vetchAt } from './bloom.ts';
 import { channel } from './river/map.ts';
-import { groundNode, reliefNode, normalNode, roadDistanceNode, steepness } from './ground-map.ts';
+import { groundNode, reliefNode, normalNode, steepness } from './ground-map.ts';
 import { meadowColourAt } from './terrain.ts';
 import { rootable } from './ground/stone.ts';
 import { floatAsUint, packHalf, packUnorm4 } from './three-gaps.ts';
@@ -49,7 +53,7 @@ export const BLADE = 2; // uvec4s per kept blade
 export const patchAt = (p: Vec2): Float => noiseAt(p.mul(0.045), 0).mul(0.5).add(0.5);
 
 /** Where short turf covers the ground (0..1): everywhere off the roads, thinner under the crowns. `cover`: the canopy's. */
-export const turfAt = (p: Vec2, cover: Float): Float => smoothstep(0.1, 0.9, roadDistanceNode(p, 0)).mul(float(1).sub(cover.mul(0.7).min(1)));
+export const turfAt = (p: Vec2, cover: Float, gap = verge(p).gap): Float => smoothstep(-.04, .23, gap).mul(float(1).sub(cover.mul(0.7).min(1)));
 /** The meadow's usual colour (meadowColourAt over green ground). */
 const MEADOW = vec3(0.2, 0.27, 0.088);
 
@@ -167,6 +171,7 @@ export function countersPasses(c: KeepContext['counters'], caps: number[]) {
 /** Ground height and slope (|gradient|) at world xz (ground-map.ts). */
 const groundOf = (_ctx: KeepContext) => (p: Vec2) => {
   const substrate = groundNode(p, 0, false).toVar(), wet = substrate.z.toVar(), y = reliefNode(p).toVar();
+  cutGullies(p, substrate);
   channel(p, y, wet); // One sample for elevation and plant exclusion, after tuft gathering.
   return { y, wet, substrate, slope: steepness(normalNode(p, 0)) };
 };
@@ -210,8 +215,8 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   const patch = patchAt(at);
   // (thinner under the canopy, and where the fallen leaves lie thick: under the red trees most)
   const cv = coverAt(at);
-  // (none on the road and the plaza: src/road.ts)
-  const flat = smoothstep(0.1, 0.9, roadDistanceNode(at, 0)).mul(float(1).sub(cv.r.mul(0.6))).mul(float(1).sub(cv.g.mul(1.4).min(1).mul(cv.r).mul(0.85))).mul(mix(0.74, 1, smoothstep(0.05, 0.45, patch))).toVar();
+  const road = verge(at), { gap } = road;
+  const flat = smoothstep(.03, .34, gap).mul(float(1).sub(cv.r.mul(0.6))).mul(float(1).sub(cv.g.mul(1.4).min(1).mul(cv.r).mul(0.85))).mul(mix(0.74, 1, smoothstep(0.05, 0.45, patch))).toVar();
   // the tuft: how much blades gather into it (where grass is sparse; dense, it's an even carpet: pulled together,
   // a meadow was tufts with bare ground between), faded out by ~44 m, where a ring's cells get as big as tufts (by
   // the distance along the ground: from high up there's nothing left to see anyway); its blades are pulled a
@@ -235,7 +240,8 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   const stones = smoothstep(0.08, 0.34, substrate.w.max(substrate.y)).toVar();
   const pocket = smoothstep(0.52, 0.89, cellHash(tuft.cell, 51)).mul(stones)
     .mul(float(1).sub(smoothstep(0.34, 0.64, substrate.y))).mul(near);
-  const density = flat.mul(float(1).sub(smoothstep(0.3, 0.5, g.wet))).mul(soil.max(pocket.mul(0.65))).mul(float(1).sub(smoothstep(0.48, 0.93, g.slope))).toVar();
+  const stand = standAt(xz, 0), rush = rushes(substrate.z.min(g.wet), stand.tall);
+  const density = rush.density(flat.mul(float(1).sub(smoothstep(0.3, 0.5, g.wet)))).mul(soil.max(pocket.mul(0.65))).mul(float(1).sub(smoothstep(0.48, 0.93, g.slope))).toVar();
   // the same share of blades, gathered: where it's sparse a share of whole tufts (each kept by its own chance),
   // full ones; in a tuft kept more near its centre, none past its edge (x1.7: the mean of `inTuft` over a cell
   // is ~0.6)
@@ -247,8 +253,9 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   // hand over (the last 20%) both have the same blades
   const m = r.nextCell ? mix(1, 2, smoothstep(k === 0 ? 3 : inner, radius * 0.8, d)) : float(1);
   const thin = r.nextCell ? select(isRep(ci, k), float(1), float(4).div(m.mul(m)).sub(1).div(3).clamp(0, 1)) : fadeOut;
-  const under = r.turf ? turfAt(at, cv.r) : float(1); // (the bristles stand between the tufts too)
-  const keep = (r.turf ? under.mul(float(1).sub(smoothstep(0.3, 0.5, g.wet))).mul(soil).mul(float(1).sub(smoothstep(0.55, 1, g.slope))).mul(float(1).sub(smoothstep(radius * 0.5, radius, d))) : mix(density, tufted, clumpy).mul(thin)).mul(share).toVar();
+  const under = r.turf ? turfAt(at, cv.r, gap) : float(1); // (the bristles stand between the tufts too)
+  const worn = trampled(xz, dn.sub(0.7).clamp(-1, 1));
+  const keep = (r.turf ? under.mul(float(1).sub(smoothstep(0.3, 0.5, g.wet))).mul(soil).mul(float(1).sub(smoothstep(0.55, 1, g.slope))).mul(float(1).sub(smoothstep(radius * 0.5, radius, d))) : mix(density, tufted, clumpy).mul(thin)).mul(share).mul(float(1).sub(worn.mul(0.98))).toVar();
   let drawn: Bool = rnd(2).lessThan(keep);
   if (k > 0) drawn = drawn.and(swap.greaterThanEqual(float(1).sub(fadeIn)));
   if (r.nextCell) drawn = drawn.and(swap.lessThan(fadeOut));
@@ -264,11 +271,14 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   // (lower where the flowers stand thick: src/bloom.ts)
 
   const fescue = smoothstep(0.64, 0.92, cellHash(tuft.cell, 93)).mul(near);
-  const stand = standAt(xz, 0);
+
   const meadow = float(1).sub(cv.r.max(stones).min(1));
-  const height = mix(0.42, 0.83, rnd(3)).mul(stones.mul(0.32).add(1).mul(float(1).sub(pocket.mul(0.19)))).mul(mix(0.94, 0.61, vetchAt(xz, 0).mul(float(1).sub(smoothstep(0.1, 0.35, cv.r))))).mul(mix(0.88, 1.16, lush)).mul(mix(0.76, 1.17, cellHash(tuft.cell, 41))).mul(mix(1, stand.height, meadow)).mul(grown);
+  const vergeHeight = select(road.gravel.and(road.r.lessThan(.65)), float(.18), select(road.track.and(road.r.lessThan(.65)), float(.35), mix(.48, 1, smoothstep(.12, .85, gap))));
+  const ditch = road.asphalt.and(road.side.greaterThan(0));
+  const lushBank = select(ditch, float(1).add(float(1).sub(smoothstep(.65, 1.7, gap)).mul(.32)), float(1));
+  const height = rush.stalk(vergeHeight.mul(lushBank).mul(mix(0.42, 0.83, rnd(3))).mul(stones.mul(0.32).add(1).mul(float(1).sub(pocket.mul(0.19)))).mul(mix(0.94, 0.61, vetchAt(xz, 0).mul(float(1).sub(smoothstep(0.1, 0.35, cv.r))))).mul(mix(0.88, 1.16, lush)).mul(mix(0.76, 1.17, cellHash(tuft.cell, 41))).mul(mix(1, stand.height, meadow)).mul(grown), rnd(3), grown);
   const envelope = float(cell * (TOUCH ? 0.4 : 0.5)).mul(m).mul(sqrt(grown)).div(share.pow(THIN_WIDEN)).min(height.mul(mix(0.2, TOUCH ? 0.45 : 0.2, smoothstep(5, 18, d)))); // (never a stake by the viewer; further off the width is the cover)
-  const reed = stand.tall.mul(meadow);
+  const reed = stand.tall.mul(meadow).max(rush.reed);
   const width = mix(envelope.min(mix(0.004, 0.009, rnd(16))), envelope, smoothstep(1.25, 10.5, d)).mul(reed.mul(0.35).add(1));
   // leaning away from the tuft's centre (a fan), its own way where there's no tuft
   const yaw = rnd(4).mul(6.2832);
@@ -304,7 +314,7 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
     .mul(float(1).sub(smoothstep(0.15, 0.62, ctx.sunDir.y)));
   const exposed = smoothstep(0.34, 0.78, height.div(stand.height));
   const shelter = mix(0.74, 1.14, exposed).mul(float(1).sub(lee.mul(0.41)));
-  tip = tip.mul(mix(1, shelter, meadow));
+  tip = rush.colour(tip, rnd(10)).mul(mix(1, shelter, meadow));
   const crowd = smoothstep(0.14, 0.67, density).mul(near);
   tip = tip.mul(mix(vec3(1), vec3(0.86, 0.89, 0.92), crowd.mul(inTuft.mul(0.43).add(0.57))));
   // what grows: mostly blades; in patches feather grass with silver plumes (2) and the ears of wheatgrass, brome and fescue (1), straw, grey-green or
@@ -339,7 +349,7 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   // From above, sparse tall ribbons read as isolated black marks.
   const stalk = height.mul(select(sp.equal(2), float(1.36), select(sp.equal(1), float(1.32), float(1))));
   return {
-    drawn: drawn.and(behind.not()), base, height: stalk.min(1.32).mul(mix(1, 0.32, aerial)), width, lean, tilt,
+    drawn: drawn.and(behind.not()), base, height: stalk.min(rush.reed.mul(0.18).add(1.32)).mul(mix(1, 0.32, aerial)), width, lean, tilt,
     bendK: bendK.mul(select(sp.equal(1), float(0.3), float(1))),
     flutter: rnd(6).mul(0.99).add(sp.mul(2)), through, tip, rootDark,
   };

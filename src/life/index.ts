@@ -1,0 +1,93 @@
+import { sample } from './cost.ts';
+import { contact } from './contact.ts';
+import { colony, whistle } from './colony.ts';
+import { special, secret } from './secrets.ts';
+import { bank } from '../river/course.ts';
+import { heightAt } from '../valley.ts';
+import type { FrameContext } from '../webgpu-frame.ts';
+import { load, type Batch } from './render.ts';
+import { actor, type Animal, residents, neighbourhood, cos, sin, hypot, min } from './habitat.ts';
+import { mammal, soar, type Moment } from './motion.ts';
+import { localHour } from '../sky/hours.ts';
+
+const params=new URLSearchParams(location.search);
+const previews=params.get('life')?.split(',')??[];
+// As in the ride harness, another turn gives the paired empty view.
+const held=params.has('harness')&&params.has('lifeStill');
+const paired=params.has('harness')&&params.has('lifepair');
+const distances=params.get('lifeDistance')?.split(',').map(Number)??[];
+const cast:Record<string,string>={joke1:'squirrel',joke2:'squirrel',joke3:'fox',joke4:'raft',joke5:'fossil',joke6:'bear'};
+
+export function fauna(c:FrameContext) {
+  let preview=previews[0]||null, take=0;
+  const profile=params.has('harness')&&params.has('lifecost')?sample():null;
+  const call=preview==='0'?()=>{}:whistle(c.music);
+  let shadows:ReturnType<typeof contact>;
+  const models = new Map<string,Batch>(), nearby=neighbourhood();
+  let started=false, time=0, still=0, lastX=Infinity,lastZ=Infinity,lastY=Infinity;
+  let fixed:Animal[]=[], test:Animal[]=[];
+  return (delta:number) => {
+    if (!c.demo.ready || preview==='0') return;
+    if (!started) {
+      // Worker startup and scene construction don't belong inside the
+      // first live animation frame. Schedule only after the reveal.
+      started=true;
+      setTimeout(()=>{
+        load(c.scene,models);
+        shadows=contact(c.scene);
+        fixed=[...residents(),...special()];
+      },0);
+    }
+    if(!shadows)return;
+    const start=profile?performance.now():0;
+    const dt=min(delta,.08);
+    time+=dt;
+    const p=c.camera.position, yaw=c.controls.yaw, ride=c.controls.rides?.state;
+    const {x,y,z}=ride??p, mode=ride?.mode??'walk';
+    if(paired && yaw>=2*Math.PI){
+      shadows.flush();
+      for(const m of models.values())m.flush();
+      return;
+    }
+    const moved=hypot(x-lastX,z-lastZ,y-lastY);
+    if(moved>.035){
+      still=0;lastX=x;lastZ=z;lastY=y;
+    }else still+=dt;
+    if(preview && (!test.length || moved>4)){
+      preview=previews[take%previews.length];
+      const distance=distances[take%distances.length]||12;
+      take++;
+      test=[actor(cast[preview]??preview,x-distance*sin(yaw),z-distance*cos(yaw),yaw+2,preview==='fox'?10:0)];
+    }
+    const scale=mode==='ufo'?2.2:mode==='glider'?1.65:mode==='bike'||mode==='horse'?.72:1;
+    const ctx:Moment={floor:c.stones.standAt,contact:shadows.add,x,y,z,mode,time,dt,hour:localHour.value,still:held?still+12:still,preview,scale};
+    function visit(list:Animal[]){
+      for(let i=0;i<list.length;i++){
+        const a=list[i], k=a.kind, m=models.get(k);
+        if(k==='raft'||k==='bear'||k==='fossil'){secret(a,models,ctx,hypot(x-a.x,z-a.z));continue;}
+        if(!m)continue;
+        // Retain the foal and at least one drinking adult on the lowest tier.
+        if(!preview && (c.auto.tier??0)>=5 && k!=='squirrel'&&k!=='fox' && (k==='horse'?i%2===0:i%2===1))continue;
+        const d=hypot(a.x-x,a.z-z);
+        if(k==='eagle'||k==='kite'){
+          if(preview||(ctx.hour>5&&ctx.hour<22&&d<1100))soar(a,m,ctx);
+        }else if(preview || (d<115 && Math.abs(y-heightAt(a.x,a.z))<110)) {
+          if(k==='squirrel')colony(a,models,ctx,d,call);
+          else if(k==='duck'||k==='heron'){
+            const h=bank(a.x,a.z)?.level??heightAt(a.x,a.z);
+            const glide=k==='duck'&&!preview;
+            m.put(a.x+(glide?.63*sin(time*.45+a.phase):0),h+(glide?.012*sin(time*2+a.phase):0),
+              a.z+(glide?1.3*cos(time*.45+a.phase):0),glide?time*.45+a.phase-Math.PI/2:a.yaw,
+              0,0,1,0,1,.5+.5*sin(time*1.47+a.phase));
+          }else mammal(a,m,ctx,d);
+        }
+      }
+    }
+    if(preview)visit(test);
+    else {visit(fixed);visit(nearby(x,z));}
+    shadows.flush();
+    for (const m of models.values()) m.flush();
+    profile?.(start);
+  };
+}
+

@@ -1,5 +1,5 @@
 // Half-size depth pass, before temporal resolve. Eye and delta are in bent world space.
-import { Fn, If, Loop, int, float, mix, screenCoordinate, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, Loop, int, float, mix, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { Vector2, MathUtils } from 'three/webgpu';
 
 import { groundNode } from '../ground-map.ts';
@@ -11,6 +11,10 @@ import { day, moon } from './hours.ts';
 import type { Vec2, Vec3, Float } from '../types.ts';
 
 export const wind = uniform(new Vector2());
+/** How far the low deck went since the last frame (m): the frames' smoothing follows it (src/taa.ts). */
+export const cloudStep = uniform(new Vector2());
+/** Where in its step a ray takes its samples this frame, the same for every ray: a phase of each pixel's own shook the edges. */
+export const phase = uniform(0);
 export const base = uniform(1750), extent = uniform(560), threshold = uniform(0.32);
 export const samples = uniform(12);
 export const clock = uniform(0), show = uniform(1);
@@ -81,19 +85,13 @@ export function march(eye: Vec3, delta: Vec3, cheap = false) {
       // Near the base or inside, concentrate taps close to the eye. Keep
       // uniform spacing for a distant bank viewed from the other side.
       const focus = local.mul(cheap ? 0.48 : 0.62).toVar();
-      const xy = screenCoordinate.xy;
-      // Filter small details once the distance between samples exceeds their size.
-      // Shift the stratified grid slowly across the image and rapidly through
-      // time. Adjacent rays stay correlated without making flat depth bands.
-      const jitter = noiseAt(xy.mul(0.135), 0).mul(0.45).toVar();
       const wide = smoothstep(70, 245, stride).toVar();
       const edge = float(0).toVar(), u = float(0).toVar();
       Loop({ start: int(0), end: int(steps.ceil()), type: 'int', condition: '<' }, () => {
         u.assign(u.add(steps.reciprocal()).min(1));
         const next = span.mul(mix(u, u.mul(u), focus)).min(path).toVar();
         const width = next.sub(edge).toVar();
-        const phase = clock.mul(22.918).add(u.mul(3.71)).fract().sub(0.5).mul(0.55);
-        const offset = jitter.add(phase).mul(mix(1, 0.24, local)).add(0.5).clamp(0.01, 0.99);
+        const offset = phase.mul(mix(1, 0.24, local)).add(local.mul(0.38));
         const point = eye.add(ray.mul(start.add(edge).add(width.mul(offset)))).toVar();
         const h = point.y.add(dropAt(point)).sub(base).div(extent).toVar();
         const q = weather(point.xz).toVar();

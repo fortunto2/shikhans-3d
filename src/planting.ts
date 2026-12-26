@@ -1,3 +1,6 @@
+import { clearance } from './road/network.ts';
+import { hasWater, islet, thickets } from './lake/grove.ts';
+import { ribAt } from './ground/ribs.ts';
 import { bank } from './river/course.ts';
 // Planting the forest, a tile at a time (plain TypeScript: it runs in workers, src/plant-worker.ts). The land is cut
 // into TILE-metre squares, each planted from its own seed with a fixed density of candidates, so a tile comes out the
@@ -110,7 +113,10 @@ export const tryTree: Try = (cfg, x, z, rnd, out) => {
   const scale = Math.min(1.25, Math.max(0.28, tall / cfg.heights[type]));
   const rot = rnd() * Math.PI * 2;
   const turn = pine ? 0 : autumnAt(x, z, rnd(), cfg.autumn);
-  out.push(x, heightAt(x, z) - 0.25, z, scale, Math.cos(rot), Math.sin(rot), type, withAutumn(rnd() * 6.28, turn));
+  // Consume the same random draws even when the refined verge removes a plant.
+  const tint = withAutumn(rnd() * 6.28, turn);
+  if (clearance(x, z) < 1.4) return false;
+  out.push(x, heightAt(x, z) - 0.25, z, scale, Math.cos(rot), Math.sin(rot), type, tint);
   return true;
 };
 
@@ -123,14 +129,18 @@ export const tryBush: Try = (cfg, x, z, rnd, out) => {
   const shore = edge && edge.d < 16 ? (edge.d < 13 ? 0.14 : 0) : coverAt(x, z, 3) > 0.02 ? 0.8 : 0;
   const patch = smoothstep(fbm(x / 90 + 1.3, z / 90 - 6.1, 3), 0.56, 0.72);
   const keep = Math.max(canopy > 6 ? 0.36 : 0, rim * 1.35, shore, 0.02 + 0.22 * patch);
-  if (rnd() > keep || taken(x, z, 0.6)) return false;
+  const gully = Math.abs(x) < 416 && Math.abs(z) < 416 && kindAt(x, z) === 1 && heightAt(x, z) < 175 ? 1 - ribAt(x, z, cfg.salt) : 0;
+  if (rnd() > keep + gully * 0.09 || taken(x, z, 0.6)) return false;
   if (!out) return true;
   const evergreen = false, name = shore ? 'Bush Willow' : canopy > 4 ? 'Bush Hazel' : rnd() < 0.82 ? 'Bush Spiraea' : 'Bush Hazel';
   const rot = rnd() * Math.PI * 2;
   // Taller clumps alternate with spaces below the crowns on a sheltered edge.
   const scale = (0.45 + rnd() * rnd() * 1.25) * (canopy > 4 ? .69 + patch * .67 : 1);
   const turn = evergreen ? 0 : autumnAt(x, z, rnd(), cfg.autumn);
-  out.push(x, heightAt(x, z) - 0.12, z, scale, Math.cos(rot), Math.sin(rot), cfg.names[name], withAutumn(rnd() * 6.28, turn));
+  // Consume the same random draws even when the refined verge removes a plant.
+  const tint = withAutumn(rnd() * 6.28, turn);
+  if (clearance(x, z) < 0.6) return false;
+  out.push(x, heightAt(x, z) - 0.12, z, scale, Math.cos(rot), Math.sin(rot), cfg.names[name], tint);
   return true;
 };
 
@@ -272,6 +282,7 @@ export function plantTile(cfg: PlantConfig, t: number): TilePlants {
   const corner = t >= n * n, id = t % (n * n);
   const x0 = origin + (id % n) * TILE, z0 = origin + Math.floor(id / n) * TILE;
   const survey = corner ? { ...cfg, radius: Infinity } : cfg;
+  const lakes = hasWater(x0, z0, TILE);
   const plant = (density: number, tryOne: Try, salt: number): Float32Array => {
     const out: number[] = [];
     const rnd = mulberry32(Math.imul(t + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b) ^ cfg.salt);
@@ -281,6 +292,8 @@ export function plantTile(cfg: PlantConfig, t: number): TilePlants {
       tryOne(survey, x, z, rnd, out);
     }
     if (tryOne === tryTree && out.length) compete(out, cfg, x0, z0, TILE);
+    if (tryOne === tryTree) islet(cfg, out, x0, z0, TILE, corner);
+    if (lakes) thickets(cfg, out, x0, z0, TILE, corner, tryOne === tryTree);
     return mortonOrder(out, x0, z0);
   };
   return { tile: t, trees: plant(cfg.treeDensity, tryTree, 1), bushes: plant(cfg.bushDensity, tryBush, 2), statues: plantGrid(cfg, x0, z0) };

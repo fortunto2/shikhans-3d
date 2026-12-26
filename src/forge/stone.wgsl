@@ -191,7 +191,7 @@ fn fossil(p: vec2f) -> Stone {
   return o;
 }
 
-/** The lichen's map: white crust, orange (the older the higher), black film, grain. */
+/** The lichen's map: white crust, orange (the older the higher), cushion height, grain. */
 fn lichen(p0: vec2f) -> vec4f {
   let p = p0 + vec2f(ns(p0, 70.0, 180u), ns(p0, 64.0, 179u)) * 22.0 + vec2f(ns(p0, 24.0, 181u), ns(p0, 21.0, 182u)) * 10.0 + vec2f(ns(p0, 8.0, 183u), ns(p0, 7.0, 184u)) * 3.6; let b = ns(p0, 3.0, 185u); let g = grainOf(p0);
   var white = -2.0;
@@ -214,8 +214,28 @@ fn lichen(p0: vec2f) -> vec4f {
   orange += 0.05 * b + 0.03 * g + 0.10 * ns(p0, 9.0, 202u) + 0.10 * ns(p0, 30.0, 177u);
   let lumps = near(p0 + b * 0.7, 300, 203u); let o01 = sat(orange * 9.0) * sat(0.48 + 0.95 * age + 0.07 * b + 0.12 * (lumps.id - 0.5) - 0.18 * sat(1.0 - (lumps.b - lumps.a) * 4.0));
   let bare = 1.0 - sat(orange * 9.0 + 0.6);
-  let film = sat((0.33 * ns(p0, 22.0, 204u) + 0.8 * ns2(p0 + vec2f(ns(p0, 150.0, 207u), ns(p0, 120.0, 208u)) * 60.0, vec2f(44.0, 158.0), 205u) + 0.18 * b + 0.12 * g - 1.15) * 1.5) + 0.5 * sat(pits(p0, 0.6) / 4.0 - 0.4);
-  return vec4f(w01 * bare, o01, sat(film), sat(0.5 + 0.11 * b + 0.10 * g + 0.08 * ns(p0, 8.0, 206u) - 0.2 * max(crack * sat(white * 6.0), sat(1.0 - (lumps.b - lumps.a) * 4.0) * sat(orange * 6.0))));
+  // The blue channel is relief, baked once for the view and shadow rays.
+  // Overlap the two scales so adjoining colonies share a living skirt.
+  let cushion = near(p0 + 0.22 * (p - p0), 23, 210u);
+  let buds = near(p0, 51, 211u);
+  let bed = ns(p0, 146.0, 212u) * 0.46 + ns(p0, 59.0, 213u) * 0.23;
+  let crowns = sqrt(sat(1.0 - 1.95 * cushion.a * cushion.a)) * (0.35 + 0.65 * cushion.id);
+  let mat = sat(0.27 + bed + 0.53 * crowns + 0.21 * dome(buds) + 0.045 * b + 0.019 * g);
+  let nap = sat(0.5 + 0.11 * b + 0.10 * g + 0.08 * ns(p0, 8.0, 206u) - 0.2 * max(crack * sat(white * 6.0), sat(1.0 - (lumps.b - lumps.a) * 4.0) * sat(orange * 6.0)));
+  // About 4 mm between rosettes. Their rays break into a fine nap in
+  // profile. At white patches, draw forks along warped cell boundaries.
+  let q = p0 * (400.0 / T);
+  let tip = rnd(vec2i(floor(q)), vec2i(400), 214u);
+  let d = fract(q) - 0.5 + (tip.xy - 0.5) * 0.24;
+  let petals = cos(5.0 * atan2(d.y, d.x) + tip.z * 6.28);
+  let star = sat((0.38 + 0.14 * petals - length(d)) * 7.0);
+  let fork = sat(1.0 - (lumps.b - lumps.a) * 3.9);
+  let branch = max(fork, crack * 0.8);
+  let budsFine = mix(star, branch, w01);
+  // Reserve the high end for sporophytes so filtering removes them first.
+  let stalk = tip.z > 0.982 && length(d) < 0.21 && w01 < 0.1;
+  let tuft = clamp(nap * 0.68 + 0.34 * budsFine, 0.05, 0.87);
+  return vec4f(w01 * bare, o01, mat, select(tuft, 1.0, stalk));
 }
 
 @compute @workgroup_size(8, 8) fn shape(@builtin(global_invocation_id) at: vec3u) {

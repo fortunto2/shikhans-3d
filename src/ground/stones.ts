@@ -1,3 +1,4 @@
+import { ribAt } from './ribs.ts';
 // Rock that stands out of the hill: scattered outcrops, fallen blocks and slabs, chips at the feet. Twelve bodies of our own
 // cut from planes, planted in cells of a grid round the viewer from each cell's own seed, so
 // the same stone is always in the same place; the shader is the ground's rock, laid by world position: a stone is of the rock it stands on.
@@ -47,6 +48,8 @@ function stoneIn(t: Tier, i: number, j: number): Stone | null {
   // Trace a widening cone upslope. A ledge at its head feeds a fan of
   // rubble. Larger blocks carry farther into the runout.
   let fan = 0, runout = 0;
+  const bare = ribAt(x, z, SALT);
+  if (dice > MANY * (0.006 + bare * (t.large ? t.rock : 1))) return null;
   const chance = kind === 2 || steep > 1.25 ? t.rock : kind === 1 ? t.scree : kind === 0 ? t.turf : 0;
   if (dice > MANY * (chance + 0.32)) return null;
   if (!t.large && steep > 0.13 && (kind === 1 || kind === 2)) {
@@ -121,10 +124,10 @@ export function createStones(shadow: (far: Float) => () => THREE.Node, cover: Ve
   const exposed = varying(attribute<'vec4'>('position', 'vec4').w as unknown as Float);
   const close = closeVars(), normal = vec3(0, 1, 0).toVar();
   mat.colorNode = Fn(() => {
-    close.on.assign(0); close.lean.assign(vec3(0)); close.colour.assign(vec3(1)); close.height.assign(0.5); close.sun.assign(1); close.open.assign(1);
+    close.moss.assign(0); close.garden.assign(vec4(0)); close.on.assign(0); close.lean.assign(vec3(0)); close.colour.assign(vec3(1)); close.height.assign(0.5); close.sun.assign(1); close.open.assign(1);
     const w = positionWorld.toVar(), dx = w.dFdx().toVar(), dy = w.dFdy().toVar(), p = w.xz, base = n.normalize().add(dy.cross(dx).normalize().mul(0.41)).normalize().toVar(), dist = w.sub(detailPos).length().toVar();
     const n1 = noiseAt(p.mul(0.21)).mul(0.5).toVar(), n3 = noiseAt(p.mul(0.045)).mul(0.5).toVar(), lean = vec3(0).toVar();
-    If(dist.lessThan(CLOSE), () => { layClose(close, w, dx, dy, base, float(0), dist); });
+    If(dist.lessThan(CLOSE), () => { layClose(close, w, dx, dy, base, float(0), dist, float(0.35).add(shade.oneMinus().mul(0.35))); });
     const slope = base.xz.length().div(base.y.abs().max(0.1)).min(3).toVar();
     const colour = bareRock({ w, dx, dy, n: base, slope, n1, n3, dist, share: float(1), lean, close }).toVar();
     // Fresh breaks stay chalky. Older faces collect a mottled rind and dark pits.

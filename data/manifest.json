@@ -12,8 +12,8 @@
   "sha256": "4125dd5b53a2ef19a427c5c58171f24f2f980ba69e87c9fcb8c2694ec80771ec"
  },
  "valley/cover.bin": {
-  "bytes": 561070,
-  "sha256": "498f1f744b7988eee50ee480a03eccd54614119d09a7d64b524d73088cad5c29"
+  "bytes": 521627,
+  "sha256": "e507f6dde2f56a32994764b6d08b1d7313587c6716033f40081d60f71d34c11d"
  },
  "valley/detail.bin": {
   "bytes": 217544,
@@ -32,8 +32,8 @@
   "sha256": "a75659e44fc456feb650c0b4b66685a94d15def20f8ef1677165c6e16437f584"
  },
  "valley/kind.jpg": {
-  "bytes": 523891,
-  "sha256": "94d91054c5fcb4ebec19de6d7c1449eae0ecc8075cccb3adfb74886ce8dba1d3"
+  "bytes": 359642,
+  "sha256": "aaab8b0b5bea7bf43ecd0fed1ea1ab47380bc965a608629813bef2190099f6bb"
  },
  "valley/kushtau/colour.jpg": {
   "bytes": 2239940,
@@ -116,12 +116,12 @@
   "sha256": "c3ca76a3f537814b63716961811865f7391ae42afc1ec39ec988b1dc03c5d1cc"
  },
  "valley/strip.bin": {
-  "bytes": 1260669,
-  "sha256": "89e80a8f114b2887ffd671ecd15568edc141d7aa9aa30e75bca55968308c2c7d"
+  "bytes": 1260664,
+  "sha256": "c35826ccf86dd09e83bd6997fbfd7bf67c8e3c53d8c4d1572497e6a2900aa297"
  },
  "valley/surface.bin": {
-  "bytes": 2673931,
-  "sha256": "59ddc62321952631f28c3b30e09de152ece7a4ef0910a97898982a27c45fa70c"
+  "bytes": 2673858,
+  "sha256": "e73bd93fcc0b7a23d17fa3b07cc4b6a41c2d2e022eb479a295a13dd4c27d2457"
  },
  "valley/wide.bin": {
   "bytes": 431792,
@@ -170,5 +170,37 @@
  "audio/theme.m4a": {
   "bytes": 1571966,
   "sha256": "d8190a94ea02d68179656d825bf758251b4118153fcaa480647cf96a5ac737bf"
+ },
+ "life/animals.json": {
+  "bytes": 1517,
+  "sha256": "564e08a12f03b8b750a87dcd2087d15c69734e54a1358c52178427b56fa2fc17"
+ },
+ "life/deer.bin": {
+  "bytes": 206778,
+  "sha256": "a4c2c908f5bdef92dc27996b2d657ecec948dba698c58c847576b425f3a08e2a"
+ },
+ "life/eagle.bin": {
+  "bytes": 48366,
+  "sha256": "31b375262f9f1b2248a77c35ecf4a13548706f01bbe2b7c7e5ea78523fab1253"
+ },
+ "life/fox.bin": {
+  "bytes": 202272,
+  "sha256": "f158f6eb926ef44282d6e376c45842ec3c4f1e49a0d068bc1d3d02995e3a721f"
+ },
+ "life/hare.bin": {
+  "bytes": 202272,
+  "sha256": "ac51255e3fdf249380acfbb3ff3b7a810266443321b99e2e689dd78ca164e173"
+ },
+ "life/kite.bin": {
+  "bytes": 48366,
+  "sha256": "1ffdbf6f9dc299c808d1e9c4a9e781bfaec4e486abc77309a0e5ca19b7ce9633"
+ },
+ "life/squirrel.bin": {
+  "bytes": 173064,
+  "sha256": "976bbff502a7d576a815c25c8ab0a18a458c9c85c1f9c5a04a3c0200ede5003f"
+ },
+ "life/wolf.bin": {
+  "bytes": 202272,
+  "sha256": "9e0dc8690e4d154f60374283af8a4a7d9ef88bbac3aaec98d327320b795e6fdc"
  }
 }

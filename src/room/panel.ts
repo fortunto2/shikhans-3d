@@ -1,0 +1,76 @@
+import { button,put,type Menu } from '../menu.ts';
+import { EN,T } from '../text.ts';
+import type { FlyControls } from '../controls.ts';
+import { sites,type camp } from './camp.ts';
+import { today,type Valley } from './wire.ts';
+import { names } from './names.ts';
+
+export function panel(c:FlyControls,menu:Menu,net:Valley,actions:ReturnType<typeof camp>,toggle:()=>void){
+  const box=document.getElementById('p_room')!, open=document.getElementById('b_room')!;
+  box.style.alignSelf=c.touchMode?'stretch':'flex-start';
+  const heading=put(box,'h2'), hint=put(box,'p'), crowd=put(box,'div','','row');
+  const rows=new Map<number,HTMLButtonElement>();
+  const status=put(document.body,'div','','btn');
+  status.style.cssText='background:var(--panel);padding:10px 16px;border-radius:12px;position:fixed;top:15%;left:50%;transform:translateX(-50%);z-index:5;pointer-events:none;text-align:center;width:max-content;max-width:88vw;white-space:normal';
+  status.hidden=true;
+  let timer=0;
+  function tell(s:string){
+    status.textContent=s;
+    status.hidden=false;
+    clearTimeout(timer);
+    timer=window.setTimeout(()=>status.hidden=true,4600);
+  }
+  const you=()=>net.self===undefined?T.offline:T.seen+names[net.self];
+  function wave(){
+    menu.open(null);
+    tell(actions.wave()?T.waving:T.onFoot);
+  }
+  const line=put(box,'div','','row');
+  button(line,T.wave,wave);
+  line.style.marginBlock='12px';
+  const sit=button(line,T.sit,()=>{actions.sit();menu.open(null);});
+  put(box,'h2',T.fires);
+  const places=put(box,'div','','row');
+  sites.forEach((site,i)=>button(places,T.camps[i],()=>{actions.sit(site);menu.open(null);}));
+  places.style.marginBottom='12px';
+  const alone=button(box,T.alone,toggle);
+  window.addEventListener('keydown',e=>{
+    if(e.ctrlKey || e.metaKey || e.altKey || !['KeyC','KeyG'].includes(e.code)) return;
+    e.stopImmediatePropagation();
+    e.preventDefault();
+    if(e.repeat) return;
+    if(e.code==='KeyG') wave();
+    else {actions.sit();menu.open(null);}
+  },true);
+  let next=0;
+  return (now:number,enabled:boolean)=>{
+    if(actions.seat) status.hidden=true;
+    if(now<next) return;
+    next=now+350;
+    const pos=c.camera.position;
+    for(const [id,b] of rows) if(net.peers.get(id)?.row[9]!==today){b.remove();rows.delete(id);}
+    for(const [id,p] of net.peers){
+      if(p.row[9]!==today) continue;
+      let b=rows.get(id);
+      if(!b){
+        b=button(crowd,'',()=>{
+          const who=net.peers.get(id);
+          if(!who || who.row[9]!==today) return;
+          actions.meet(who);
+          menu.open(null);
+          tell(names[who.name]+T.here+you());
+        });
+        rows.set(id,b);
+      }
+      const d=Math.hypot(pos.x-p.row[1],pos.z-p.row[2]);
+      b.textContent=names[p.name]+' · '+Math.round(d)+(EN?' m':' м');
+    }
+    const count=rows.size+1;
+    open.textContent=T.people+' '+count;
+    heading.textContent=T.valley+count;
+    hint.textContent=you()+(rows.size?T.join:'');
+    sit.textContent=actions.seat?T.up:T.sit;
+    alone.textContent=enabled?T.alone:T.together;
+  };
+}
+

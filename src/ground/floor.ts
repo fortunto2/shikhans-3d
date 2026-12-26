@@ -1,3 +1,6 @@
+import { mirror } from '../lake/mirror.ts';
+import { waterOf, ripple } from '../lake/water.ts';
+import { cutGullies } from './rib-mask.ts';
 import { crownLight } from '../light/crowns.ts';
 import { deposit } from '../river/deposit.ts';
 import { shore } from '../river/map.ts';
@@ -10,7 +13,7 @@ import { Crew, hands } from '../crew.ts';
 import * as THREE from 'three/webgpu';
 import {
   texture, positionWorld, float, vec2, vec3, vec4, mix, smoothstep, normalWorld,
-  cameraViewMatrix, select, dot, max, clamp, textureLoad, ivec2, int, sqrt, fract, log2, length, Fn, If, time, cameraPosition,
+  cameraViewMatrix, select, dot, max, clamp, textureLoad, ivec2, int, sqrt, fract, log2, length, Fn, If,
   specularColor, specularColorBlended, specularF90,
 } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from '../types.ts';
@@ -19,7 +22,7 @@ import { LEAF_KINDS, LEAF_TILE } from './floor-leaves.ts';
 import { workerError } from '../worker-error.ts';
 import { LITTER_SIZE, LITTER_RES } from './litter-map.ts';
 import { reliefUv } from './relief.ts';
-import { roadDistanceNode } from '../road.ts';
+import { finish, surface } from '../road/surface.ts';
 import { footprint } from '../nanite-lib/index.ts';
 import { screePocket } from '../grass-keep.ts';
 import { underGrass } from '../grass.ts';
@@ -107,9 +110,6 @@ export interface LitterInput {
 // aspen ochre, conifer rust-tan (the user's photo)
 const KIND_COLOUR = [vec3(0.34, 0.15, 0.034), vec3(0.29, 0.24, 0.044), vec3(0.52, 0.3, 0.026), vec3(0.27, 0.175, 0.095)];
 
-/** The road and the plaza (src/road.ts) at world xz `p`: 1 on the paving, the edge a little ragged. */
-const pavedAt = (p: Vec2): Float => float(1).sub(smoothstep(-0.5, 0.35, roadDistanceNode(p).add(noiseAt(p.mul(1.7)).mul(0.5))));
-
 /**
  * The ground seen from high up (src/terrain.ts, `terrain-high`): what `applyFloor` comes to past 200 m, where the
  * litter, its relief and the moss have faded out and the cobbles are finer than the pixels: the ground's own colour,
@@ -120,12 +120,20 @@ export function applyFarFloor(mat: THREE.MeshStandardNodeMaterial, coverMap: Vec
   const normal = vec3(0, 1, 0).toVar(), wet = float(0).toVar();
   mat.colorNode = Fn(() => {
     const p = positionWorld.xz.toVar(), b = shore(p).toVar(), g = groundNode(p, undefined, false).toVar(), base = normalNode(p).toVar(), slope = steepness(base).toVar(), dist = positionWorld.sub(detailPos).length().toVar();
-    const colour = vec3(0).toVar(), lean = vec3(0).toVar(), wood = smoothstep(0.35, 0.95, coverMap.r), meadow = mix(meadowColour(slope), SOIL.mul(noiseAt(p.mul(0.72)).mul(0.32).add(1)), wood).toVar(), paved = pavedAt(p).toVar(), waves = ripple(p).toVar();
-    wet.assign(waterOf(p, g, b.x));
+    const colour = vec3(0).toVar(), lean = vec3(0).toVar(), wood = smoothstep(0.35, 0.95, coverMap.r), meadow = mix(meadowColour(slope), SOIL.mul(noiseAt(p.mul(0.72)).mul(0.32).add(1)), wood).toVar(), lane = surface(p, b.x, g.z), { paved, tone } = lane, waves = ripple(p).toVar();
+    cutGullies(p, g);
+    const bankColour = waterOf(p, g.z, b.x, wet);
     const turf = sward(p).toVar(), green = grassed(g).mul(float(1).sub(paved)).toVar();
     layStone(p, base, slope, g, meadow.mul(mix(vec3(1), swardTone(turf.z), green)).toVar(), dist, colour, lean);
+    // Tier 5 uses this material down to eye level too.
+    const tilt = vec2(0).toVar(), pixel = max(p.dFdx().length(), p.dFdy().length()).toVar();
+    const pool = finish(lane, dist, pixel, tilt, lean);
+    colour.assign(bankColour(deposit(p, b, mix(colour, tone, paved))));
+    wet.assign(wet.max(pool));
+    waves.assign(mix(waves, vec3(0, 1, 0), pool));
+    lean.addAssign(vec3(tilt.x, 0, tilt.y));
     normal.assign(mix(bankNormal(b, base.add(lean).add(vec3(turf.x, 0, turf.y).mul(green))), waves, wet).normalize());
-    return mix(deposit(p, b, mix(colour, TRACK, paved)), DEEP, wet);
+    return colour;
   })();
   mat.aoNode = float(1).sub(coverMap.r.min(1).mul(0.3));
   mat.normalNode = cameraViewMatrix.mul(vec4(normal, 0)).xyz.normalize();
@@ -138,7 +146,6 @@ export function applyFarFloor(mat: THREE.MeshStandardNodeMaterial, coverMap: Vec
 export type Sky = (dir: Vec3) => Vec3;
 /** Under the trees without the litter's pictures (the far and the phone's plain ground). */
 const SOIL = vec3(0.06, 0.07, 0.027); // (goutweed, sedge and young shoots over the litter: bare brown earth read as a burnt rim round every wood; Rustam, 2026-12-25)
-const TRACK = vec3(0.27, 0.225, 0.16), DEEP = vec3(0.022, 0.032, 0.03);
 // The baked relief normal predates the cut. Only the bank needs the geometric normal.
 function bankNormal(b: Vec3, base: Vec3): Vec3 {
   // Reconstruct the normal of the carved profile from the shore contour.
@@ -159,19 +166,6 @@ function bankNormal(b: Vec3, base: Vec3): Vec3 {
   });
   return result;
 }
-/** Minor water only. The Belaya has its own sheet. */
-const waterOf = (p: Vec2, g: Vec4, distance: Float): Float => smoothstep(12, 25, distance).mul(smoothstep(0.42, 0.58, g.z.add(noiseAt(p.mul(0.07)).mul(0.14)).add(noiseAt(p.mul(0.45)).mul(0.05))));
-const ripple = (p: Vec2): Vec3 => {
-  const q = p.add(vec2(time.mul(0.5), time.mul(0.9))), a = noiseAt(q.mul(0.9)), b = noiseAt(q.mul(0.9).add(vec2(17, 5))), c = noiseAt(q.mul(0.13));
-  const k = float(1).sub(smoothstep(40, 500, positionWorld.sub(detailPos).length())).mul(0.05).add(0.006);
-  return vec3(a.add(c).mul(k), 1, b.sub(c).mul(k)).normalize();
-};
-/** What the water mirrors. */
-const mirror = (n: Vec3, wet: Float, sky: Sky): Vec3 => {
-  const v = positionWorld.sub(cameraPosition).normalize(), r = v.sub(n.mul(v.dot(n).mul(2)));
-  const f = float(1).sub(v.dot(n).negate().clamp(0, 1)).pow(5).mul(0.96).add(0.03);
-  return sky(vec3(r.x, max(r.y, 0.03), r.z).normalize()).mul(f).mul(wet);
-};
 /**
  * Gives the terrain material the floor: `meadow` is its own (grass / dirt) colour, `coverMap` the cover map at the
  * world position (forestDensity: red canopy cover, green the fallen leaves' amount, blue their autumn level / 2: used
@@ -187,7 +181,7 @@ export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps,
   const wet = float(0).toVar(), normal = vec3(0, 1, 0).toVar(), close = closeVars();
   mat.colorNode = Fn(() => {
     tilt.assign(vec2(0));
-    close.on.assign(0);
+    close.moss.assign(0); close.garden.assign(vec4(0)); close.on.assign(0);
     close.lean.assign(vec3(0));
     close.colour.assign(vec3(1));
     close.height.assign(0.5);
@@ -200,9 +194,10 @@ export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps,
     const duv = { x: uv0.dFdx().toVar(), y: uv0.dFdy().toVar() }; // (the relief's)
     const dx = duv.x.mul(footprint()).toVar(), dy = duv.y.mul(footprint()).toVar(); // (for the output's pixels)
     const base = normalNode(p).toVar(), b = shore(p).toVar(), g = groundNode(p, undefined, false).toVar(), slope = steepness(base).toVar();
-    const colour = vec3(0).toVar(), lean = vec3(0).toVar(), paved = pavedAt(p).toVar(), waves = ripple(p).toVar(), dust = noiseAt(p.mul(2.3)).toVar();
-    wet.assign(waterOf(p, g, b.x));
-    const corner = float(0).toVar(), face = ledgeNormal(p, reliefNode(p), base, ledgeShare(g.y, slope, dist), slope, corner).toVar();
+    const colour = vec3(0).toVar(), lean = vec3(0).toVar(), lane = surface(p, b.x, g.z), { paved, tone } = lane, waves = ripple(p).toVar(), dust = noiseAt(p.mul(2.3)).toVar();
+    const bed = g.y.toVar(), bare = cutGullies(p, g);
+    const bankColour = waterOf(p, g.z, b.x, wet);
+    const corner = float(0).toVar(), face = ledgeNormal(p, reliefNode(p), base, ledgeShare(bed, slope, dist), slope, corner, bare).toVar();
     const turf = sward(p).toVar(), green = grassed(g).mul(float(1).sub(paved)).toVar();
     layStone(p, face, slope, g, meadowColour(slope).mul(underGrass(p, cover.r, dist)).mul(mix(vec3(1), swardTone(turf.z), green)).toVar(), dist, colour, lean, close); // (in the blades' shade: src/grass.ts)
     lean.addAssign(vec3(turf.x, 0, turf.y).mul(green));
@@ -221,8 +216,11 @@ export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps,
       colour.mulAssign(mix(vec3(1), vec3(0.32, 0.215, 0.145), earth.mul(dust.mul(0.3).add(0.84))));
     });
     colour.mulAssign(float(1).sub(corner.mul(0.5))); // (under each step little light gets in)
-    colour.assign(mix(colour, TRACK.mul(dust.mul(0.18).add(1)), paved));
-    colour.assign(mix(deposit(p, b, colour), DEEP, wet));
+    const pool = finish(lane, dist, max(dx.length(), dy.length()).mul(TILE).toVar(), tilt, lean);
+    colour.assign(mix(colour, tone.mul(dust.mul(0.18).add(1)), paved));
+    colour.assign(bankColour(deposit(p, b, colour)));
+    wet.assign(wet.max(pool));
+    waves.assign(mix(waves, vec3(0, 1, 0), pool));
     const n = face.add(vec3(tilt.x, 0, tilt.y)).add(lean);
     normal.assign(mix(bankNormal(b, n), waves, wet).normalize());
     return colour.mul(mix(crownLight(float(1).sub(coverMap.r.min(1).mul(0.3))), vec3(1), wet));

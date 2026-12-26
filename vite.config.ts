@@ -20,7 +20,7 @@ function ezTreeWithoutTextures(): Plugin {
 
 /** The fingerprint of each data file, for its address (src/grab.ts). */
 const files = Object.fromEntries(
-  ['valley', 'audio', 'sky'].flatMap((dir) =>
+  ['valley', 'audio', 'sky', 'life'].flatMap((dir) =>
     readdirSync(`public/${dir}`, { recursive: true, withFileTypes: true })
       .filter((f) => f.isFile())
       .map((f) => `${f.parentPath}/${f.name}`.replace(/\\/g, '/'))

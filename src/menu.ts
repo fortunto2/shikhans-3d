@@ -29,11 +29,17 @@ export function choice<V extends string>(into: HTMLElement, name: string, items:
   return (v) => { for (const [k, b] of all) b.setAttribute('aria-pressed', String(k === v)); };
 }
 
-const DOORS = { p_go: 'b_places', p_hour: 'b_hour', p_set: 'b_set' } as const;
+const DOORS = { p_room: 'b_room', p_go: 'b_places', p_hour: 'b_hour', p_set: 'b_set' } as const;
 export type Door = keyof typeof DOORS;
 export interface Menu { open(door: Door | null): void; fold(on?: boolean): void; readonly folded: boolean }
 
 export function createMenu(): Menu {
+  const room = put($('ui'),'div','','pop');
+  room.id = 'p_room';
+  $('bar').before(room);
+  const people = put($('top'),'button',T.people);
+  people.id = 'b_room';
+  people.type = 'button';
   const open = (door: Door | null): void => {
     for (const k of Object.keys(DOORS) as Door[]) {
       $(k).hidden = k !== door;

@@ -1,3 +1,6 @@
+import { createBugs } from './life/bugs.ts';
+import { fauna } from './life/index.ts';
+import { room } from './room/main.ts';
 import { canopy } from './light/film.ts';
 import { cycle } from './sky/hours.ts';
 import { airTime } from './sky/mist.ts';
@@ -79,7 +82,10 @@ export function createFrame(c: FrameContext): (dt: number) => void {
   // Refresh the fog and reflection capture only when the slider actually moves.
   const capturedSun = c.lighting.sunDir.clone();
   let time = 0;
+  const together = room(controls,scene,music).frame;
   const sounds = rideSounds(controls,music);
+  const bugs = createBugs(c);
+  const animals = fauna(c);
   return function frame(dt: number): void {
     fitToWindow();
     time += dt;
@@ -89,7 +95,9 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     fleckDrift.value.set(0.12 * Math.sin(1.1*time) + 0.04 * Math.sin(2.97*time), 0.05 * Math.cos(1.1*time)).multiplyScalar(sway);
     touch?.update();
     controls.update(dt);
+    if (demo.ready) together(dt);
     sounds(dt);
+    animals(dt);
     // stay above the ground
     const gy = heightAt(camera.position.x, camera.position.z) + 0.6;
     if (camera.position.y < gy) camera.position.y = gy;
@@ -111,6 +119,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     const want = (0.98 + EYE * shade * shade) * cycle.exposure;
     renderer.toneMappingExposure += (want - renderer.toneMappingExposure) * (demo.ready ? 1 - Math.exp(-dt * (want > renderer.toneMappingExposure ? 0.85 : 1.45)) : 1);
     grass.update(camera);
+    bugs(time, camera.position.y - gy);
     stones.update(camera.position);
     litter.update(camera.position, camera.position.y - heightAt(camera.position.x, camera.position.z));
     camera.updateMatrixWorld();
