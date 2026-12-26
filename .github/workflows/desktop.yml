@@ -79,6 +79,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { path: files, merge-multiple: true }
       - run: |
-          cd files; sha256sum * | tee SHA256.txt; cd ..
-          gh release create "$GITHUB_REF_NAME" files/* --title "Shikhans 3D $GITHUB_REF_NAME" --notes-file desktop/NOTES.md
+          cd files; sha256sum Shikhans-* | tee SHA256.txt; cd ..  # (the page's own folder is among the downloads)
+          gh release create "$GITHUB_REF_NAME" files/Shikhans-* files/SHA256.txt --title "Shikhans 3D $GITHUB_REF_NAME" --notes-file desktop/NOTES.md
         env: { GH_TOKEN: '${{ github.token }}' }
