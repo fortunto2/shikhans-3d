@@ -5,16 +5,16 @@ import { If, dot, float, fract, sin, smoothstep, vec2, vec3 } from 'three/tsl';
 import { viewerPos } from '../planet.ts';
 import { noiseAt } from '../noise-map.ts';
 import { SALT } from '../seed.ts';
-import { HILL_KEY } from '../hill.ts';
+import { quarryNode } from './quarry.ts';
 import type { Float, Vec2, Vec3 } from '../types.ts';
 
 const params = new URLSearchParams(location.search);
 const STRENGTH = Number(params.get('ledges') ?? 0.85);
 export const CELL = Number(params.get('finest') ?? (matchMedia('(pointer: coarse)').matches ? 0.25 : 0.125));
 
-export const ledgeShare = (rock: Float, slope: Float, dist: Float): Float =>
+export const ledgeShare = (p: Vec2, rock: Float, slope: Float, dist: Float): Float =>
   smoothstep(0.35, 0.75, rock).mul(smoothstep(0.22, 0.6, slope))
-    .mul(float(1).sub(smoothstep(23, HILL_KEY === 'shakhtau' ? 550 : 43, dist))).mul(STRENGTH);
+    .mul(float(1).sub(smoothstep(23, quarryNode(p).select(float(550), float(43)), dist))).mul(STRENGTH);
 
 function lens(p: Vec2, gradient?: Vec2) {
   const cell = p.div(16).floor().toVar();
@@ -52,14 +52,17 @@ function lens(p: Vec2, gradient?: Vec2) {
 }
 
 function textureRelief(p: Vec2, y: Float): Float {
-  if (HILL_KEY !== 'shakhtau') {
+  const h = float(0).toVar();
+  If(quarryNode(p).not(), () => {
     const swell = noiseAt(p.mul(0.63), 0).toVar();
     const flutes = noiseAt(p.mul(2.1), 0).toVar();
-    return swell.mul(0.34).sub(flutes.abs().mul(0.14));
-  }
-  // Only the quarry has courses. Break the bench edges along the blast line.
-  const t = fract(y.add(sin(p.x.mul(0.45)).mul(0.45)).div(12.5)).toVar();
-  return smoothstep(0.22, 0.78, t).sub(t).mul(10);
+    h.assign(swell.mul(0.34).sub(flutes.abs().mul(0.14)));
+  }).Else(() => {
+    // Only the quarry has courses. Break the bench edges along the blast line.
+    const t = fract(y.add(sin(p.x.mul(0.45)).mul(0.45)).div(12.5)).toVar();
+    h.assign(smoothstep(0.22, 0.78, t).sub(t).mul(10));
+  });
+  return h;
 }
 
 export const ledge = (p: Vec2, y: Float, share: Float, _slope: Float): Float => {
@@ -67,7 +70,8 @@ export const ledge = (p: Vec2, y: Float, share: Float, _slope: Float): Float => 
   const strength = mesh.mul(share).mul(smoothstep(0.32, 0.72, exposure(p))).toVar(), dy = float(0).toVar();
   If(strength.greaterThan(0.001), () => {
     const h = textureRelief(p, y);
-    dy.assign((HILL_KEY === 'shakhtau' ? h : h.add(lens(p))).mul(strength));
+    If(quarryNode(p).not(), () => { h.addAssign(lens(p)); });
+    dy.assign(h.mul(strength));
   });
   return dy;
 };
@@ -78,7 +82,8 @@ export function ledgeNormal(p: Vec2, y: Float, n: Vec3, whole: Float, _slope: Fl
   If(whole.greaterThan(0.01), () => {
     const e = 0.06, g = n.xz.negate().div(n.y.max(0.2)).toVar();
     const h = textureRelief(p, y).toVar(), gradient = vec2(0).toVar();
-    const rise = HILL_KEY === 'shakhtau' ? float(0) : lens(p, gradient);
+    const rise = float(0).toVar();
+    If(quarryNode(p).not(), () => { rise.assign(lens(p, gradient)); });
     const x = textureRelief(p.add(vec2(e, 0)), y.add(g.x.mul(e)));
     const z = textureRelief(p.add(vec2(0, e)), y.add(g.y.mul(e)));
     const s = g.add(vec2(x, z).sub(h).add(gradient).mul(whole.div(e))).toVar();

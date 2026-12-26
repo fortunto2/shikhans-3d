@@ -323,8 +323,7 @@ export function createAutoQuality(
   const slowGpu = (): boolean => frameOf(auto) >= 12 || tier >= 1;
   const paces: [number, number][] = []; // (time, ms since the frame before) over the last second
   let paced = 0; // (the median of them)
-  const behindMs = (now: number): number => {
-    while (paces.length && paces[0][0] < now - 1000) paces.shift();
+  const behindMs = (): number => {
     paced = 0;
     if (paces.length < 20) return 0;
     const v = paces.map(([, d]) => d).sort((a, b) => a - b), display = frameOf(auto);
@@ -339,7 +338,6 @@ export function createAutoQuality(
   const UNDER_HALF = 180000;
   const perFrame = (dt: number): void => {
     remember(performance.now());
-    paces.push([performance.now(), dt * 1000]);
     // (a preset or a manual tau: they're auto quality's to give up; Profile GPU only holds it still, and measures what's on)
     if (!auto.on && !auto.holding && tier > 0) setTierTo(0);
     if (auto.on && !saved && tau.value < minTau()) tau.value = minTau(); // (switched on from a finer preset)
@@ -349,6 +347,8 @@ export function createAutoQuality(
     const timed = gpuBackend(renderer).trackTimestamp, now = performance.now();
     if (auto.on && (!timed || auto.frameMs > 50)) step(auto.frameMs / (zoomState ? ZOOM_FLOOR : timed ? 50 : 16.7), false);
     if (!timed) return;
+    while (paces.length && paces[0][0] < now - 1000) paces.shift();
+    paces.push([now, dt * 1000]);
     if (auto.busy && now - (auto.busySince ?? 0) < 1000) return; // (a readback that never settles is dropped)
     auto.busy = true;
     auto.busySince = now;
@@ -387,7 +387,7 @@ export function createAutoQuality(
       // GPU timings drift by 30% on their own)
       if (futile && ((m > 0 && Math.abs(m / futile.gpu - 1) > 0.5 && t - futile.at > 10000) || t - futile.at > 60000)) futile = null;
       // (the median of the last second: a single low sample after a change took a tier back, eased from nothing)
-      const behind = behindMs(t);
+      const behind = behindMs();
       // (how much the timers under-read when the frames fell behind, kept and eased back to 1 over minutes: going by the timers
       // alone between those times, it went straight back up and behind again, tier 3 -> 1 -> 3 and 50% -> 69% -> 50% every
       // half a minute on the AMD PC, with 30-40 ms from submit to done throughout)

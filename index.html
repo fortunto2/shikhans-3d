@@ -104,7 +104,7 @@
       .loading__track i { display: block; height: 100%; background: var(--go); transform: scaleX(0.02); transform-origin: 0 50%; transition: transform 450ms ease; will-change: transform; }
       .loading small { display: flex; justify-content: space-between; gap: 12px; color: var(--dim); font-size: 13px; }
       .loading__error { padding: 14px 16px; border: 1px solid var(--line); box-sizing: border-box; }
-      .loading__error[hidden], .loading__error button[hidden], .loading__log, .has-error .loading__track { display: none; }
+      .loading__error[hidden], .loading__log, .has-error .loading__track { display: none; }
       .loading__error code { display: block; margin-top: 10px; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
       .loading__error a { display: inline-block; margin-top: 12px; }
     </style>
@@ -132,7 +132,6 @@
         <span data-loading-error-hint></span>
         <code data-loading-error-detail></code>
         <a class="btn" data-home href="/fly/"></a>
-        <button type="button" data-loading-continue hidden></button>
       </div>
     </section>
     <script type="module" src="/src/main.ts"></script>

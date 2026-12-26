@@ -1,8 +1,10 @@
+import { workerError } from '../worker-error.ts';
 import { reference } from './solar.ts';
 import { StorageBufferAttribute, MathUtils, Vector4 } from 'three/webgpu';
 import { If, float, uint, max, mix, smoothstep, storage, uniform } from 'three/tsl';
 import { handValley, HALF, HILL_HALF, FAR_HALF } from '../valley.ts';
 import { SUN_DIR } from '../sun.ts';
+import { fine } from '../terrain-stream.ts';
 import { reliefSun } from '../ground-map.ts';
 import type { Float, Vec2 } from '../types.ts';
 
@@ -12,16 +14,24 @@ const attr = new StorageBufferAttribute(new Uint32Array(n*n*6), 1);
 const map = storage(attr, 'uint', n*n*6).toReadOnly();
 export const horizonReady = new Promise<number>((resolve, reject) => {
   const w = new Worker(new URL('../terrain-worker.ts', import.meta.url), { type: 'module' });
-  w.onmessage = ({ data }: MessageEvent<{ pixels: Uint8Array; ms: number }>) => {
+  const fail = (error: unknown) => { w.terminate(); reject(error); };
+  w.onmessage = ({ data }: MessageEvent<{ pixels: Uint8Array; ms: number } | { error: string }>) => {
+    if ('error' in data) return fail(new Error(data.error));
     w.terminate();
-    new Uint8Array(attr.array.buffer).set(data.pixels);
-    attr.needsUpdate = true;
+    installHorizons(data.pixels);
     resolve(data.ms);
   };
-  w.onerror = reject;
-  handValley(w, true).catch(reject);
+  w.onerror = e => fail(workerError('horizon', e));
+  w.onmessageerror = e => fail(workerError('horizon', e));
+  handValley(w, true).catch(fail);
   w.postMessage({ n, spans });
 });
+
+// The far layer stays in the visit frame. Replace the two local layers together.
+export function installHorizons(pixels: Uint8Array) {
+  new Uint8Array(attr.array.buffer).set(pixels);
+  attr.needsUpdate = true;
+}
 
 const layers = uniform(new Vector4()), original = uniform(1);
 const approved = SUN_DIR.clone().fromArray(reference);
@@ -36,9 +46,9 @@ export function updateHorizon() {
 export function visibility(p: Vec2): Float {
   const result = float(1).toVar();
   If(original.lessThan(1), () => {
-    const r = max(p.x.abs(), p.y.abs());
+    const local = p.sub(fine.xy), r = max(local.x.abs(), local.y.abs());
     const sample = (i: Float, span: Float) => {
-      const uv = p.div(span).add(0.5).mul(n).sub(0.5).clamp(0, n-1.001).toVar();
+      const uv = i.equal(2).select(p, local).div(span).add(0.5).mul(n).sub(0.5).clamp(0, n-1.001).toVar();
       const read = (index: Float) => {
         const base = uint(uv.y.floor().mul(n).add(uv.x.floor()).add(i.mul(n*n)).mul(2)).add(uint(index).shiftRight(2));
         const shift = uint(index).bitAnd(3).mul(8);
@@ -49,11 +59,11 @@ export function visibility(p: Vec2): Float {
     };
     // One lookup for most receivers. Only the two narrow overlap
     // bands fetch a second horizon to hide the change in resolution.
-    const near = r.lessThan(HILL_HALF), far = r.greaterThan(HALF*0.84);
+    const near = r.lessThan(fine.z), far = r.greaterThan(HALF*0.84);
     const layer = near.select(float(0), far.select(float(2), float(1)));
-    const span = near.select(float(spans[0]), far.select(float(spans[2]), float(spans[1])));
+    const span = near.select(fine.z.mul(2), far.select(float(spans[2]), float(spans[1])));
     const h = sample(layer, span).toVar();
-    const blend = smoothstep(HILL_HALF*0.84, HILL_HALF, r).sub(smoothstep(HALF*0.84, HALF, r));
+    const blend = smoothstep(fine.z.mul(0.84), fine.z, r).sub(smoothstep(HALF*0.84, HALF, r));
     If(blend.greaterThan(0).and(blend.lessThan(1)), () => {
       h.assign(mix(h, sample(float(1), float(spans[1])), blend));
     });

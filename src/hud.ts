@@ -1,3 +1,5 @@
+import { T } from './text.ts';
+const N = T.numbers;
 // The on-screen numbers: the performance panel (src/perf-panel.js; click copies a report) and the text HUD under it
 // (scene counters, quality, toggles). The harness keeps the old first HUD line instead of the panel: it times
 // frames itself and reads them from there in screenshots.
@@ -92,17 +94,16 @@ export function createHud(ctx: HudContext) {
     shadowTris = sh ? sh.barkTris + sh.leafTris + sh.impostors * 2 : 0;
     const tris = gs.barkTris + gs.leafTris;
     const rows = [
-      ...(perf ? [] : [['fps', `${fps.toFixed(0)}   ${ms.toFixed(2)} ms   gpu ${auto.gpuMs.toFixed(2)} ms`]]),
+      ...(perf ? [] : [[N.fps, `${fps.toFixed(0)}   ${ms.toFixed(2)} ${N.ms}   gpu ${auto.gpuMs.toFixed(2)} ${N.ms}`]]),
       // (short lines: the panel is as wide as the longest; the user: "wasting space")
-      ['plants', `${(gs.instances + gs.impostors).toLocaleString()} shown · ${gs.impostors.toLocaleString()} impostors`],
-      // (the Lucy scene's: statues alone, src/scene.ts)
-      forest.treeCount ? ['forest', `${millions(forest.treeCount)} trees + ${millions(forest.instanceCount - forest.treeCount - forest.statueCount)} bushes + ${forest.statueCount} statues`] : ['scene', `${millions(forest.statueCount)} statues`],
-      ['altitude', `${Math.round(agl())} m · ${Math.round(controls.velocity.length())} m/s`],
-      ['clusters', `${(gs.barkClusters + gs.leafClusters + (gs.swClusters ?? 0)).toLocaleString()} (${gs.barkClusters.toLocaleString()} bark · ${(gs.swClusters ?? 0).toLocaleString()} software)`],
-      // (every triangle drawn: the clusters' in hardware and software, and the impostors' quads, 2 each)
-      ['triangles', `${short(tris + (gs.swTris ?? 0) + gs.impostors * 2)} = ${short(tris)} hw + ${short(gs.swTris ?? 0)} sw + ${short(gs.impostors * 2)} impostors`],
-      ['error', `${forest.u.tau.value.toFixed(2)} px ${auto.on ? `auto · ${auto.budget} ms` : 'manual'}${forest.frozen ? ' · FROZEN' : ''}`],
-      ['debug', `${['off', 'clusters', 'DAG level', 'trees', 'tree types', 'rasterizer'][forest.u.debug.value]} · shadows ${ctx.shadowsOn() ? 'on' : 'off'} · taa ${taa.enabled ? 'on' : 'off'} · leaf prepass ${forest.leafPrepass.on ? 'on' : 'off'}`],
+      [N.plants, `${(gs.instances + gs.impostors).toLocaleString()} ${N.shown} · ${gs.impostors.toLocaleString()} ${N.impostors}`],
+      [N.forest, `${millions(forest.treeCount)} ${N.trees} + ${millions(forest.instanceCount - forest.treeCount - forest.statueCount)} ${N.bushes}`],
+      [N.altitude, `${Math.round(agl())} ${T.m} · ${Math.round(controls.velocity.length())} ${N.speed}`],
+      [N.clusters, `${(gs.barkClusters + gs.leafClusters + (gs.swClusters ?? 0)).toLocaleString()} (${gs.barkClusters.toLocaleString()} ${N.bark} · ${(gs.swClusters ?? 0).toLocaleString()} ${N.software})`],
+      // Count hardware and software clusters plus two triangles per impostor.
+      [N.triangles, `${short(tris + (gs.swTris ?? 0) + gs.impostors * 2)} = ${short(tris)} ${N.hw} + ${short(gs.swTris ?? 0)} ${N.sw} + ${short(gs.impostors * 2)} ${N.impostors}`],
+      [N.error, `${forest.u.tau.value.toFixed(2)} ${N.px} ${auto.on ? `${T.auto} · ${auto.budget} ${N.ms}` : N.manual}${forest.frozen ? ' · ' + N.frozen : ''}`],
+      [N.debug, `${N.modes[forest.u.debug.value]} · ${N.shadows} ${ctx.shadowsOn() ? N.on : N.off} · taa ${taa.enabled ? N.on : N.off} · ${N.prepass} ${forest.leafPrepass.on ? N.on : N.off}`],
     ];
     // (labels in the accent colour, numbers bright: the performance panel's style)
     el.innerHTML = rows.map(([k, v]) => `<i>${k.toUpperCase()}</i>${v.replace(/\d[\d,]*(?:\.\d+)?/g, '<b>$&</b>')}`).join('\n');

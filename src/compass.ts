@@ -3,6 +3,7 @@
 // the plaza's waypoint (src/waypoint.ts) on it at its bearing, pinned to the strip's end with an arrow when it's
 // outside the strip's 180 degrees. North is -z (yaw 0), east +x. Only while walking (the user: not when flying).
 // `#compass`, a menu switch; hidden under the harness unless ?waypoint=1 (and walking: ?walk=1).
+import { T } from './text.ts';
 import * as THREE from 'three/webgpu';
 
 const SPAN = 180; // degrees across the strip
@@ -46,7 +47,7 @@ export function createCompass(target: THREE.Vector3, hidden: boolean) {
       wp.classList.toggle('cp__wp--right', rel > edge);
       const dist = Math.hypot(dx, dz);
       wp.style.opacity = String(THREE.MathUtils.clamp((dist - 10) / 10, 0, 1)); // (gone on arrival, like the marker)
-      const text = dist >= 1000 ? `${(dist / 1000).toFixed(1)} km` : `${Math.round(dist)} m`;
+      const text = dist >= 1000 ? `${(dist / 1000).toFixed(1)} ${T.km}` : `${Math.round(dist)} ${T.m}`;
       if (text !== lastText) label.textContent = lastText = text;
     },
   };

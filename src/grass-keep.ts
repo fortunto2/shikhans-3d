@@ -11,7 +11,7 @@ import { cutGullies } from './ground/rib-mask.ts';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, instanceIndex, uniform, uniformArray, storage, float, vec2, vec3, vec4, int, ivec2, uint, uvec4, hash, sin,
-  cos, mix, clamp, smoothstep, textureLoad, texture, select, sqrt, atomicAdd, atomicStore, atomicLoad,
+  cos, mix, clamp, smoothstep, textureLoad, select, sqrt, atomicAdd, atomicStore, atomicLoad,
 } from 'three/tsl';
 import { minU } from './nanite-lib/index.ts';
 import { curve, detailPos } from './planet.ts';
@@ -19,7 +19,8 @@ import { noiseAt } from './noise-map.ts';
 import { standAt } from './meadow/stands.ts';
 import { vetchAt } from './bloom.ts';
 import { channel } from './river/map.ts';
-import { groundNode, reliefNode, normalNode, steepness } from './ground-map.ts';
+import { canopyNode, groundNode, reliefNode, normalNode, steepness } from './ground-map.ts';
+import { fallenAt, season } from './autumn.ts';
 import { meadowColourAt } from './terrain.ts';
 import { rootable } from './ground/stone.ts';
 import { floatAsUint, packHalf, packUnorm4 } from './three-gaps.ts';
@@ -211,12 +212,12 @@ type BladeSeed = ReturnType<typeof bladeSeed>;
 export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rnd, at, share }: BladeSeed) {
   const { cell, radius, inner } = r, k = r.turf ? 0 : r.k;
   const ground = groundOf(ctx);
-  const coverAt = (p: Vec2) => texture(ctx.cover.texture, p.div(ctx.cover.extent * 2).add(0.5));
+  const coverAt = (p: Vec2) => canopyNode(ctx.cover, p, 0);
   const patch = patchAt(at);
   // (thinner under the canopy, and where the fallen leaves lie thick: under the red trees most)
   const cv = coverAt(at);
   const road = verge(at), { gap } = road;
-  const flat = smoothstep(.03, .34, gap).mul(float(1).sub(cv.r.mul(0.6))).mul(float(1).sub(cv.g.mul(1.4).min(1).mul(cv.r).mul(0.85))).mul(mix(0.74, 1, smoothstep(0.05, 0.45, patch))).toVar();
+  const flat = smoothstep(.03, .34, gap).mul(float(1).sub(cv.r.mul(0.6))).mul(float(1).sub(fallenAt(cv.g, cv.b).mul(1.4).min(1).mul(cv.r).mul(0.85))).mul(mix(0.74, 1, smoothstep(0.05, 0.45, patch))).toVar();
   // the tuft: how much blades gather into it (where grass is sparse; dense, it's an even carpet: pulled together,
   // a meadow was tufts with bare ground between), faded out by ~44 m, where a ring's cells get as big as tufts (by
   // the distance along the ground: from high up there's nothing left to see anyway); its blades are pulled a
@@ -307,6 +308,9 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   // A dense tuft shades its neighbours below the tips. Let this wash
   // out before the distant rings take their tint from the ground.
   tip = mix(tip, stand.colour.mul(mix(0.58, 1.55, rnd(10))), meadow.mul(mix(0.31, 0.91, smoothstep(0, 0.46, rnd(15)))));
+  // Damp banks and the shade below trees hold their green longest.
+  const cure = season.mul(wood.mul(-0.55).add(0.77)).mul(g.wet.oneMinus());
+  tip = mix(tip, mix(vec3(0.32, 0.30, 0.12), vec3(0.55, 0.39, 0.19), dry).mul(mix(0.54, 1.38, rnd(10))), cure);
   // At low sun the next metre of reeds can shade this edge. Shorter
   // blades also catch less skylight inside the stand.
   const sunward = standAt(xz.add(ctx.sunDir.xz.mul(1.35)), 0);
@@ -325,7 +329,10 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   const sp = select(pick.lessThan(plume), float(2), select(pick.greaterThan(float(1).sub(ears)), float(1), float(0))).toVar();
   const ripe = noiseAt(xz.mul(0.05).add(140), 0).mul(0.7).add(rnd(13)).toVar();
   const petal = mix(mix(vec3(0.34, 0.4, 0.19), vec3(0.56, 0.47, 0.26), smoothstep(0.1, 0.55, ripe)), vec3(0.42, 0.29, 0.22), smoothstep(0.7, 1.15, ripe)).mul(mix(0.8, 1.2, rnd(10)));
-  tip = select(sp.equal(2), vec3(0.80, 0.76, 0.62).mul(mix(0.85, 1.1, rnd(10))), select(sp.equal(1), mix(petal, vec3(0.31, 0.122, 0.051), reed.mul(0.85)), tip));
+  // Ripe seed heads darken in groups, leaving the silver plumes bright.
+  const spent = season.mul(smoothstep(0.57, 0.94, ripe)).mul(0.88);
+  const ear = mix(mix(petal, vec3(0.31, 0.122, 0.051), reed.mul(0.85)), vec3(0.115, 0.057, 0.024), spent);
+  tip = select(sp.equal(2), vec3(0.80, 0.76, 0.62).mul(mix(0.85, 1.1, rnd(10))), select(sp.equal(1), ear, tip));
   // The same blade can be emitted by either ring during a handover.
   // Distance, rather than the ring number, must set its tint.
   // (grass on a pale, dry field is itself pale and dry: blade and ground share the picture's tone)

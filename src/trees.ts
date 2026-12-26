@@ -2,7 +2,6 @@ import { Crew, hands } from './crew.ts';
 import { VARIANTS } from './variants.ts';
 import { loadModel, type BarkSource, type DagRequest, type DagResult, type LeafMask, type LeafSource, type LoadedModel, type ModelHeader, type NaniteType } from './nanite-lib/index.ts';
 import type { LoadingScreen } from './loading.ts';
-import type { SceneName } from './scene.ts';
 import { workerError } from './worker-error.ts';
 import { SALT } from './seed.ts';
 
@@ -15,8 +14,6 @@ export interface TreeVariant {
   leaf: string; // ('none': a model)
   /** A model file (tools/nanite-model.ts) instead of an ez-tree preset: any high-poly mesh, as a variant. */
   model?: string;
-  /** The Lucy scene's denser copy of the model (src/scene.ts: a quarter of the statues, each 4 x the triangles). */
-  denseModel?: string;
   /** Impostor colour gains for side and top-down views. */
   impGain: { side: RGB; top: RGB };
   /** Impostor coverage scale for side and top-down views (impostorCov in src/nanite-lib/gpu/billboards.ts). */
@@ -69,10 +66,10 @@ export const isModel = (v: TreeVariant): boolean => Boolean(v.model);
 
 /**
  * Grows every variant and builds its cluster DAG in a crew of workers (dag-worker.ts, crew.ts); the models'
- * DAGs come prebuilt in their files, downloaded once the scene is chosen (the Lucy scene's denser copy). `ui` is the
+ * DAGs come prebuilt in their files. `ui` is the
  * LoadingScreen.
  */
-export async function buildAllTrees(ui: LoadingScreen, leafMask: (leaf: string) => Promise<LeafMask | null>, scene: Promise<SceneName>): Promise<BuiltTree[]> {
+export async function buildAllTrees(ui: LoadingScreen, leafMask: (leaf: string) => Promise<LeafMask | null>): Promise<BuiltTree[]> {
   const n = VARIANTS.length;
   let done = 0;
   const q = new URLSearchParams(location.search);
@@ -84,8 +81,7 @@ export async function buildAllTrees(ui: LoadingScreen, leafMask: (leaf: string) 
       // a model's DAG comes prebuilt in its file (tools/nanite-model.ts): nothing to build. Lucy's is ~5 MB: only its
       // header is waited for, the forest fills the model in when it's arrived (the statues may come after the first
       // frame on a slow connection), first its coarse copy (#63: the file's first ~3%)
-      const file = (await scene) === 'lucy' && v.denseModel ? v.denseModel : v.model;
-      const { header, coarse: first, model } = loadModel(`./${file}`, v.height);
+      const { header, coarse: first, model } = loadModel(`./${v.model}`, v.height);
       const delay = Number(q.get('modeldelay') ?? 0); // (debug: a slow download of all but the coarse copy, ms)
       const built = (what: string) => ({ dag, src }: LoadedModel): BuiltTree => {
         ui.note(`Loaded ${v.preset}${what}: ${(what ? dag.idx.length / 3 : dag.stats.barkTris).toLocaleString()} triangles, ${(dag.meta.length / 4).toLocaleString()} clusters, ${v.height} m (done ${Math.round(performance.now() - t0)} ms in)`);

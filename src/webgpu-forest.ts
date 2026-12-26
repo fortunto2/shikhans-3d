@@ -1,17 +1,17 @@
 import { followLitter } from './litter-window.ts';
 import { followForest } from './forest-window.ts';
-import { followLand } from './ground-map.ts';
+import { canopyNode, followLand } from './ground-map.ts';
 // The WebGPU mode's forest (src/webgpu-start.ts): the trees' texture arrays, the NaniteForest with its software
 // rasterizer, the impostors (quads, splats, shadow quads) baked and their coverage, and the grass, each material
 // handed to the precompile (src/warmup.ts) as soon as it's final.
 import { endDrawing } from './free-memory.ts';
 import * as THREE from 'three/webgpu';
-import { Fn, attribute, cameraViewMatrix, float, mix, normalView, smoothstep, texture, vec4 } from 'three/tsl';
+import { Fn, attribute, cameraViewMatrix, float, mix, normalView, smoothstep, vec4 } from 'three/tsl';
 import { CROWN_BLEED } from './lighting.ts';
 import { canopy } from './forest/look.ts';
 
 import { createGrass } from './grass.ts';
-import { VARIANTS, isModel, type BuiltTree } from './trees.ts';
+import { VARIANTS, type BuiltTree } from './trees.ts';
 import { NaniteForest } from './forest/forest.ts';
 import { makeLeafAlpha, LEAF_DITHER } from './nanite-lib/index.ts';
 import { bakeImpostors, createAtlas, impostorCoverage, IMPOSTOR_CUT } from './nanite-lib/index.ts';
@@ -28,7 +28,6 @@ import type { LoadingScreen } from './loading.ts';
 import type { DemoState } from './harness-api.ts';
 import { rememberedTier } from './auto-remember.ts';
 import type { LayerData } from './texture-pixels.ts';
-import type { SceneName } from './scene.ts';
 import type { Float, Vec3 } from './types.ts';
 
 export interface ForestSetup {
@@ -51,7 +50,6 @@ export interface ForestSetup {
   leafLayers: Promise<LayerData>[];
   planting: Promise<TreeInstances>;
   growing: Promise<BuiltTree[]>;
-  sceneName: Promise<SceneName>;
   samples: number;
   terrain: THREE.Group;
   ground: ReturnType<typeof setupGround>;
@@ -59,18 +57,6 @@ export interface ForestSetup {
   shadowsOn: () => boolean;
   pre: Precompile;
 }
-
-/**
- * The Lucy scene's statues as impostors: one view per elevation shows every statue from the front, so they switch at
- * 0.7 x a tree's size (~14 px tall; `?statuepx=`: 0.4 drew 75M software triangles from 450 m, 9 ms), and their shadows
- * are their geometry's down to a quarter of that (a quad turned to the sun cast every one the same blob, shorter, and
- * switched with the impostor: the user's "shadow in another direction"; `?statueshadowpx=`: at 0, every statue in the
- * shadow map listed its clusters, `slope` 8.6 ms, 4.4 at 0.25, the same image). At their baked size (`?statuesolid=0`:
- * GROW's, a crown's, so 0.81 of the area from 15-45 degrees up: far statues covered 0.8 of what they should and the
- * ground showed through them, up to +3.5/255 on `oblique`). Each has the view of her nearest its facing (STATUE_VIEWS).
- */
-const STATUE_VIEWS = Number(new URLSearchParams(location.search).get('statueviews') ?? 8);
-const LUCY_IMPOSTORS = { impostorSolid: new URLSearchParams(location.search).get('statuesolid') !== '0', impostorPx: Number(new URLSearchParams(location.search).get('statuepx') ?? 0.7), shadowPx: Number(new URLSearchParams(location.search).get('statueshadowpx') ?? 0.25), shadowTau: Number(new URLSearchParams(location.search).get('statueshadowtau') ?? 2) };
 
 /** Copies the forged bark into the page's texture array (same texels, read as sRGB) and has its mipmaps made. */
 async function layBark(renderer: THREE.WebGPURenderer, into: THREE.DataArrayTexture, from: GPUTexture): Promise<void> {
@@ -84,19 +70,10 @@ async function layBark(renderer: THREE.WebGPURenderer, into: THREE.DataArrayText
 }
 
 export async function buildForest(o: ForestSetup) {
-  const { renderer, scene, camera, ui, demo, params, TREE_COUNT, terrainSize, barkTypes, leafTypes, t0, plantedMs, barkLayers, bark, leafLayers, planting, growing, sceneName, samples, terrain, shadowsOn, pre } = o;
+  const { renderer, scene, camera, ui, demo, params, TREE_COUNT, terrainSize, barkTypes, leafTypes, t0, plantedMs, barkLayers, bark, leafLayers, planting, growing, samples, terrain, shadowsOn, pre } = o;
   const { cover: density, litter, groundFar } = o.ground;
   const { sun, sunDir, fogNear, fogFar, fogColour, skyCapture, cubeCam, makeFadeShadow, treeFarShadow, farShadowOn } = o.lighting;
-  const grown = await growing;
-  // the Lucy scene's statues become impostors far off like trees (a million of them, src/scene.ts): Lucy's coarse copy
-  // is waited for (the file's first ~0.4 MB, #63) and her tile baked from it; the rest of her comes in later (the
-  // forest's dozen are never impostors, and come in later whole)
-  const lucy = (await sceneName) === 'lucy';
-  // (past the shadow map, and from high up everywhere, receivers fade to an average: the trees' canopy self-shade,
-  // 0.35 of the sun. The statues have no canopy, their normals shade their far side: with it they went darker past a
-  // circle round the viewer, the map's edge, the user's "a circle where statues gain their brightness")
-  if (lucy && !params.has('treeshade')) treeFarShadow.value = 1;
-  const trees = lucy ? await Promise.all(grown.map(async (t) => (t.later ? { ...(await t.later.coarse), later: t.later, noImpostor: false, ...LUCY_IMPOSTORS } : t))) : grown;
+  const trees = await growing;
   const buildMs = performance.now() - t0;
   await ui.update(0.77, 'Pressing leaves and bark into texture arrays');
 
@@ -109,16 +86,16 @@ export async function buildForest(o: ForestSetup) {
   await layBark(renderer, barkTex, forged.texture);
   ui.note(`Bark: forged in ${forged.ms} ms, ${forged.compiled} of them compiling`);
 
-  await ui.update(0.8, (await sceneName) === 'lucy' ? 'Raising the statues' : `Scattering ${TREE_COUNT.toLocaleString()} trees`);
+  await ui.update(0.8, `Scattering ${TREE_COUNT.toLocaleString()} trees`);
   let ts = performance.now();
   const lap = (label: string): void => {
     ui.note(`${label} (${Math.round(performance.now() - ts)} ms)`);
     ts = performance.now();
   };
   const instances = await planting;
-  lap(`Planted ${(instances.a.length / 4).toLocaleString()} trees, bushes and statues in workers, done ${Math.round(plantedMs())} ms in; waited`);
+  lap(`Planted ${(instances.a.length / 4).toLocaleString()} trees and bushes in workers, done ${Math.round(plantedMs())} ms in; waited`);
   const covered = forestDensity(instances, density); // (in a worker, while the forest is built)
-  canopy.at = (p) => texture(density.texture, p.div(density.extent * 2).add(0.5)).level(float(0)).r.min(1);
+  canopy.at = (p) => canopyNode(density, p, 0).r.min(1);
   const forest = new NaniteForest(renderer, trees, instances, {
     bark: barkTex,
     leaf: leafTex,
@@ -129,9 +106,9 @@ export async function buildForest(o: ForestSetup) {
   });
   lap('Forest buffers and passes');
   // (Lucy, whenever she's downloaded: her coarse copy first, unless she's in already, then the whole of her)
-  for (const t of grown) {
+  for (const t of trees) {
     let whole = false;
-    if (!lucy) t.later?.coarse.then((c) => whole || forest.fillType(c));
+    t.later?.coarse.then((c) => whole || forest.fillType(c));
     t.later?.tree.then((full) => ((whole = true), forest.fillType(full)));
   }
   forest.u.tau.value = Number(params.get('tau') ?? 1);
@@ -158,8 +135,7 @@ export async function buildForest(o: ForestSetup) {
   });
   // the impostors (quads, splats, shadow quads): built and compiled now, against the atlas before it's baked
   // (createAtlas: the bake and the coverage fill it in place)
-  // (the Lucy scene has no trees: no tiles for them, and for Lucy STATUE_VIEWS round her)
-  const atlas = createAtlas(VARIANTS.length, false, lucy ? VARIANTS.map((v) => (isModel(v) ? STATUE_VIEWS : 0)) : undefined);
+  const atlas = createAtlas(VARIANTS.length, false);
   const impostorMesh = forest.buildImpostorMesh(atlas, VARIANTS.map((v) => v.impGain));
   impostorMesh.receiveShadow = true;
   // an impostor looks the map up on its sun side (the neighbours' shadows), its own crown's shade is the average

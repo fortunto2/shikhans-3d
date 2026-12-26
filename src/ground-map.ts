@@ -8,7 +8,7 @@ import { grab } from './grab.ts';
 import * as THREE from 'three/webgpu';
 import { Fn, If, vec2, abs, clamp, float, int, ivec2, max, mix, smoothstep, sqrt, texture, textureLoad, vec3, vec4 } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from './types.ts';
-import { COVER, STRIP_HALF, FAR_HALF, HALF, handValley, HILL_HALF, LAND, packedSurface, valleyReady } from './valley.ts';
+import { COVER, PARCELS, STRIP_HALF, FAR_HALF, HALF, handValley, HILL_HALF, LAND, packedSurface, unpack, useCountryStep, valleyReady } from './valley.ts';
 import { hill } from './hill.ts';
 import { SUN_DIR } from './sun.ts';
 import type { Surface } from './surface-worker.ts';
@@ -40,19 +40,23 @@ const normals = linear(new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * SQU
 export const groundReady: Promise<void> = Promise.all(
   SQUARES.map(({ n, step, dz }, i) => new Promise<void>((resolve, reject) => {
     const w = new Worker(new URL('./terrain-worker.ts', import.meta.url), { type: 'module' });
-    w.onmessage = (e: MessageEvent<Baked>) => {
+    const fail = (error: unknown) => { w.terminate(); reject(error); };
+    w.onmessage = (e: MessageEvent<Baked | { error: string }>) => {
+      if ('error' in e.data) return fail(new Error(e.data.error));
       w.terminate();
       heights[i].image = { data: e.data.h, width: n, height: n };
       (normals.image.data as unknown as Uint8Array).set(e.data.normal, i * N * N * 4);
       heights[i].needsUpdate = normals.needsUpdate = true;
       resolve();
     };
-    w.onerror = (e) => reject(workerError('terrain-worker', e));
-    handValley(w, true, i === 0).catch(reject);
-    w.postMessage({ n, step, dz, x: i === 1 ? -hill.at[0] : 0, z: i === 1 ? -10400 - hill.at[1] : 0, sun: [SUN_DIR.x, SUN_DIR.y, SUN_DIR.z] } satisfies BakeJob);
+    w.onerror = e => fail(workerError('terrain-worker', e));
+    w.onmessageerror = e => fail(workerError('terrain-worker', e));
+    handValley(w, true, i === 0, i !== 0).catch(fail);
+    w.postMessage({ n, step, dz, x: i === 0 ? 0 : -hill.at[0], z: i === 0 ? 0 : (i === 1 ? -10400 : 0) - hill.at[1], sun: [SUN_DIR.x, SUN_DIR.y, SUN_DIR.z] } satisfies BakeJob);
   })),
 ).then(async () => {
-  const [, data] = await Promise.all([valleyReady, surface]);
+  const [, data] = await Promise.all([valleyReady, surface, kind.ready, countryReady]);
+  useCountryStep(SQUARES[2].step);
   what.image = { data: data.atlas, width: 1282, height: 2962 };
   near.image = { data: data.near, width: NEAR, height: NEAR };
   what.needsUpdate = near.needsUpdate = true;
@@ -60,10 +64,11 @@ export const groundReady: Promise<void> = Promise.all(
 
 const surveyed = (p: Vec2) => max(float(NORTH - hill.at[1]).sub(p.y), p.y.add(hill.at[1] - SOUTH)).add(HALF);
 const windowEdge = (p: Vec2) => max(surveyed(p), max(abs(p.x), max(extent.x.sub(p.y), p.y.sub(extent.y)).add(HALF)));
+const worldPoint = (p: Vec2) => p.add(vec2(hill.at[0], hill.at[1]));
 const stripPoint = (p: Vec2) => p.add(vec2(hill.at[0], hill.at[1] + 10400));
 const stripEdge = (p: Vec2) => max(abs(stripPoint(p).x), surveyed(p));
 const heightIn = (i: number, p: Vec2): Float => {
-  const { n, step, dz } = SQUARES[i], g = (i === 0 ? p.sub(fine.xy).div(fine.z).mul((n - 1) / 2) : (i === 1 ? stripPoint(p) : p).div(vec2(step, dz))).add((n - 1) / 2), c = clamp(g.floor(), 0, n - 2).toVar(), f = g.sub(c).clamp(0, 1).toVar();
+  const { n, step, dz } = SQUARES[i], g = (i === 0 ? p.sub(fine.xy).div(fine.z).mul((n - 1) / 2) : (i === 1 ? stripPoint(p) : worldPoint(p)).div(vec2(step, dz))).add((n - 1) / 2), c = clamp(g.floor(), 0, n - 2).toVar(), f = g.sub(c).clamp(0, 1).toVar();
   const at = (x: number, z: number): Float => textureLoad(heights[i], ivec2(int(c.x).add(x), int(c.y).add(z))).x;
   return mix(mix(at(0, 0), at(1, 0), f.x), mix(at(0, 1), at(1, 1), f.x), f.y);
 };
@@ -91,7 +96,7 @@ export const heightNode = Fn(([p]: [Vec2]) => {
 const facing = (p: Vec2, level?: number): Vec4 => Fn(() => {
   const e = reach(p.sub(fine.xy)).sub(fine.z).toVar(), dx = level === undefined ? p.dFdx().toVar() : null, dy = level === undefined ? p.dFdy().toVar() : null;
   const at = (i: number): Vec4 => {
-    const { n, step, dz } = SQUARES[i], size = i === 0 ? vec2(fine.z.mul(2 * n / (n - 1))) : vec2(n * step, n * dz), t = texture(normals, (i === 0 ? p.sub(fine.xy) : i === 1 ? stripPoint(p) : p).div(size).add(0.5)).depth(int(i));
+    const { n, step, dz } = SQUARES[i], size = i === 0 ? vec2(fine.z.mul(2 * n / (n - 1))) : vec2(n * step, n * dz), t = texture(normals, (i === 0 ? p.sub(fine.xy) : i === 1 ? stripPoint(p) : worldPoint(p)).div(size).add(0.5)).depth(int(i));
     return (dx && dy ? t.grad(dx.div(size), dy.div(size)) : t.level(float(level ?? 0))) as unknown as Vec4;
   };
   const v = vec4(0.5, 1, 0.5, 0).toVar();
@@ -113,28 +118,78 @@ export const reliefSun = (p: Vec2, level?: number): Float => float(1).sub(smooth
 export const steepness = (n: Vec3): Float => sqrt(max(float(1).sub(n.y.mul(n.y)), 0)).div(n.y);
 
 // ---------------------------------------------------------------- pictures and masks
-const picture = (f: string, space: THREE.ColorSpace = THREE.SRGBColorSpace): THREE.Texture => {
+const picture = (f: string, space: THREE.ColorSpace = THREE.SRGBColorSpace) => {
   const t = new THREE.Texture();
-  void grab(LAND + f).then((r) => r.blob()).then((b) => (phone && f === 'kind.jpg' ? createImageBitmap(b, { resizeWidth: 1201, resizeHeight: 1201, resizeQuality: 'high' }) : createImageBitmap(b))).then((image) => {
+  const ready = grab(LAND + f).then((r) => r.blob()).then((b) => (phone && f === 'kind.jpg' ? createImageBitmap(b, { resizeWidth: 1201, resizeHeight: 1201, resizeQuality: 'high' }) : createImageBitmap(b))).then((image) => {
     t.image = image;
     t.needsUpdate = true;
   });
   t.colorSpace = space;
   t.flipY = false;
-  return linear(t, THREE.MirroredRepeatWrapping);
+  ready.catch(error => console.warn(f, error));
+  return { texture: linear(t, THREE.MirroredRepeatWrapping), ready };
 };
 const NEAR = phone ? 2048 : 4096;
-const near = linear(new THREE.DataTexture(null, NEAR, NEAR), THREE.RepeatWrapping), far = picture('farColour.jpg');
+const COUNTRY = phone ? 1024 : 2048;
+const near = linear(new THREE.DataTexture(null, NEAR, NEAR), THREE.RepeatWrapping), far = linear(new THREE.DataTexture(null, COUNTRY, COUNTRY));
+// No oblique multi-tap filtering for the 39 m parcel map.
+far.anisotropy = 1;
+far.colorSpace = THREE.SRGBColorSpace;
+const countryReady = grab('./valley/countryCover.bin').then(r => r.arrayBuffer()).then(unpack).then(buffer => {
+  if (buffer.byteLength !== 1024 + 2048 ** 2) throw new Error('Bad country palette');
+  const palette = new Uint32Array(buffer, 0, 256), pixels = new Uint32Array(COUNTRY ** 2);
+  const parcels = PARCELS.d = new Uint8Array(buffer, 1024);
+  if (phone) {
+    // Average pairs of byte lanes separately. Keep the high resolution
+    // indices for scattering without a 16 MB phone-side RGBA staging copy.
+    const lanes = 0x00ff00ff;
+    for (let i = 0; i < pixels.length; i++) {
+      const j = (i & 1023) * 2 + (i >> 10) * 4096;
+      const a = palette[parcels[j]], b = palette[parcels[j+1]], c = palette[parcels[j+2048]], d = palette[parcels[j+2049]];
+      const lo = (a & lanes) + (b & lanes) + (c & lanes) + (d & lanes);
+      const hi = ((a >>> 8) & lanes) + ((b >>> 8) & lanes) + ((c >>> 8) & lanes) + ((d >>> 8) & lanes);
+      pixels[i] = ((lo >>> 2) & lanes) | (((hi >>> 2) & lanes) << 8);
+    }
+  } else for (let i = 0; i < pixels.length; i++) pixels[i] = palette[parcels[i]];
+  far.image = { data: new Uint8Array(pixels.buffer), width: COUNTRY, height: COUNTRY };
+  far.needsUpdate = true;
+});
+// Signed coverage survives filtering; neutral field alpha is 128.
+export function countryMask(p: Vec2, level?: number): Float {
+  const t = texture(far, worldPoint(p).div(80000).add(0.5));
+  return (level === undefined ? t : t.level(float(level))).a.mul(2).sub(1).mul(countryShare(p));
+}
+export const pastStrip = (p: Vec2) => stripEdge(p).sub(HALF);
+export const countryShare = (p: Vec2) => smoothstep(HALF - 400, HALF, stripEdge(p));
 near.colorSpace = THREE.SRGBColorSpace;
-/** The summer picture's colour. */
-export function pictureNode(p: Vec2, level?: number): Vec3 {
-  const at = (t: THREE.Texture, half: number): Vec3 => {
-    const s = texture(t, p.add(half).div(half * 2));
-    return (level === undefined ? s : s.level(float(level))).rgb;
-  };
-  const colour = mid(p, 641, level).rgb.pow(2.2);
-  const country = mix(at(far, FAR_HALF), colour, smoothstep(HALF - 5, HALF - 400, stripEdge(p)));
-  return mix(country, at(near, HALF), smoothstep(HALF - 5, HALF - 400, windowEdge(p)));
+/** Summer pigment and the distant woodland coverage in alpha. */
+export function pictureNode(p: Vec2, level?: number): Vec4 {
+  // Skip both large surveys in the interior of the local picture. Gradients
+  // are taken outside the branch for WebGPU's uniform control flow rule.
+  return Fn(() => {
+    const local = windowEdge(p).toVar(), edge = stripEdge(p).toVar();
+    const dx = level === undefined ? p.dFdx().toVar() : null, dy = level === undefined ? p.dFdy().toVar() : null;
+    const read = (map: THREE.Texture, uv: Vec2, size: Vec2) => {
+      const t = texture(map, uv);
+      return vec4(dx && dy ? t.grad(dx.div(size), dy.div(size)) : t.level(float(level ?? 0)));
+    };
+    const colour = vec4(0).toVar();
+    If(local.greaterThan(HALF - 400), () => {
+      If(edge.lessThan(HALF), () => {
+        const uv = stripPoint(p).div(20).add(vec2(961.5, 2121.5)).div(vec2(1282, 2962));
+        colour.rgb.assign(read(what, uv, vec2(1282*20, 2962*20)).rgb.pow(2.2));
+      });
+      If(edge.greaterThan(HALF - 400), () => {
+        const survey = read(far, worldPoint(p).div(80000).add(.5), vec2(80000)).toVar();
+        colour.assign(vec4(mix(colour.rgb, survey.rgb, countryShare(p)), survey.a.mul(2).sub(1).max(0)));
+      });
+    });
+    If(local.lessThan(HALF - 5), () => {
+      const rgb = read(near, p.add(HALF).div(2*HALF), vec2(2*HALF)).rgb;
+      colour.rgb.assign(mix(colour.rgb, rgb, smoothstep(HALF - 5, HALF - 400, local)));
+    });
+    return colour;
+  })() as unknown as Vec4;
 }
 // One sampler for all three fields. The near ground already uses all sixteen.
 const what = linear(new THREE.DataTexture(null, 1282, 2962));
@@ -155,6 +210,14 @@ function mid(p: Vec2, offset: number, level?: number): Vec4 {
   const t = texture(what, uv);
   return vec4(level === undefined ? t : t.level(float(level)));
 }
+/** The moving canopy is valid only over installed bands. The strip stores
+ * height / 25.5 m. Use the same height thresholds as its baked colour. */
+export function canopyNode(cover: { texture: THREE.Texture; extent: number }, p: Vec2, level?: number): Vec4 {
+  const t = texture(cover.texture, p.div(cover.extent * 2).add(0.5));
+  const known = smoothstep(HALF - 5, HALF - 60, windowEdge(p));
+  const shade = smoothstep(20 / 255, 110 / 255, mid(p, 0, level).r).mul(smoothstep(HALF - 5, HALF - 400, stripEdge(p)));
+  return mix(vec4(shade, 0, 0, 0), vec4(level === undefined ? t : t.level(float(level))), known);
+}
 /** What the ground is at `p`: canopy height / 25.5 m, rock, water, scree (0..1 each, soft over 10 m). */
 export function groundNode(p: Vec2, level?: number, planting = true): Vec4 {
   const { step } = COVER, size = vec2(1282, 2962).mul(step);
@@ -163,9 +226,17 @@ export function groundNode(p: Vec2, level?: number, planting = true): Vec4 {
   const local = level === undefined ? s.grad(p.dFdx().div(size), p.dFdy().div(size)) : s.level(float(level));
   const known = smoothstep(HALF - 5, HALF - 60, windowEdge(p)), g = mix(mid(p, 0, level).mul(smoothstep(HALF - 5, HALF - 400, stripEdge(p))), vec4(local), known);
   const h = hillKind(p, level), on = smoothstep(-10, -80, reach(p.sub(fine.xy)).sub(fine.z)).mul(weight);
-  return vec4(g.x, mix(g.y, h.x, on), planting ? riverMask(p, g.z) : g.z, mix(g.w, h.y, on)) as unknown as Vec4;
+  // Most explicit-LOD reads are grass, stones and fog within the strip.
+  // Avoid a second survey lookup for those. Fragment derivatives stay uniform.
+  const wet = level === undefined ? countryMask(p).negate() : Fn(() => {
+    const v = float(0).toVar();
+    If(pastStrip(p).greaterThan(-400), () => { v.assign(countryMask(p, level).negate()); });
+    return v;
+  })();
+  const water = g.z.max(wet);
+  return vec4(g.x, mix(g.y, h.x, on), planting ? riverMask(p, water) : water, mix(g.w, h.y, on)) as unknown as Vec4;
 }
-const kinds = picture('kind.jpg', THREE.NoColorSpace);
+const kind = picture('kind.jpg', THREE.NoColorSpace), kinds = kind.texture;
 /** The hill to the metre: bare rock, scree and blocks, how open to the sky (0: deep in a crack). */
 function hillKind(p: Vec2, level?: number): Vec3 {
   const t = texture(kinds, p.sub(fine.xy).div(fine.z.mul(2).add(fine.w)).add(0.5));
@@ -179,6 +250,7 @@ export function roadDistanceNode(p: Vec2, level?: number): Float {
 }
 
 export function followLand(renderer: THREE.WebGPURenderer, canopy: THREE.Texture) {
-  followFine(renderer, N, heights[0], normals, kinds);
+  renderer.initTexture(kinds);
+  followFine(renderer, N, heights[0], normals, kinds, phone ? 1201 : 1 + 2 * hill.half / hill.kindStep);
   followBands(renderer, near, what, canopy);
 }

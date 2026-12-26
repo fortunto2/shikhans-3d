@@ -47,8 +47,6 @@ heatmaps `sweep-*.png` / `dolly-*.png`, probe images `<probe>-<view>.png`.
 
 ```bash
 npm run harness -- --views=ground,canopy                       # numbers + screenshots
-npm run harness -- --scene=lucy --views=ground,slope,phone9k --ab="imppx=0|"   # the Lucy forest: geometry vs impostors
-npm run harness -- --choose=lucy --size=384x832 --dpr=3 --query=touch=1 --views=ground   # the scene choice: choice.png, clicks Lucy, checks the scene
 npm run harness -- --views=zoomref --zoom=5 --probe=occlusion  # zoomed view, occlusion counters
 npm run harness -- --views=bark --probe=occlusion --query=wind=0  # one trunk fills the screen: ~nothing else drawn
 npm run harness -- --ab="imppx=0|imppx=100000" --views=topdown700 --query="farall=1&wind=0"
@@ -68,8 +66,7 @@ npx vite build && npm run harness -- --dist --example           # the library al
 - Freezes while loading: every `--load` prints the frame gaps over 50 ms until 5 s after ready (`load-freezes.ts`).
   `--trace` saves Chrome's trace of the first boot (`tools/out/load-trace.json`) and lists the main thread's tasks over
   50 ms by what they did. Native work the CPU profile calls "(program)" is named there; "RunMicrotasks" is JS, so
-  `--profile` names that, stall by stall (`load-stalls.ts`). A fresh browser starts its GPU process cold. The scene
-  choice is skipped under the harness: `--query=choose=1` shows it, and that's what a person waits through.
+  `--profile` names that, stall by stall (`load-stalls.ts`). A fresh browser starts its GPU process cold.
 - Loading (`--load=N`, `harness/load.ts`): N cold boots, each in a fresh browser (no HTTP or shader cache), print
   the loading log (`[loading]` lines: `LoadingScreen.entries`, ms since the navigation started) as a timeline, the
   median per step, and every download with its gzipped size and when it was done (the workers' fetches included).
@@ -82,9 +79,8 @@ npx vite build && npm run harness -- --dist --example           # the library al
   compare medians of 3. `--profile` saves the main thread's CPU profile of the first boot
   (`tools/out/load.cpuprofile`, opens in DevTools) and prints the top functions by self time: build without
   minifying for names (`npx vite build --minify false --outDir tools/tmp/dist-prof`). A boot the page stops with an
-  error (`--query="nogpu=1&gate=1"`: the WebGL warning) still prints its timeline and downloads, and saves
-  `load-error.png`. The WebGL mode (`--query=webgl=1`) answers views, `bench` and screenshots (`src/webgl/harness.ts`:
-  wall-clock frame times, no GPU timers or probes).
+  error still prints its timeline and downloads, and saves `load-error.png`. In the valley entry point,
+  `--query=nogpu=1` and `--query=webgl=1` both exercise the WebGPU failure panel.
 
 - Compare like with like: `--ab` reloads the page per variant in one run, so views, size and GPU state match.
   `--sweep`/`--dolly` run per variant too (heatmaps tagged `@<k>`).

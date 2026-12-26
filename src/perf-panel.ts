@@ -1,3 +1,5 @@
+import { T } from './text.ts';
+const N = T.numbers;
 // Performance panel (after the one in cape-physics): average FPS and 1% low over the last 15 s with a history graph,
 // frame time and its p95, the GPU time split into draw and compute against the auto-quality budget, the resolution
 // and the quality. A click (or tap) copies a plain-text report with everything needed to compare devices: the
@@ -69,10 +71,10 @@ export class PerfPanel {
     const el = (this.el = document.createElement('button'));
     el.type = 'button';
     el.className = 'perf';
-    el.title = 'Click to copy a 15-second performance report';
+    el.title = N.copyTitle;
     el.innerHTML = `
-      <strong><b data-k="fps">--</b><i> FPS AVG</i></strong>
-      <span data-k="caption">DISPLAY FPS / LAST 15S</span>
+      <strong><b data-k="fps">--</b><i> ${N.fps} ${N.avg}</i></strong>
+      <span data-k="caption">${N.last}</span>
       <svg viewBox="0 0 154 32" preserveAspectRatio="none" aria-hidden="true">
         <line x1="0" y1="1" x2="154" y2="1"></line><line x1="0" y1="16" x2="154" y2="16"></line>
         <path class="avg" d=""></path><path class="low" d=""></path>
@@ -80,7 +82,7 @@ export class PerfPanel {
       <small data-k="rate"></small><small data-k="frame"></small><small data-k="gpu"></small>
       <small data-k="res"></small><small data-k="quality"></small><small data-k="scene"></small>
       <small class="perf__hw" data-k="hw"></small>
-      <span class="perf__copy" data-k="copy">CLICK TO COPY 15S REPORT</span>`;
+      <span class="perf__copy" data-k="copy">${N.copy}</span>`;
     this.k = Object.fromEntries([...el.querySelectorAll<HTMLElement>('[data-k]')].map((e) => [e.dataset.k, e])) as Record<Label, HTMLElement>;
     this.paths = { avg: el.querySelector<SVGPathElement>('.avg')!, low: el.querySelector<SVGPathElement>('.low')! };
     // (pointerdown would also start a look drag on the canvas: the panel sits above it and takes the event)
@@ -163,19 +165,19 @@ export class PerfPanel {
     const s = this.snap, det = this.details(), g = det.gpu;
     this.el.classList.toggle('is-warming', warming);
     const capped = s.samples >= 30 && s.avgFps >= s.refresh * 0.97;
-    this.k.caption.textContent = warming ? 'WARMING UP / STATS PAUSED' : capped ? 'DISPLAY FPS / VSYNC-CAPPED' : 'DISPLAY FPS / LAST 15S';
+    this.k.caption.textContent = warming ? N.warm : capped ? N.cap : N.last;
     this.k.fps.textContent = fmt(s.avgFps);
-    this.k.rate.innerHTML = `<b>${fmt(s.avgFps, 1)}</b> AVG / <b>${fmt(s.lowFps, 1)}</b> 1% LOW`;
-    this.k.frame.innerHTML = `<b>${fmt(s.avgMs)}</b> MS FRAME / <b>${fmt(s.p95Ms)}</b> P95`;
+    this.k.rate.innerHTML = `<b>${fmt(s.avgFps, 1)}</b> ${N.avg} / <b>${fmt(s.lowFps, 1)}</b> ${N.low}`;
+    this.k.frame.innerHTML = `<b>${fmt(s.avgMs)}</b> ${N.frame} / <b>${fmt(s.p95Ms)}</b> P95`;
     this.k.gpu.innerHTML = g.total > 0
-      ? `<b>${fmt(g.total)}</b> MS GPU (<b>${fmt(g.render, 1)}</b> DRAW + <b>${fmt(g.compute, 1)}</b> CULL) / <b>${g.budget}</b> BUDGET`
-      : 'GPU TIME UNAVAILABLE';
+      ? `<b>${fmt(g.total)}</b> ${N.gpu} (<b>${fmt(g.render, 1)}</b> ${N.draw} + <b>${fmt(g.compute, 1)}</b> ${N.cull}) / <b>${g.budget}</b> ${N.budget}`
+      : N.unavailable;
     const r = det.resolution;
-    this.k.res.innerHTML = `<b>${r.width}×${r.height}</b>${r.outWidth !== r.width ? ` → <b>${r.outWidth}×${r.outHeight}</b>` : ''} · ${r.msaa}× MSAA · TAA ${r.taa ? 'ON' : 'OFF'}`;
-    this.k.quality.innerHTML = `ERROR <b>${det.quality.tau.toFixed(2)}</b> PX ${det.quality.auto ? '(AUTO)' : '(MANUAL)'}${det.quality.scale !== 1 ? ` · RES <b>${Math.round(det.quality.scale * 100)}</b>%` : ''}${det.quality.limited ? ' · AT LIMIT' : ''}${det.quality.tier ? ` · TIER <b>${det.quality.tier}</b>` : ''}${det.quality.guard > 1 ? ` · LISTS x<b>${det.quality.guard.toFixed(1)}</b>` : ''}`;
+    this.k.res.innerHTML = `<b>${r.width}×${r.height}</b>${r.outWidth !== r.width ? ` → <b>${r.outWidth}×${r.outHeight}</b>` : ''} · ${r.msaa}× MSAA · TAA ${r.taa ? N.on.toUpperCase() : N.off.toUpperCase()}`;
+    this.k.quality.innerHTML = `${N.error.toUpperCase()} <b>${det.quality.tau.toFixed(2)}</b> ${N.px.toUpperCase()} ${det.quality.auto ? '(' + T.auto.toUpperCase() + ')' : '(' + N.manual.toUpperCase() + ')'}${det.quality.scale !== 1 ? ` · ${N.res} <b>${Math.round(det.quality.scale * 100)}</b>%` : ''}${det.quality.limited ? ' · ${N.limit}' : ''}${det.quality.tier ? ` · ${N.tier} <b>${det.quality.tier}</b>` : ''}${det.quality.guard > 1 ? ` · ${N.lists} x<b>${det.quality.guard.toFixed(1)}</b>` : ''}`;
     const sc = det.scene;
     this.k.scene.innerHTML = sc
-      ? `<b>${count(sc.trees)}</b> PLANTS · <b>${short(sc.tris + sc.swTris + sc.impostorTris)}</b> TRIS · SHADOW <b>${short(sc.shadowTris)}</b>`
+      ? `<b>${count(sc.trees)}</b> ${N.plants.toUpperCase()} · <b>${short(sc.tris + sc.swTris + sc.impostorTris)}</b> ${N.tris} · ${N.shadow} <b>${short(sc.shadowTris)}</b>`
       : '';
     this.k.hw.textContent = det.adapter;
     this.el.classList.toggle('has-drop', s.avgFps > 0 && s.avgFps < Math.min(52, s.refresh * 0.78));
@@ -221,26 +223,21 @@ export class PerfPanel {
     return lines.join('\n');
   }
 
-  /** A status line in place of the copy hint (the profile's progress). */
-  status(text: string): void {
-    this.k.copy.textContent = text;
-  }
-
   async copy(): Promise<void> {
     const label = this.k.copy;
     try {
       await copyText(this.report());
       this.el.dataset.copy = 'copied';
-      label.textContent = 'COPIED 15S REPORT';
+      label.textContent = N.copied;
     } catch (err) {
       console.warn('Unable to copy the performance report.', err);
       this.el.dataset.copy = 'failed';
-      label.textContent = 'COPY FAILED';
+      label.textContent = N.failed;
     }
     clearTimeout(this.copyTimer);
     this.copyTimer = window.setTimeout(() => {
       delete this.el.dataset.copy;
-      label.textContent = 'CLICK TO COPY 15S REPORT';
+      label.textContent = N.copy;
     }, 2000);
   }
 }

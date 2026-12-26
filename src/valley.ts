@@ -27,11 +27,13 @@ export const DETAIL = { n: 2401, d: new Int8Array(0) };
 export const COVER = { n: 1281, step: 10, d: bytes0 };
 /** Texels over the known land: metres past the nearest road's edge x 8 + 32 (below 32: on it). */
 export const ROAD = { n: 4096, d: bytes0 };
+/** Palette codes of the country beyond the strip, 2048 a side over 80 km (land/country.py). */
+export const PARCELS = { n: 2048, d: bytes0 };
 /**
  * The unpacked files. The page downloads them, a worker gets them from the page (handValley): when each of ten workers fetched its own,
  * Safari, which does not join equal requests, downloaded 50 MB instead of 5 and started 10 s later.
  */
-const page = typeof document !== 'undefined', loaded = page ? ['strip.bin', 'hill.bin', 'cover.bin', 'road.bin', 'far.bin', ...(place.carved ? ['detail.bin'] : [])].map(f => f === 'strip.bin' ? grab('./valley/' + f).then(r => r.arrayBuffer()) : load(f)) : [];
+const page = typeof document !== 'undefined', loaded = page ? ['strip.bin', 'hill.bin', 'cover.bin', 'road.bin', 'far.bin', ...(place.carved ? ['detail.bin'] : [])].map(f => f === 'strip.bin' || f === 'far.bin' ? grab('./valley/' + f).then(r => r.arrayBuffer()) : load(f)) : [];
 /**
  * When work that needs no download may start. Safari's downloads (HTTP/3) starve while a dozen workers compute: 5 MB took 1.5 s on an idle
  * Mac, 4 s beside ten busy workers and 10 s beside the whole start. There the files come first; other browsers do both at once.
@@ -66,18 +68,27 @@ const files: Promise<ArrayBuffer[]> = page ? pageFiles() : new Promise(resolve =
     supplyValley(e.data.hill, e.data.valley);
   });
 });
+// Start the local survey and planting without waiting for the additional
+// country download. Only the strip and far terrain bakes need this buffer.
+const full = page ? Promise.all([files, grab('./valley/country.bin').then(r => r.arrayBuffer()).then(unpack)])
+  .then(([local, outer]) => [...local, outer]) : files;
 /** Gives a worker that reads this module its copy (`relief`: the heights alone, the bank profile is applied after interpolation); its job may be posted before. */
-export const handValley = (w: Worker, relief = false, fine = true): Promise<void> => files.then(all => {
+export const handValley = (w: Worker, relief = false, fine = true, country = false): Promise<void> => (country ? full : files).then(all => {
   // The strip and country are identical across visits. Neither bake needs
   // its own copy of the carved metre grid or the local survey.
-  const valley = relief ? all.map((b, i) => {
-    const needed = i === 0 || i === 4 || (fine && (i === 1 || i === 5));
+  const valley = all.map((b, i) => {
+    const needed = !relief || i === 7 || i === 0 || i === 4 || (fine && (i === 1 || i === 5));
     return needed ? b : new ArrayBuffer(0);
-  }) : all;
+  });
   w.postMessage({ hill: HILL_KEY, valley });
 });
-/** The data are in: await it before anything else here. (Not a top-level await: a worker's messages sent meanwhile are lost.) */
-export const valleyReady: Promise<void> = files.then(([w, p, c, r, f, d, river]) => {
+const middle: Grid = { n: 1121, rows: 1561, step: 40, low: -20, h: none };
+/** Workers wait for their data here, never in a top-level await that would lose messages. */
+export const valleyReady: Promise<void> = full.then(([w, p, c, r, f, d, river, country]) => {
+  if (country?.byteLength) {
+    if (country.byteLength !== 1121 * 1561 * 2) throw new Error('Bad country grid');
+    middle.h = new Uint16Array(country);
+  }
   receive(river);
   Object.assign(WIDE, stripGrid(w));
   Object.assign(HILL, grid(p, HILL_HALF));
@@ -104,9 +115,17 @@ function cubic(g: Grid, x: number, z: number): number {
   const a = row(j - 1), b = row(j), c1 = row(j + 1), d = row(j + 2);
   return (b + 0.5 * t * (c1 - a + t * (2 * a - 5 * b + 4 * c1 - d + t * (3 * (b - c1) + d - a)))) / 64 + g.low;
 }
-let focus = { x: 0, z: 0 }, fineWeight = 1;
-export function fadeFine(weight: number) { fineWeight = weight; }
+let focus = { x: 0, z: 0 };
+export let fineWeight = 1, reliefVersion = 0, maskVersion = 0;
+const maskChanges = new Uint32Array(16);
+export function masksChanged(z: number, radius: number, since: number) {
+  for (let row = Math.floor((z - radius) / 800); row <= Math.floor((z + radius) / 800); row++)
+    if (maskChanges[(row + 8) & 15] > since) return true;
+  return false;
+}
+export function fadeFine(weight: number) { if (weight === 1 && fineWeight !== 1) reliefVersion++; fineWeight = weight; }
 export function installFine(key: HillKey, heights: ArrayBuffer, detail: ArrayBuffer) {
+  reliefVersion++;
   focus = centre(key);
   HILL_HALF = HILLS[key].half;
   STRIP_REACH = Math.max(Math.abs(focus.x), Math.abs(focus.z)) + HILL_HALF;
@@ -130,11 +149,49 @@ export const hillShare = (x: number, z: number): number => 1 - ease(HILL_HALF - 
 export const wideShare = (x: number, z: number): number => 1 - ease(HALF - 500, HALF - 40, Math.max(Math.abs(x + place.at[0]), HALF + NORTH - z - place.at[1], HALF + z + place.at[1] - SOUTH));
 /** Ground height (m) at world (x, z). */
 export function heightAt(x: number, z: number): number {
+  if (page && countryStep) {
+    const edge = Math.max(Math.abs(x + place.at[0]) - HALF, NORTH - z - place.at[1], z + place.at[1] - SOUTH);
+    if (edge > -40) {
+      const far = bakedCountry(x + place.at[0], z + place.at[1]);
+      if (edge >= 0) return carved(x, z, far);
+      const near = relief(x, z, false);
+      return carved(x, z, near + (far-near)*ease(-40, 0, edge));
+    }
+  }
   return carved(x, z, relief(x, z, true, fineWeight));
+}
+// Match heightIn(2) for the camera and tree roots without retaining the
+// entire uploaded float texture. Cache just the lattice points in use.
+let countryStep = 0;
+const tags = new Int32Array(page ? 65536 : 0), values = new Float32Array(tags.length);
+export function useCountryStep(step: number) { countryStep = step; }
+function lattice(i: number, j: number): number {
+  const slot = (i & 255) | ((j & 255) << 8), tag = (i+2048) + (j+2048)*4096;
+  if (tags[slot] !== tag) {
+    tags[slot] = tag;
+    values[slot] = relief(i*countryStep-place.at[0], j*countryStep-place.at[1], false);
+  }
+  return values[slot];
+}
+function bakedCountry(x: number, z: number): number {
+  const u = Math.max(-FAR_HALF, Math.min(FAR_HALF,x))/countryStep;
+  const v = Math.max(-FAR_HALF, Math.min(FAR_HALF,z))/countryStep;
+  const i = Math.floor(u), j = Math.floor(v), a = u-i, b = v-j;
+  return (lattice(i,j)*(1-a) + lattice(i+1,j)*a)*(1-b) + (lattice(i,j+1)*(1-a) + lattice(i+1,j+1)*a)*b;
+}
+// The shared elevation model is centred on Toratau even on a northern visit.
+// The smaller survey extends to the north edge of the DEM.
+function countryAt(x: number, z: number): number {
+  x += place.at[0];
+  z += place.at[1];
+  const t = ease(21600, 22400, Math.max(Math.abs(x), z));
+  if (t >= 1 || middle.h === none) return cubic(FAR, x, z);
+  const y = cubic(middle, x, z + 8800);
+  return t <= 0 ? y : y + (cubic(FAR, x, z) - y) * t;
 }
 export function relief(x: number, z: number, fine = true, weight = 1): number {
   const q = wideShare(x, z);
-  if (q < 1) return q <= 0 ? cubic(FAR, x, z) : cubic(FAR, x, z) * (1 - q) + wideAt(WIDE, x, z) * q;
+  if (q < 1) return q <= 0 ? countryAt(x, z) : countryAt(x, z) * (1 - q) + wideAt(WIDE, x, z) * q;
   if (!fine) return wideAt(WIDE, x, z);
   const u = x - focus.x, v = z - focus.z, k = Math.min(weight, hillShare(u, v));
   return k <= 0 ? wideAt(WIDE, x, z) : k >= 1 ? hill(u, v) : wideAt(WIDE, x, z) * (1 - k) + hill(u, v) * k;
@@ -142,7 +199,7 @@ export function relief(x: number, z: number, fine = true, weight = 1): number {
 // A jump can outrun the band worker. Until the new row arrives, never
 // use a road or a water mask from the same slot 12.8 km away.
 const rows = Array.from({ length: 16 }, (_, i) => i - 8);
-export function setRow(slot: number, row: number) { rows[slot] = row; }
+export function setRow(slot: number, row: number) { rows[slot] = row; maskChanges[slot] = ++maskVersion; }
 function available(z: number) {
   const row = Math.floor(z / 800);
   return !page || rows[(row + 8) & 15] === row;

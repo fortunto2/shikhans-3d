@@ -7,6 +7,14 @@
   "bytes": 1575444,
   "sha256": "0523b0eb808024839223a22833c23026dab4da32f2854ac0a7cfc12ec700647b"
  },
+ "valley/country.bin": {
+  "bytes": 1767095,
+  "sha256": "c2b972f840f3707f5c0ab572f35ec3232b3a257c00211fce03552a99749b8378"
+ },
+ "valley/countryCover.bin": {
+  "bytes": 882600,
+  "sha256": "6f40408c91fe6eafb1367ddc1a040d82e3581de2356d0b92075e1635a5915c99"
+ },
  "valley/course.json": {
   "bytes": 45616,
   "sha256": "4125dd5b53a2ef19a427c5c58171f24f2f980ba69e87c9fcb8c2694ec80771ec"
@@ -20,8 +28,8 @@
   "sha256": "1efb71d10f01d5cd440816bece4baa39e41fffd104c489004aa2578cc8ce4e93"
  },
  "valley/far.bin": {
-  "bytes": 1170926,
-  "sha256": "bf2fd353fb85ef00579d12be45d66ffb13654d26b860723a31c4f15d6c949d76"
+  "bytes": 822827,
+  "sha256": "f7122883cb97c1402ede2fc46de4ed6fdef939e399e6b2712258d62a103942ca"
  },
  "valley/farColour.jpg": {
   "bytes": 564512,
@@ -202,5 +210,9 @@
  "life/wolf.bin": {
   "bytes": 202272,
   "sha256": "9e0dc8690e4d154f60374283af8a4a7d9ef88bbac3aaec98d327320b795e6fdc"
+ },
+ "people/valley.bin": {
+  "bytes": 1484560,
+  "sha256": "b82d339aca2d71f14033cd46eba71be9b4cd8f4f3a4c9a2b79f5cfbcd05f699f"
  }
 }

@@ -1,4 +1,4 @@
-// GPU profile (the perf panel's PROFILE button, `demo.profile()`): where a device's GPU time goes, measured on the
+// GPU profile (`demo.profile()`): where a device's GPU time goes, measured on the
 // device itself. It holds the current view and quality, switches one feature off at a time, and takes the median of
 // the GPU timestamps for each: the drop from the baseline is that feature's cost. The result is appended to the
 // panel's copied report (for phones: the user's S25 spent 24 ms drawing 0.17M triangles at 288x521, so the cost

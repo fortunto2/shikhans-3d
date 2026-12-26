@@ -10,10 +10,10 @@ import { groundNode, normalNode, steepness, reliefNode } from '../ground-map.ts'
 import { fracture } from './fracture.ts';
 import { noiseAt } from '../noise-map.ts';
 import { mulberry32 } from '../noise.ts';
-import { heightAt, kindAt, roadDistance, STRIP_REACH as HILL_HALF } from '../valley.ts';
+import { reliefVersion, maskVersion, masksChanged, fineWeight, heightAt, kindAt, roadDistance, STRIP_REACH as HILL_HALF } from '../valley.ts';
 import { asReceivedShadow } from '../nanite-lib/three-gaps.ts';
 import { detailPos } from '../planet.ts';
-import { HILL_KEY } from '../hill.ts';
+import { inQuarry } from './quarry.ts';
 import { SALT } from '../seed.ts';
 import { closeVars, layClose, sunward, CLOSE } from './close-stone.ts';
 import { bareRock } from './stone.ts';
@@ -44,7 +44,7 @@ function stoneIn(t: Tier, i: number, j: number): Stone | null {
   if (dice > MANY * (Math.max(t.rock, t.scree, t.turf) + (t.large ? 0 : 0.32))) return null;
   const kind = kindAt(x, z), e = 0.8, gx = (heightAt(x + e, z) - heightAt(x - e, z)) / (2 * e), gz = (heightAt(x, z + e) - heightAt(x, z - e)) / (2 * e), steep = Math.hypot(gx, gz);
   // Loose spoil settles on benches and at the foot, never on the blast wall.
-  if (steep > (t.large && HILL_KEY !== 'shakhtau' ? 2.4 : 0.78)) return null;
+  if (steep > (t.large && !inQuarry(x, z) ? 2.4 : 0.78)) return null;
   // Trace a widening cone upslope. A ledge at its head feeds a fan of
   // rubble. Larger blocks carry farther into the runout.
   let fan = 0, runout = 0;
@@ -111,7 +111,7 @@ export function createStones(shadow: (far: Float) => () => THREE.Node, cover: Ve
     const pos = place.xyz.add(about(turn, local.mul(place.w).mul(grown))).toVar();
     If(place.w.lessThan(1.51).and(place.xyz.sub(detailPos).length().lessThan(43)), () => {
       const p = place.xz, slope = steepness(normalNode(p, 0)).toVar(), y = reliefNode(p).toVar();
-      const share = ledgeShare(groundNode(p, 0, false).y, slope, place.xyz.sub(detailPos).length());
+      const share = ledgeShare(p, groundNode(p, 0, false).y, slope, place.xyz.sub(detailPos).length());
       // Loose blocks follow the displaced bed. Ease out on embedded ribs.
       pos.y.addAssign(ledge(p, y, share, slope).mul(smoothstep(1.51, 1.18, place.w)));
     });
@@ -181,11 +181,21 @@ export function createStones(shadow: (far: Float) => () => THREE.Node, cover: Ve
       if (s) out.push(s);
     }
   }
+  let reliefSeen = -1, masksSeen = -1;
   let sorted = new THREE.Vector3(1e9, 0, 0);
   return {
     group, ready, material: mat,
     update(eye) {
-      if (!levels.length) return;
+      if (!levels.length || fineWeight !== 1) return;
+      if (reliefSeen !== reliefVersion || masksSeen !== maskVersion) {
+        cells.forEach((cache, k) => {
+          cache.clear(); // includes misses as well as old elevations
+          if (reliefSeen !== reliefVersion || masksChanged(eye.z, TIERS[k].reach + 2 * TIERS[k].every + 32, masksSeen))
+            last[k].setScalar(Infinity);
+        });
+        reliefSeen = reliefVersion;
+        masksSeen = maskVersion;
+      }
       let fresh = false;
       TIERS.forEach((t, k) => {
         if (last[k].distanceTo(eye) < t.every) return;

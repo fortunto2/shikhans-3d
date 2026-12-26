@@ -4,6 +4,7 @@ import { gpuBackend, gpuTexture } from './three-gaps.ts';
 import { HILLS, HILL_KEY, type HillKey } from './hill.ts';
 import { centre, keys, folder } from './survey.ts';
 import { fadeFine, installFine, WIDE, FAR } from './valley.ts';
+import { installHorizons } from './sky/horizon.ts';
 import { haste, waits } from './jump.ts';
 import type { FineResult } from './terrain-worker.ts';
 
@@ -14,7 +15,7 @@ export function streamAt(z: number) { pump?.(z); }
 
 // The renderer frees the original CPU copies after upload. Send small row
 // ranges straight to the existing allocations, including the normal mip chain.
-export function followFine(renderer: THREE.WebGPURenderer, n: number, heights: THREE.Texture, normals: THREE.Texture, kinds: THREE.Texture) {
+export function followFine(renderer: THREE.WebGPURenderer, n: number, heights: THREE.Texture, normals: THREE.Texture, kinds: THREE.Texture, kindSize: number) {
   let active = HILL_KEY, selected = HILL_KEY, pending: HillKey | undefined, result: FineResult | undefined;
   let uploading: Generator | undefined, retry = 0;
   const { queue } = gpuBackend(renderer).device;
@@ -35,6 +36,7 @@ export function followFine(renderer: THREE.WebGPURenderer, n: number, heights: T
     yield* write(normals, data.normals);
     yield* write(kinds, data.kinds);
     const { x, z } = centre(data.key), h = HILLS[data.key];
+    installHorizons(data.horizons);
     installFine(data.key, data.grid, data.detail);
     fine.value.set(x, z, h.half, h.kindStep);
     active = data.key;
@@ -56,10 +58,10 @@ export function followFine(renderer: THREE.WebGPURenderer, n: number, heights: T
       result = data;
       worker.terminate();
     };
-    worker.postMessage({ key, n, size: gpuTexture(renderer, kinds).width, url: new URL(folder(key), document.baseURI).href,
+    worker.postMessage({ key, n, size: kindSize, url: new URL(folder(key), document.baseURI).href,
       wide: WIDE.h.buffer, far: FAR.h.buffer });
   }
-  waits.push(() => active === selected && !uploading && !result && weight.value === 1);
+  waits.push({ name: 'fine survey', ready: () => active === selected && !uploading && !result && weight.value === 1 });
   pump = z => {
     if (uploading) {
       for (let n = haste.on ? 48 : 1; n && uploading; n--) if (uploading.next().done) uploading = undefined;

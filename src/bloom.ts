@@ -3,6 +3,7 @@
 // them, by two slow noises, so a field is violet here, yellow there and white further on; stony ground has its own set.
 import { vec3, vec4, int, mix, smoothstep, floor, fract, uniformArray, select } from 'three/tsl';
 import * as THREE from 'three/webgpu';
+import { season } from './autumn.ts';
 import { SALT } from './seed.ts';
 import { noiseAt } from './noise-map.ts';
 import type { Float, Vec2, Vec4 } from './types.ts';
@@ -57,7 +58,7 @@ export const speciesAt = (p: Vec2, own: Float, stony: Float, patch = vetchAt(p, 
 /** How thick the flowers stand at `p`: 0.04 (a grassy place) .. 1 (a flowery one). */
 export const bloomAt = (p: Vec2, level?: number, patch = vetchAt(p, level)): Float => {
   const field = noiseAt(p.mul(0.029).add(13), level).mul(0.75).add(noiseAt(p.mul(0.13).add(91), level).mul(0.35));
-  return mix(smoothstep(-0.3, 0.36, field).mul(0.36).add(0.04), 1, patch);
+  return mix(smoothstep(-0.3, 0.36, field).mul(0.36).add(0.04), 1, patch).mul(season.mul(-0.94).add(1));
 };
 // A place mixes about three species either side of its own (`own` in speciesAt), so from afar it has their mean: the petals' colours blurred along the
 // list. Stepping from one species' colour to the next drew the noise's contour lines over the meadows, seen from above.

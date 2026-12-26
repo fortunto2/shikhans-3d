@@ -7,6 +7,7 @@
 // to the output's (`maxScale`: above 1 where the GPU has room, on a screen denser than 1.5).
 // `?pr=` the scene's pixel ratio at scale 1 (default the device's, at most 1.5), `?outpr=` the output's,
 // `?taau=0` no upscaling: the canvas at the scene's resolution, as before.
+import { gpuBackend } from './three-gaps.ts';
 import * as THREE from 'three/webgpu';
 
 const OUT_MAX = 3;
@@ -61,15 +62,20 @@ export interface Resolution {
 }
 
 export function createResolution(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, sceneRT: THREE.RenderTarget, params: URLSearchParams, strong = false): Resolution {
-  const basePR = Number(params.get('pr') ?? Math.min(window.devicePixelRatio, 1.5));
+  const limit = gpuBackend(renderer).device.limits.maxTextureDimension2D;
+  const ratio = (key: string, fallback: number) => {
+    const value = Number(params.get(key));
+    return Number.isFinite(value) && value > 0 ? Math.min(limit, Math.max(1 / limit, value)) : fallback;
+  };
+  const basePR = ratio('pr', Math.min(window.devicePixelRatio, 1.5));
   let upscale = params.get('taau') !== '0' && params.get('taa') !== '0';
-  const outPR = Number(params.get('outpr') ?? Math.max(basePR, Math.min(window.devicePixelRatio, OUT_MAX), strong ? FINE : 1));
+  const outPR = ratio('outpr', Math.max(basePR, Math.min(window.devicePixelRatio, OUT_MAX), strong ? FINE : 1));
   const render = new THREE.Vector2(), output = new THREE.Vector2(), taa = new THREE.Vector2(), view = new THREE.Vector2();
   let scale = 1, cap = Infinity, ratioCap = Infinity, mipCap = Infinity;
   const MIP_MAX = Number(params.get('mipbiasmax') ?? Infinity); // (a fixed cap: the harness's A/B)
   const MIP_ADD = Number(params.get('mipbiasadd') ?? 0); // (coarser by this many levels: a test on the AMD PC's bandwidth)
   const outNow = (): number => Math.min(outPR, cap, Math.max(1, ratioCap * basePR * scale));
-  renderer.setPixelRatio(upscale ? outPR : basePR);
+
   const res: Resolution = {
     render, output, taa, basePR,
     get outPR() {
@@ -86,7 +92,6 @@ export function createResolution(renderer: THREE.WebGPURenderer, camera: THREE.P
     },
     setUpscale(on) {
       upscale = on;
-      renderer.setPixelRatio(on ? (FULL_OUT ? outPR : outNow()) : basePR * scale);
       res.fit();
     },
     ratio: () => taa.x / render.x,
@@ -96,10 +101,11 @@ export function createResolution(renderer: THREE.WebGPURenderer, camera: THREE.P
     },
     maxScale: () => (upscale ? Math.max(1, outNow() / basePR) : 1),
     fit(toOutput = true) {
-      const canvasPR = FULL_OUT ? outPR : outNow();
-      if (toOutput && upscale && renderer.getPixelRatio() !== canvasPR) renderer.setPixelRatio(canvasPR);
+      const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+      const desired = upscale ? (FULL_OUT ? outPR : outNow()) : basePR * scale;
+      const canvasPR = Math.min(limit / Math.max(w, h), Math.max(1 / Math.min(w, h), desired));
       renderer.getSize(view);
-      const w = window.innerWidth, h = window.innerHeight;
+      if ((toOutput || view.x !== w || view.y !== h) && renderer.getPixelRatio() !== canvasPR) renderer.setPixelRatio(canvasPR);
       if (view.x !== w || view.y !== h) {
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
@@ -115,7 +121,6 @@ export function createResolution(renderer: THREE.WebGPURenderer, camera: THREE.P
     },
     setScale(s) {
       scale = s;
-      if (!upscale) renderer.setPixelRatio(basePR * s); // (the canvas follows the scene, as before)
       // (the scene's target now; a new output size (capRatio) waits for the next frame's start: resizing the canvas clears it,
       // and set after a frame the browser shows that frame blank)
       res.fit(!upscale);

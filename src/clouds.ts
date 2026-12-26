@@ -3,9 +3,8 @@ import { cameraNear, cameraFar, cameraViewMatrix, Fn, float, perspectiveDepthToV
 import { cirrusDrift } from './evening.ts';
 import { viewerPos } from './planet.ts';
 import { lightDirection, localHour } from './sky/hours.ts';
-import { base, clock, cloudStep, extent, footprint, forecast, march, phase, samples, shadowOffset, show, slope, wind } from './sky/banks.ts';
+import { advect, base, extent, footprint, forecast, march, samples, show, slope } from './sky/banks.ts';
 import { starField } from './sky/stars.ts';
-import { SEED } from './seed.ts';
 import type { Vec3, Float } from './types.ts';
 
 const enabled = new URLSearchParams(location.search).get('clouds') !== '0';
@@ -44,7 +43,7 @@ export function createClouds() {
     group,
     update(t: number, cam: THREE.Camera, full: boolean, scene: THREE.Scene, canopy: number) {
       updateStars(t, scene);
-      forecast(localHour.value);
+      forecast(localHour.value, full);
       // Under crowns the view consists of tiny gaps. Ease the sample spacing
       // back to full detail as the camera clears the canopy.
       const gap = Math.max(base.value - cam.position.y, cam.position.y - base.value - extent.value, 0);
@@ -53,16 +52,10 @@ export function createClouds() {
       mesh.visible = !full;
       group.position.copy(cam.position);
       show.value = group.visible ? 1 : 0;
-      clock.value = t;
-      cloudStep.value.copy(wind.value);
-      wind.value.set(t * 34 + ((SEED - 1) % 97) * 830, t * 14 + ((SEED - 1) % 101) * 1200);
-      cloudStep.value.subVectors(wind.value, cloudStep.value);
-      phase.value = (phase.value + 0.618034) % 1;
-      cirrusDrift.value.set(t * 52, t * -23).multiplyScalar(1 / 6200); // (high up another wind blows)
       // Hoist the common projection out of every shadow receiver.
       const dir = lightDirection.value;
       slope.value.set(dir.x, dir.z).multiplyScalar(1 / (1900 * Math.max(dir.y, 0.06)));
-      shadowOffset.value.copy(wind.value).multiplyScalar(1 / 1900).addScaledVector(slope.value, base.value + extent.value * 0.3);
+      advect(t, cirrusDrift.value);
     },
   };
 }

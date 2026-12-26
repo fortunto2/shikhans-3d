@@ -5,7 +5,7 @@ import { If, float, int, max, mix, pow, positionWorld, select, smoothstep, textu
 import type { Float, Vec2, Vec3, Vec4 } from '../types.ts';
 import { FAR, forgeFar } from '../forge/far.ts';
 import { gpuBackend, gpuTexture } from '../nanite-lib/three-gaps.ts';
-import { HILL_KEY } from '../hill.ts';
+import { quarryNode } from './quarry.ts';
 import { openness } from '../ground-map.ts';
 import { noiseAt } from '../noise-map.ts';
 import { CLOSE, SCREE_END, growLichen, layClose, sunward, type Close } from './close-stone.ts';
@@ -109,7 +109,7 @@ export function bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean,
     growLichen(close, stone, w, n, float(1), dist);
     lean.addAssign(close.lean.mul(rock));
   });
-  if (HILL_KEY === 'shakhtau') stone.mulAssign(vec3(0.74, 0.77, 0.84));
+  If(quarryNode(w.xz), () => { stone.mulAssign(vec3(0.74, 0.77, 0.84)); });
   return stone;
 }
 

@@ -9,13 +9,10 @@ import type { TreeInstances } from './placement.ts';
 export function followLitter(forest: NaniteForest, litter: ReturnType<typeof createLitterMap>, original: TreeInstances) {
   const update = litter.update;
   const probe = new URLSearchParams(location.search).has('valleyFlight');
-  let rebuilding = false;
   function paint(cam: { x: number; z: number }, agl: number) {
     const start = probe ? performance.now() : 0;
-    const c = litter.center.value, x = c.x, z = c.y;
     update(cam, agl);
     if (probe) sampling.paint += performance.now() - start;
-    if (agl <= 220) rebuilding = x === c.x && z === c.y && Math.hypot(cam.x - c.x, cam.z - c.y) >= 32;
   }
   let lastX = Infinity, lastZ = Infinity, dirty = false, changed = false;
   const { chunks, instA, instB } = forest;
@@ -27,7 +24,7 @@ export function followLitter(forest: NaniteForest, litter: ReturnType<typeof cre
     const { x, z } = cam;
     // The generator yields between buckets. Replacing its indices while
     // it is suspended mixes two forests in the same floor texture.
-    if (rebuilding) return paint(cam, agl);
+    if (litter.painting) return paint(cam, agl);
     const moved = Math.max(Math.abs(x - lastX), Math.abs(z - lastZ)) > 96;
     if (dirty || moved) {
       dirty = false;

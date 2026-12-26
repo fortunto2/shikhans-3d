@@ -18,6 +18,10 @@ async function masks(root: string, cover: ArrayBuffer) {
     data[o + 2] = d[k + 3];
     data[o + 3] = d[k + 1] === 1 ? 255 : 0;
   }
+  for (let j = 0; j < 1281; j++) {
+    const end = (j * 1282 + 1280) * 4;
+    data.copyWithin(end + 4, end, end + 4);
+  }
   for (let j = 0, k = 0; j < 1681; j++) for (let i = 0; i < 641; i++) {
     const o = ((1281 + j) * 1282 + i) * 4;
     for (let c = 0; c < 4; c++) data[o + c] = bytes[k++];

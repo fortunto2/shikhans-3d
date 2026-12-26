@@ -15,16 +15,17 @@ export function debris() {
   const grain = noiseAt(q.mul(87)).add(noiseAt(positionWorld.zy.add(positionWorld.x.mul(.28)).mul(24)).mul(.76)), bark = noiseAt(uv().add(grain.mul(.11)));
   material.colorNode = vec3(grain.mul(.47).add(noiseAt(q.mul(7)).mul(.33)).add(.92).add(bark.mul(uv().x.clamp()).mul(.49)));
   material.positionNode = curve(positionLocal);
+  const east = course.reduce((max, a) => Math.max(max, a.x + a.radius + 80), -Infinity);
   const reaches = new Map<number, THREE.Mesh>();
   return {
     group, update(eye: THREE.Vector3) {
       for (const [i, m] of reaches) {
         const a = course[i];
-        if ((a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 + (eye.y - a.level) ** 2 > 185 ** 2) {
+        if ((a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 + (eye.y - a.level) ** 2 > Math.max(185, a.radius + 100) ** 2) {
           group.remove(m); m.geometry.dispose(); reaches.delete(i);
         }
       }
-      if (eye.x > -2100 || eye.y > 180) return;
+      if (eye.x > east || eye.y > 180) return;
       course.forEach((a, i) => {
         if (!i || reaches.has(i) || (a.x - eye.x) ** 2 + (a.z - eye.z) ** 2 + (eye.y - a.level) ** 2 > (a.radius + 80) ** 2) return;
         const m = new THREE.Mesh(reach(i), material);

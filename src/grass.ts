@@ -1,3 +1,4 @@
+import { canopyNode } from './ground-map.ts';
 import { sunPath } from './sky/hours.ts';
 // Grass: blades drawn around the viewer in three rings, each over a grid of world-space cells that follows the
 // camera (snapped to whole cells, so a blade stays where it is while you fly). Each ring has coarser cells and wider
@@ -17,7 +18,7 @@ import { gust } from './meadow/wind.ts';
 import * as THREE from 'three/webgpu';
 import {
   Fn, instanceIndex, attribute, uniform, float, vec2, vec3, vec4, sin, cos, mix, clamp, smoothstep, varying,
-  normalLocal, cameraProjectionMatrix, cameraViewMatrix, mrt, normalViewGeometry, abs, sign, storage, select, texture,
+  normalLocal, cameraProjectionMatrix, cameraViewMatrix, mrt, normalViewGeometry, abs, sign, storage, select,
 } from 'three/tsl';
 import { curve, viewerPos, detailShift } from './planet.ts';
 import { roadDistanceNode } from './road.ts';
@@ -182,7 +183,7 @@ function bladeMaterial(ctx: GrassContext, keepCtx: KeepContext, spec: KeepRing, 
     vBlade.assign(vec3(t, side, sp));
     // sun through the blade: the face we see turned away from the sun (less under the canopy: f.through)
     const seen = face.mul(sign(face.dot(viewerPos.sub(base.add(local)))));
-    vLight.assign(vec3(clamp(seen.dot(sunDir).negate(), 0, 1).mul(f.through), f.rootDark, float(1).sub(texture(ctx.cover.texture, xz.div(ctx.cover.extent * 2).add(0.5)).level(float(0)).r.min(1).mul(0.3))));
+    vLight.assign(vec3(clamp(seen.dot(sunDir).negate(), 0, 1).mul(f.through), f.rootDark, float(1).sub(canopyNode(ctx.cover, xz, 0).r.min(1).mul(0.3))));
     vColour.assign(select(sp.greaterThan(0.5), mix(vec3(0.36, 0.44, 0.15), f.tip, select(sp.equal(2), smoothstep(0.25, 0.55, t), head)), f.tip));
     if (motion) { // (the TAA's motion vectors)
       const prevWorld = curve(base.add(local).add(windAt(u.prevTime)));

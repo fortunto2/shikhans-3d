@@ -1,16 +1,14 @@
 // Where the trees stand: a jittered scatter over the hills with clearings and a ragged edge, and the canopy cover
 // map the far-field ground shading uses.
-import { hands } from './crew.ts';
+import { hands, touch } from './crew.ts';
 import { SALT } from './seed.ts';
 import * as THREE from 'three/webgpu';
 import { mulberry32 } from './noise.ts';
 import { VARIANTS, isBush, isModel } from './trees.ts';
-import { AUTUMN } from './autumn.ts';
 import type { CoverJob } from './cover.ts';
 import { HILL_KEY } from './hill.ts';
 import { bounds } from './survey.ts';
 import { tileGrid, TILE, forestTiles, type PlantConfig, type TilePlants } from './planting.ts';
-import type { SceneName } from './scene.ts';
 import type { PlantReply, PlantRequest } from './plant-worker.ts';
 import { handValley } from './valley.ts';
 import { workerError } from './worker-error.ts';
@@ -49,21 +47,26 @@ export function createCoverMap(radius: number): CoverMap {
 }
 
 /** Fills the cover map from the trees (cover.ts, in a worker); resolves when it's filled. */
-export function forestDensity({ a, b, trees, modelImpostors }: TreeInstances, map: CoverMap): Promise<void> {
-  // the trees come first (copies: the forest keeps its own); the Lucy scene's statues shade the ground too (the
-  // forest's dozen don't: the image as it was)
-  const n = modelImpostors ? a.length : trees * 4;
+export function forestDensity({ a, b, trees }: TreeInstances, map: CoverMap): Promise<void> {
+  const n = trees * 4;
   const job: CoverJob = {
     a: a.slice(0, n), b: b.slice(0, n),
-    kinds: VARIANTS.map((v) => (isModel(v) ? (modelImpostors ? 3 : 0) : isBush(v) ? 0 : v.leaf === 'pine' ? 2 : 1)),
+    kinds: VARIANTS.map((v) => (isModel(v) || isBush(v) ? 0 : v.leaf === 'pine' ? 2 : 1)),
     N: COVER_RES, extent: map.extent, crown: Number(params.get('crown') ?? 100), // (~60 m² of shade per tree)
-    statue: Number(params.get('statueshade') ?? 3.5), // (fitted: topdown700 and slope match the real map within 0.1/255, farall=1)
   };
   return new Promise((resolve, reject) => {
     const w = new Worker(new URL('./cover-worker.ts', import.meta.url), { type: 'module' });
     w.onmessage = (e: MessageEvent<Uint8Array>) => {
       w.terminate();
-      (map.texture.image.data as Uint8Array).set(e.data);
+      // Blur can spill the last trees into the border. Clamp-to-edge would
+      // then extend a narrow shadow all the way to the eastern horizon.
+      const pixels = e.data;
+      for (let y = 0; y < COVER_RES; y++) {
+        const first = y * COVER_RES * 4, last = first + COVER_RES * 4;
+        pixels.fill(0, first, first + 4);
+        pixels.fill(0, last - 4, last);
+      }
+      (map.texture.image.data as Uint8Array).set(pixels);
       map.texture.needsUpdate = true;
       resolve();
     };
@@ -82,41 +85,30 @@ export interface TreeInstances {
   a: Float32Array;
   b: Float32Array;
   radius: number;
-  trees: number; // the first `trees` instances are trees, then the bushes, then `statues` models
+  trees: number; // the first `trees` instances are trees, then the bushes
   statues: number;
-  /** The models may be impostors too (the Lucy scene's: a million of them; the forest's dozen never are). */
-  modelImpostors: boolean;
 }
 
 /** Undergrowth per tree (`?bushes=`; 0.5 on touch screens): instances of the bush variants in the same buffers. */
-const BUSHES_PER_TREE = Number(params.get('bushes') ?? (matchMedia('(pointer: coarse)').matches ? 0.5 : 1.5));
-
-/** The Lucy scene's statues (`?lucys=`): 250k of her 4M-triangle copy (lucy4m.nm), 1T triangles at full detail. */
-const LUCYS = Number(params.get('lucys') ?? 250000);
+const BUSHES_PER_TREE = Number(params.get('bushes') ?? (touch ? 0.5 : 1.5));
 
 /**
- * Plants about `count` trees and BUSHES_PER_TREE as many bushes (src/planting.ts, by tiles in workers: start it early,
- * it runs while the trees grow), then the statues; trees first in the buffers, then bushes, then statues. The Lucy
- * scene (src/scene.ts) plants LUCYS statues over the same land instead, and no trees or bushes.
+ * Plants about `count` trees and BUSHES_PER_TREE as many bushes (src/planting.ts, by tiles in workers: start it early).
  */
-export async function plantForest(count: number, scene: SceneName = 'forest'): Promise<TreeInstances> {
-  const lucy = scene === 'lucy';
-  // (the Lucy scene's statues as close as the forest's trees, on a disc of their own: 2.9 km for 250k; over the
-  // forest's 5.8 km they stood ~20 m apart, the user: "can we have them denser?")
+export async function plantForest(count: number): Promise<TreeInstances> {
   const radius = INITIAL_RADIUS;
   const of = (f: (i: number) => boolean) => VARIANTS.map((_, i) => (f(i) ? i : -1)).filter((i) => i >= 0);
   const pine = (i: number) => VARIANTS[i].preset.startsWith('Pine');
   const cfg: PlantConfig = {
-    radius, salt: SALT, autumn: AUTUMN, heights: VARIANTS.map((v) => v.height), names: Object.fromEntries(VARIANTS.map((v, i) => [v.preset, i])),
+    radius, salt: SALT, heights: VARIANTS.map((v) => v.height), names: Object.fromEntries(VARIANTS.map((v, i) => [v.preset, i])),
     pine: of((i) => pine(i) && !isBush(VARIANTS[i])),
     leaf: of((i) => !pine(i) && !isBush(VARIANTS[i]) && !isModel(VARIANTS[i])),
     bushEvergreen: of((i) => isBush(VARIANTS[i]) && VARIANTS[i].leaf === 'pine'),
     bushLeafy: of((i) => isBush(VARIANTS[i]) && VARIANTS[i].leaf !== 'pine'),
     treeDensity: 0, bushDensity: 0,
-    statue: of((i) => isModel(VARIANTS[i])), statueStep: 0,
   };
   // (the densities for these are worked out in the workers: src/plant-worker.ts)
-  const want = lucy ? { trees: 0, bushes: 0, statues: LUCYS } : { trees: count, bushes: Math.round(count * BUSHES_PER_TREE), statues: 0 };
+  const want = { trees: count, bushes: Math.round(count * BUSHES_PER_TREE) };
 
   // the tiles dealt out in turn (the middle first), so each worker gets a share of the dense ones
   // Skip whole rows owned by a neighbour before starting the workers.
@@ -124,10 +116,10 @@ export async function plantForest(count: number, scene: SceneName = 'forest'): P
   const { n, origin } = tileGrid(radius), { min, max } = bounds(HILL_KEY);
   const tiles = forestTiles(radius).filter(id => {
     const z = origin + Math.floor(id / n) * TILE;
-    return lucy || (z < max && z + TILE > min);
+    return z < max && z + TILE > min;
   });
   // A strip worker carries the whole shared height grid and sparse bank atlas.
-  const small = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+  const small = touch;
   const nWorkers = Math.min(hands(7), small ? 2 : 7);
   const planted = new Map<number, TilePlants>();
   await Promise.all(Array.from({ length: nWorkers }, (_, w) => new Promise<void>((resolve, reject) => {
@@ -147,18 +139,16 @@ export async function plantForest(count: number, scene: SceneName = 'forest'): P
 
   // in tile order, whichever worker finished first: the same forest every time
   const order = [...planted.keys()].sort((p, q) => p - q).map((t) => planted.get(t)!);
-  const statueA: number[] = [], statueB: number[] = [];
-  const statues = 0;
-  const count8 = (kind: 'trees' | 'bushes' | 'statues') => order.reduce((n, p) => n + p[kind].length / 8, 0);
-  const nTrees = count8('trees'), nBushes = count8('bushes'), nGrid = count8('statues');
-  const total = nTrees + nBushes + nGrid + statues;
+  const count8 = (kind: 'trees' | 'bushes') => order.reduce((n, p) => n + p[kind].length / 8, 0);
+  const nTrees = count8('trees'), nBushes = count8('bushes');
+  const total = nTrees + nBushes;
   const a = new Float32Array(total * 4), b = new Float32Array(total * 4);
   const runs: PlantWindow['runs'] = [];
   let k = 0;
-  for (const kind of ['trees', 'bushes', 'statues'] as const)
+  for (const kind of ['trees', 'bushes'] as const)
     for (const p of order) {
       const src = p[kind];
-      if (!lucy && src.length) runs.push({ start: k, end: k + src.length / 8, tile: p.tile });
+      if (src.length) runs.push({ start: k, end: k + src.length / 8, tile: p.tile });
       // (plain copies: a subarray per instance was 5M short-lived objects, ~0.2 s of the main thread)
       for (let i = 0; i < src.length; i += 8, k++) {
         const o = k * 4;
@@ -166,8 +156,6 @@ export async function plantForest(count: number, scene: SceneName = 'forest'): P
         b[o] = src[i + 4]; b[o + 1] = src[i + 5]; b[o + 2] = src[i + 6]; b[o + 3] = src[i + 7];
       }
     }
-  a.set(statueA, k * 4);
-  b.set(statueB, k * 4);
-  const window = lucy ? undefined : { request: { cfg, want, tiles: [] }, runs };
-  return { a, b, window, radius, trees: nTrees, statues: nGrid + statues, modelImpostors: lucy };
+  const window = { request: { cfg, want, tiles: [] }, runs };
+  return { a, b, window, radius, trees: nTrees, statues: 0 };
 }

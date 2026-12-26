@@ -1,3 +1,4 @@
+import { weatherSky } from './sky/weather.ts';
 import { nightSky } from './sky/night.ts';
 import { Vector2 } from 'three/webgpu';
 import { Fn, If, uniform, float, max, mix, smoothstep, vec2, vec3, texture } from 'three/tsl';
@@ -32,7 +33,7 @@ export function skyAt(n: Vec3, disc: boolean): Vec3 {
   const cm = cirrus(n).toVar();
   const lit = mix(vec3(0.6, 0.62, 0.75), vec3(1.78, 0.83, 0.6), a.mul(0.8).add(k.pow(7).mul(0.2)));
   const cloud = mix(vec3(0.94, 0.96, 1), lit, EVENING);
-  const out = mix(clear, cloud.mul(day), cm.mul(0.16));
+  const out = weatherSky(n, mix(clear, cloud.mul(day), cm.mul(0.16)));
   if (!disc) return out;
   const low = smoothstep(0.015, 0.14, solar.y).oneMinus();
   const tint = mix(vec3(1, 0.62, 0.28), vec3(1, 0.34, 0.085), low);
@@ -47,7 +48,8 @@ export function clearSky(y: Float, k: Float, a: Float): Vec3 {
   const scatter = air.rgb.mul(phase).mul(vec3(...SKY_GAIN)).add(air.a.mul(k.pow(14).mul(5).add(0.5)).mul(vec3(1, 0.84, 0.63)));
   // Keep the approved cream horizon, with a narrower warm band facing away from the sun.
   const vanilla = mix(vec3(1.25, 0.76, 0.43), vec3(2.5, 1.04, 0.36), a.pow(3));
-  const daylight = mix(scatter, vanilla, EVENING.mul(smoothstep(0, 0.28, y).oneMinus()).mul(1.32).min(1)).toVar();
+  const blue = scatter.mul(mix(vec3(1), vec3(0.54, 0.78, 1.04), smoothstep(0.12, 0.83, y).mul(EVENING.oneMinus())));
+  const daylight = mix(blue, vanilla, EVENING.mul(smoothstep(0, 0.28, y).oneMinus()).mul(1.32).min(1)).toVar();
   return Fn(() => {
     const result = daylight.toVar();
     If(solar.y.lessThan(0.17), () => {

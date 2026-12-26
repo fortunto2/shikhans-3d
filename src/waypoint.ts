@@ -1,17 +1,12 @@
-// A game-style waypoint to the middle of the statue plaza (src/road.ts; the user: "an animated waypoint towards the
-// centre of the square"): a bobbing diamond with a pulsing ring and the distance, over the spot 3 m above the
-// ground. Off screen (or behind) it sits on the screen's edge with an arrow pointing the way. It fades out as you
-// arrive. An HTML overlay (crisp at any resolution, animated by CSS): `#waypoint`, a menu switch; hidden under the
-// harness unless ?waypoint=1.
+// The waypoint and compass share the selected summit in the visit frame.
 import * as THREE from 'three/webgpu';
-import { heightAt } from './terrain.ts';
-import { hill } from './hill.ts';
+import { HILLS, HILL_KEY, type HillKey } from './hill.ts';
+import { centre } from './survey.ts';
+import { heightAt, reliefVersion } from './valley.ts';
 import { T } from './text.ts';
 
-const PLAZA = hill.top;
-
 const LIFT = 14; // m above the ground
-const ARRIVE = 10; // m: fully faded at the plaza's middle, from here in
+const ARRIVE = 10; // m: fully faded at the summit, from here in
 const MARGIN = 48; // px from the screen's edge when clamped
 
 export function createWaypoint(hidden: boolean) {
@@ -21,13 +16,22 @@ export function createWaypoint(hidden: boolean) {
   if (hidden) el.classList.add('hidden');
   document.body.appendChild(el);
   const arrow = el.querySelector<HTMLElement>('.wp__arrow')!, label = el.querySelector('span')!;
-  const target = new THREE.Vector3(PLAZA.x, heightAt(PLAZA.x, PLAZA.z) + LIFT, PLAZA.z);
+  const target = new THREE.Vector3();
+  let selected = HILL_KEY, version = -1;
+  function select(key: HillKey) {
+    selected = key;
+    version = reliefVersion;
+    const c = centre(key), top = HILLS[key].top, x = c.x + top.x, z = c.z + top.z;
+    target.set(x, heightAt(x, z) + LIFT, z);
+  }
+  select(selected);
   const v = new THREE.Vector3();
   let lastText = '';
 
   return {
-    target,
+    target, select,
     update(camera: THREE.PerspectiveCamera): void {
+      if (version !== reliefVersion) select(selected);
       if (el.classList.contains('hidden')) return;
       const dist = Math.hypot(camera.position.x - target.x, camera.position.z - target.z);
       v.copy(target).applyMatrix4(camera.matrixWorldInverse);

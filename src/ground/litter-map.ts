@@ -4,6 +4,7 @@
 // crown over it: its kind's fallOf, needles thick), blue that tree's autumn level / 2, alpha trunk proximity. The floor (floor.ts) lays that
 // kind's leaves in that tree's colour, so the litter matches the tree above in shape and colour (the user). Further
 // out the cover map's averages take over.
+import { driftingLeaves } from '../drifting-leaves.ts';
 import { deadfall } from '../litter/deadfall.ts';
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
@@ -20,7 +21,8 @@ const SLICE_MS = 2; // main-thread time a frame for a rebuild
 
 /** The map's texture and centre at once (the ground's shader compiles against them), its trees with `plant`. */
 export function createLitterMap() {
-  const debris = deadfall();
+  const debris = deadfall(), drift = driftingLeaves();
+  debris.group.add(drift.mesh);
   const N = LITTER_RES, cellM = LITTER_SIZE / N;
   const data = new Uint8Array(N * N * 4);
   const tex = new THREE.DataTexture(data, N, N);
@@ -38,7 +40,9 @@ export function createLitterMap() {
     const bx = Math.floor((x - origin) / BUCKET), bz = Math.floor((z - origin) / BUCKET);
     return bx < 0 || bz < 0 || bx >= side || bz >= side ? -1 : bz * side + bx;
   };
+  let dirty = false;
   const plant = (inst: TreeInstances): void => {
+    dirty = true;
     ({ a, b } = inst);
     side = Math.ceil((inst.radius * 2.8) / BUCKET);
     origin = -side * BUCKET * 0.5;
@@ -68,8 +72,10 @@ export function createLitterMap() {
         if (kind <= 0) continue;
         const s = a[i * 4 + 3], R = reach[type] * s, turn = autumnOfPhase(b[i * 4 + 3]);
         const tree = !isBush(VARIANTS[type]);
-        if (tree && Math.hypot(a[i * 4] - cx, a[i * 4 + 2] - cz) < 53)
+        if (tree && Math.hypot(a[i * 4] - cx, a[i * 4 + 2] - cz) < 53) {
           debris.place(a[i * 4], a[i * 4 + 2], s);
+          if (turn > 0) drift.place(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], VARIANTS[type].height * s, turn);
+        }
         const fall = LEAF_KINDS[kind - 1] === 'pine' ? NEEDLES : fallOf(turn) * 1.2;
         const tx = (a[i * 4] - x0) / cellM, tz = (a[i * 4 + 2] - z0) / cellM, rt = R / cellM;
         const xa = Math.max(0, Math.floor(tx - rt)), xb = Math.min(N - 1, Math.ceil(tx + rt));
@@ -93,6 +99,7 @@ export function createLitterMap() {
     }
     for (let p = 0; p < N * N; p++) work[p * 4 + 1] = Math.round(Math.min(1, amount[p] * 1.6) * 255);
     debris.publish();
+    drift.publish(cx, cz);
     data.set(work);
     tex.needsUpdate = true;
     center.value.set(cx, cz);
@@ -103,6 +110,7 @@ export function createLitterMap() {
 
   return {
     debris: debris.group,
+    get painting() { return job !== null; },
     texture: tex,
     center,
     plant,
@@ -111,9 +119,11 @@ export function createLitterMap() {
      * per frame; the first time all at once (and after a jump: then the old map is far off anyway).
      */
     update(cam: { x: number; z: number }, agl: number): void {
+      drift.update(cam, agl);
       if (agl > 220 || !side) return;
       const far = Math.hypot(cam.x - center.value.x, cam.z - center.value.y);
-      if (!job && far >= MOVE && Math.hypot(cam.x - jobAt.x, cam.z - jobAt.z) >= 1) {
+      if (!job && (dirty || (far >= MOVE && Math.hypot(cam.x - jobAt.x, cam.z - jobAt.z) >= 1))) {
+        dirty = false;
         jobAt = { x: snap(cam.x), z: snap(cam.z) };
         job = rebuild(jobAt.x, jobAt.z);
       }
@@ -124,6 +134,7 @@ export function createLitterMap() {
     /** A whole rebuild at once (the litter probe times it). */
     rebuildNow(x: number, z: number): void {
       job = null;
+      dirty = false;
       for (const _ of rebuild(snap(x), snap(z)));
     },
   };

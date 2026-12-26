@@ -109,7 +109,8 @@ function setFrame(atlas: ImpostorAtlas, k: number, w: number, h: number): void {
 }
 
 // (half on a phone: a tree is an impostor there under ~50 px, and the bake's multisampled canvases took 654 MB)
-const SMALL = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches;
+const SMALL = typeof matchMedia !== 'undefined' &&
+  (matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1');
 export const TILE_W = SMALL ? 128 : 256;
 export const TILE_H = TILE_W * 2;
 /** Alpha-test cut-off of the impostor material. */

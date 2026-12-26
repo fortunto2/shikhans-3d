@@ -24,11 +24,12 @@ import { LITTER_SIZE, LITTER_RES } from './litter-map.ts';
 import { reliefUv } from './relief.ts';
 import { finish, surface } from '../road/surface.ts';
 import { footprint } from '../nanite-lib/index.ts';
+import { fallenAt, season } from '../autumn.ts';
 import { screePocket } from '../grass-keep.ts';
 import { underGrass } from '../grass.ts';
 import { detailPos } from '../planet.ts';
 import { meadowColour } from '../terrain.ts';
-import { groundNode, reliefNode, normalNode, steepness } from '../ground-map.ts';
+import { countryShare, groundNode, reliefNode, normalNode, steepness } from '../ground-map.ts';
 import { layStone } from './stone.ts';
 import { closeVars } from './close-stone.ts';
 import { ledgeNormal, ledgeShare } from './ledges.ts';
@@ -117,6 +118,9 @@ const KIND_COLOUR = [vec3(0.34, 0.15, 0.034), vec3(0.29, 0.24, 0.044), vec3(0.52
  * noises, a Voronoi, ~10 texture reads): a phone 9 km up spent 4.3 of 15.5 ms on the terrain and sky.
  */
 export function applyFarFloor(mat: THREE.MeshStandardNodeMaterial, coverMap: Vec4, sky: Sky): void {
+  // The local canopy wraps north/south and clamps east/west. Past the
+  // strip it would paint a repeated wood or a long dark stripe.
+  coverMap = coverMap.mul(countryShare(positionWorld.xz).oneMinus());
   const normal = vec3(0, 1, 0).toVar(), wet = float(0).toVar();
   mat.colorNode = Fn(() => {
     const p = positionWorld.xz.toVar(), b = shore(p).toVar(), g = groundNode(p, undefined, false).toVar(), base = normalNode(p).toVar(), slope = steepness(base).toVar(), dist = positionWorld.sub(detailPos).length().toVar();
@@ -172,6 +176,7 @@ function bankNormal(b: Vec3, base: Vec3): Vec3 {
  * past the litter map), `litter` the litter map.
  */
 export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps, coverMap: Vec4, litter: LitterInput, sky: Sky): void {
+  coverMap = coverMap.mul(countryShare(positionWorld.xz).oneMinus());
   // Only the meadow colour and the far shading reach past 200 m (`under` is 0 there) and off the road (`paved` 0): the
   // litter, its relief, the moss and the cobbles (8 noises, a Voronoi, ~10 texture reads) are computed in branches.
   // WGSL takes derivatives in uniform control flow only, so they're taken first (`toVar`: evaluated here, not where
@@ -197,7 +202,7 @@ export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps,
     const colour = vec3(0).toVar(), lean = vec3(0).toVar(), lane = surface(p, b.x, g.z), { paved, tone } = lane, waves = ripple(p).toVar(), dust = noiseAt(p.mul(2.3)).toVar();
     const bed = g.y.toVar(), bare = cutGullies(p, g);
     const bankColour = waterOf(p, g.z, b.x, wet);
-    const corner = float(0).toVar(), face = ledgeNormal(p, reliefNode(p), base, ledgeShare(bed, slope, dist), slope, corner, bare).toVar();
+    const corner = float(0).toVar(), face = ledgeNormal(p, reliefNode(p), base, ledgeShare(p, bed, slope, dist), slope, corner, bare).toVar();
     const turf = sward(p).toVar(), green = grassed(g).mul(float(1).sub(paved)).toVar();
     layStone(p, face, slope, g, meadowColour(slope).mul(underGrass(p, cover.r, dist)).mul(mix(vec3(1), swardTone(turf.z), green)).toVar(), dist, colour, lean, close); // (in the blades' shade: src/grass.ts)
     lean.addAssign(vec3(turf.x, 0, turf.y).mul(green));
@@ -285,16 +290,16 @@ function floorAt(maps: FloorMaps, litter: LitterInput, p: Vec2, dist: Float, cov
   // (under a lone tree too: by the litter map's own amount; with `amount`, which takes in the cover map's average over
   // the map's fading edge, open ground showed a brown band along the square's edge, moving with it: the user)
   // Reuse the crown lookup. A filtered sample would require a 17th sampler.
-  const trunk = cell.a.mul(inMap);
-  const fallen = inMap.mul(smoothstep(0.08, 0.3, cell.g)).max(smoothstep(0.02, 0.53, trunk));
+  const trunk = cell.a.mul(inMap), localFall = fallenAt(cell.g, cell.b).toVar();
+  const fallen = inMap.mul(smoothstep(0.08, 0.3, localFall)).max(smoothstep(0.02, 0.53, trunk));
   // under the canopy (and under lone trees) the litter, near the viewer: far away the ground's own colour, darkened by
   // the far shading (the litter's average brown turned the whole forest floor brown from the air); the meadow keeps
   // its plain colour (the litter's pattern in it read as pale stamped leaves up close)
   const under = max(smoothstep(0.3, 0.75, coverMap.r), fallen).mul(float(1).sub(smoothstep(80, LITTER_GONE, dist))).toVar();
   return { under, litter: () => {
     // The lower layers persist through spring, even below a green canopy.
-    const amount = mix(coverMap.g.mul(1.4).min(1), cell.g, inMap).max(under.mul(0.68));
-    const level = mix(coverMap.b, cell.b, inMap).mul(2); // (0 green, 1 yellow, 2 red)
+    const level = mix(coverMap.b, cell.b, inMap).mul(2).mul(season).toVar(); // (0 green, 1 yellow, 2 red)
+    const amount = mix(fallenAt(coverMap.g, coverMap.b).mul(1.4).min(1), localFall, inMap).max(under.mul(level.min(1).mul(0.26).add(0.68)));
     const forced = new URLSearchParams(location.search).get('litterkind'); // (debug: one kind everywhere, 0..3)
     const kind = (forced !== null ? float(Number(forced)) : select(inMap.greaterThan(0.5), max(cell.r.mul(255).round().sub(1), float(0)), float(0))).toVar();
     const kindI = int(kind).toVar(); // (the layer: an i32 variable, or the array texture's sample got an f32 index)
@@ -334,7 +339,9 @@ function floorAt(maps: FloorMaps, litter: LitterInput, p: Vec2, dist: Float, cov
     // under the same patches that carry the broad-leaf understory.
     const dirt = smoothstep(0.12, 0.74, float(1).sub(keyN).add(fresh.mul(0.28)));
     const faded = mix(vec3(0.18, 0.134, 0.092), vec3(0.32, 0.152, 0.038), fresh).mul(shade);
-    const aged = mix(leafCol, faded, dirt.mul(0.62));
+    // The topmost, newly shed leaves still reflect more skylight than the damp layers underneath.
+    const freshFall = level.min(1).mul(keyN.mul(1.7).sub(0.55).clamp(0, 1));
+    const aged = mix(mix(leafCol, faded, dirt.mul(0.62)), tint.mul(lum).mul(1.65), freshFall);
     const carpet = smoothstep(-0.47, 0.05, noiseAt(p.mul(0.48), 0)).mul(smoothstep(0.08, 0.4, coverMap.r));
     // A raised curl shadows soil and the older leaves underneath.
     const rim = leafAt(uv.add(vec2(0.0011, -0.0008)), dx, dy);

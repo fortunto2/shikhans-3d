@@ -131,7 +131,7 @@ export function forestLook(wind: UniformNode<'float', number>, windOf: UniformAr
       const turned = (v: Vec3): Vec3 => vec3(v.x.mul(b.x).sub(v.z.mul(b.y)), v.y, v.x.mul(b.y).add(v.z.mul(b.x)));
       const shape = turned(bent(local, height, a).mul(s).mul(windOf.element(type)).toVar());
       // the bough: by the side of the crown and the height it grows at, more at its end; its phases are fields without a seam
-      const r = local.xz.length().max(0.001), side = local.xz.div(r).toVar(), seed = b.w.toVar();
+      const r = local.xz.length().max(0.001), side = local.xz.div(r).toVar(), seed = b.w.mod(Math.PI * 2).toVar(); // Strip the packed level before non-periodic gust harmonics.
       const swing = r.div(height.mul(0.3)).clamp(0, 1).mul(h.mul(2).min(1)).mul(height).mul(BOUGH).toVar();
       const one = sin(side.x.mul(3.1).add(side.y.mul(2.3)).add(local.y.mul(1.7)).add(seed)).mul(3.4).add(seed.mul(1.7)).toVar();
       const two = sin(side.y.mul(3.7).sub(side.x.mul(1.9)).sub(local.y.mul(2.3)).add(seed.mul(2.1))).mul(3.1).toVar();

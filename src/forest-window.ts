@@ -1,3 +1,4 @@
+import { countryTiles, countryStand } from './country-stands.ts';
 import type * as THREE from 'three/webgpu';
 import type { NaniteForest } from './forest/forest.ts';
 import type { PlantWindow } from './placement.ts';
@@ -10,7 +11,7 @@ import { gpuBackend } from './three-gaps.ts';
 
 interface Tile {
   key: HillKey; id: number; x: number; z: number; d: number;
-  resident: boolean; slots: number[];
+  country?: boolean; resident: boolean; slots: number[];
 }
 
 function catalogue(radius: number) {
@@ -34,6 +35,8 @@ function catalogue(radius: number) {
       tiles.push(tile);
     }
   }
+  countryTiles((id, x, z) => tiles.push({ key: HILL_KEY, id, x, z, d: Infinity,
+    country: true, resident: false, slots: [] }));
   return { tiles, initial };
 }
 
@@ -63,7 +66,11 @@ function write(forest: NaniteForest, renderer: THREE.WebGPURenderer, slot: numbe
 
 export function followForest(renderer: THREE.WebGPURenderer, forest: NaniteForest, { request, runs }: PlantWindow, changed: (x: number, z: number) => void) {
   const { chunks } = forest, groups = chunks.partition(runs);
-  if (!groups) return;
+  if (!groups) {
+    console.warn('Forest streaming disabled: chunk partition exceeded capacity');
+    waits.push({ name: 'forest capacity', ready: () => false });
+    return;
+  }
   const capacity = chunks.size.slice(), free: number[] = [];
   const { tiles, initial } = catalogue(request.cfg.radius);
   groups.forEach((slots, i) => initial.get(runs[i].tile)!.slots.push(...slots));
@@ -71,11 +78,14 @@ export function followForest(renderer: THREE.WebGPURenderer, forest: NaniteFores
   let x = Infinity, z = Infinity, wanted: Tile[] = [], victims: Tile[] = [];
   let worker: Worker | undefined, region: HillKey | undefined, busy = false;
   let loading: Tile | undefined, ready: TilePlants | undefined, first = 0;
+  let stand: ReturnType<typeof countryStand> | undefined;
   let retry = 0;
   function fail(reason: string) {
     console.warn('Forest window', reason);
     worker?.terminate();
+    if (loading) release(loading);
     worker = region = loading = ready = undefined;
+    stand = undefined;
     busy = false;
     x = Infinity;
     retry = performance.now() + 5000;
@@ -102,23 +112,38 @@ export function followForest(renderer: THREE.WebGPURenderer, forest: NaniteFores
     tile.slots.length = 0;
     tile.resident = false;
   }
-  waits.push((ex, ez) => x !== Infinity && Math.abs(x - ex) + Math.abs(z - ez) < 200 && wanted.every(t => t.resident || t.d > 1000 ** 2) && !(loading && loading.d < 1000 ** 2));
+  // Queue membership changes while a request is in flight. A failed allocation
+  // stays unsatisfied until the next capacity change (a new set of victims).
+  waits.push({ name: 'forest', ready: (ex, ez) => Math.abs(x - ex) + Math.abs(z - ez) < 200 &&
+      tiles.every(t => t.resident || (t.x - ex) ** 2 + (t.z - ez) ** 2 > 1000 ** 2) });
+  const priority = (t: Tile) => Math.floor(Math.sqrt(t.d) / 1200) * 10000 + (t.key === region ? 0 : 5000) + Math.sqrt(t.d);
+  let starved = false;
   forest.streamInstances = eye => {
-    if (Math.abs(x - eye.x) + Math.abs(z - eye.z) > 128) {
+    const moved = Math.abs(x - eye.x) + Math.abs(z - eye.z);
+    // After exhausting the pool, even a short step can make a victim eligible.
+    if (moved > 128 || (starved && moved > 0 && tiles.some(t => t.resident && t.slots.length &&
+      (eye.x - t.x) ** 2 + (eye.z - t.z) ** 2 > (reach + 300) ** 2))) {
+      starved = false;
       x = eye.x; z = eye.z;
       wanted = []; victims = [];
       for (const tile of tiles) {
         tile.d = (x - tile.x) ** 2 + (z - tile.z) ** 2;
-        if (tile.d < reach ** 2 && !tile.resident) wanted.push(tile);
+        if (tile.d < reach ** 2 && !tile.resident && tile !== loading) wanted.push(tile);
         if (tile.d > (reach + 300) ** 2 && tile.resident && tile.slots.length) victims.push(tile);
       }
       // The worker holds one survey. Finish the current batch instead of
       // reloading both sets for every pair of neighbouring boundary tiles.
-      const priority = (t: Tile) => Math.floor(Math.sqrt(t.d) / 1200) * 10000 + (t.key === region ? 0 : 5000) + Math.sqrt(t.d);
       wanted.sort((a, b) => priority(b) - priority(a));
       victims.sort((a,b) => a.d - b.d);
     }
     if (busy || performance.now() < retry) return;
+    if (stand) {
+      const row = stand.next();
+      if (!row.done) return;
+      stand = undefined;
+      ready = row.value;
+      first = 0;
+    }
     if (ready && loading) {
       if (loading.d > (reach + 300) ** 2) release(loading);
       else {
@@ -134,17 +159,22 @@ export function followForest(renderer: THREE.WebGPURenderer, forest: NaniteFores
           if (performance.now() > until) return;
         }
         loading.resident = first === total;
-        if (loading.resident) changed(loading.x, loading.z);
-        if (!loading.resident) release(loading);
+        if (loading.resident) { if (!loading.country || total) changed(loading.x, loading.z); }
+        else { release(loading); starved = true; }
       }
       loading = ready = undefined;
     }
     while (wanted.length && wanted.at(-1)!.resident) wanted.pop();
     const next = wanted.at(-1);
     if (!next) return;
+    if (next.country) {
+      loading = wanted.pop();
+      stand = countryStand(request.cfg, next.id, next.x, next.z);
+      return;
+    }
     if (region !== next.key) {
       open(next.key);
-      x = Infinity; // regroup by the new source next frame
+      wanted.sort((a, b) => priority(b) - priority(a)); // regroup without retrying exhausted tiles
       return;
     }
     loading = wanted.pop();

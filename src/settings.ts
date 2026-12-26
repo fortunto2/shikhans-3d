@@ -2,6 +2,7 @@
 // "Auto" is the controller (src/auto-quality.ts); every other choice of the picture or its sharpness takes the wheel from it.
 import type { AutoQuality } from './hud.ts';
 import { button, choice, put } from './menu.ts';
+import { AUTUMN, setSeason } from './autumn.ts';
 import { T } from './text.ts';
 
 type Picture = 'auto' | 'fine' | 'fast' | 'own';
@@ -80,6 +81,12 @@ export function createSettings(into: HTMLElement, look: Look, say: (what: string
     show();
     say(Object.entries(part).map(([k, v]) => `${k} ${v}`).join(' '));
   };
+  const showSeason = choice(into, T.season, [['summer', T.summer], ['autumn', T.autumn]] as const, (v) => {
+    setSeason(v === 'autumn' ? 1 : 0);
+    showSeason(v);
+    say('season ' + v);
+  });
+  showSeason(AUTUMN >= 0.5 ? 'autumn' : 'summer');
   const picture = choice(into, T.picture, [['auto', T.auto], ['fine', T.finer], ['fast', T.faster]] as const, (v) => turn({ picture: v }));
   const now = put(into, 'small');
   put(into, 'h2', T.sharpness);

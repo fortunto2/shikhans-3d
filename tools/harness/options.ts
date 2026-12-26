@@ -22,9 +22,6 @@ export const HELP = `Nanite Forest harness: headless benchmark, screenshots and 
 views and settings
   --views=a,b        viewpoints from tools/harness/views.ts (default: ${DEFAULT_VIEWS.join(',')})
   --query=k=v&...    URL parameters of the demo (see README)
-  --scene=lucy       the Lucy forest (250k statues of 4M triangles; = --query=scene=lucy) instead of the forest
-  --choose=lucy      show the loading screen's scene choice (the harness skips it) and click that button (forest or
-                     lucy; wait: let the countdown run out; hover: move over Lucy 7 s, held, then the forest); saves tools/out/choice.png and checks the scene
   --zoom=5           look through the right-mouse zoom (default: the view's own, else 1)
   --dist[=dir]       the production build in dist/ (npx vite build first), served gzipped as GitHub Pages does; another
                      build's folder (a baseline's worktree: --dist=tools/tmp/base/dist)
@@ -103,9 +100,7 @@ export function parseOptions(argv: string[]) {
     height,
     dpr: Number(args.dpr ?? device?.dpr ?? 1),
     frames: Number(args.frames ?? 120),
-    // (--scene and --choose are URL parameters too, see src/scene.ts)
-    query: [args.query, simQuery, args.scene && `scene=${args.scene}`, args.choose && 'choose=1'].filter((q) => typeof q === 'string' && q).join('&'),
-    choose: args.choose ? String(args.choose) : null,
+    query: [args.query, simQuery].filter((q) => typeof q === 'string' && q).join('&'),
     views,
     zoom: args.zoom === undefined ? undefined : Number(args.zoom), // (unset: the view's own zoom, else 1)
     url: args.url ? String(args.url) : null,

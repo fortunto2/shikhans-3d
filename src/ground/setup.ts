@@ -1,3 +1,4 @@
+import { canopyNode } from '../ground-map.ts';
 import { river } from '../river/sheet.ts';
 // The ground's materials (src/terrain.ts's meshes), given their final shaders as soon as the terrain exists, against
 // their maps' textures before they're filled: the cover map (placement.ts forestDensity) and the litter map from the
@@ -6,7 +7,7 @@ import { river } from '../river/sheet.ts';
 // ground from high up (what the floor comes to past 200 m) and gets the floor once it's compiled, after the first
 // frame (main.ts).
 import * as THREE from 'three/webgpu';
-import { float, positionWorld, texture, uniform } from 'three/tsl';
+import { float, positionWorld, uniform } from 'three/tsl';
 import { applyFloor, applyFarFloor, type FloorMaps, type Sky } from './floor.ts';
 import { createLitterMap } from './litter-map.ts';
 import { createCoverMap, type CoverMap } from '../placement.ts';
@@ -22,8 +23,8 @@ export function setupGround(terrain: THREE.Group, floorMaps: FloorMaps, radius: 
   const cover: CoverMap = createCoverMap(radius);
   // darkened by how much canopy stands over it
   const groundShade = uniform(Number(new URLSearchParams(location.search).get('groundshade') ?? 0.82));
-  const coverMap = texture(cover.texture, positionWorld.xz.div(cover.extent * 2).add(0.5));
-  const groundFar = float(1).sub(coverMap.r.add(coverMap.a).mul(groundShade)); // (alpha: the Lucy scene's statues)
+  const coverMap = canopyNode(cover, positionWorld.xz);
+  const groundFar = float(1).sub(coverMap.r.mul(groundShade));
   for (const m of terrain.userData.materials as THREE.NodeMaterial[]) m.receivedShadowNode = receivedShadow(groundFar);
   // the forest floor near the viewer: leaf litter under the canopy, parallax relief
   const litter = createLitterMap(); // (which tree's leaves lie where near the viewer)

@@ -1,4 +1,5 @@
 import { bindRoom } from './room/main.ts';
+import { savePose, takePose } from './stood.ts';
 import type { Theme } from './theme.ts';
 import { flightProbe } from './valley-flight.ts';
 // The page over the picture: ways to move, places to go, the hour, settings (src/menu.ts); and our own counter (no cookies, no names).
@@ -34,7 +35,7 @@ const say: Say = (...a) => (window as unknown as { sda?: Say }).sda?.(...a);
 
 type Numbers = Record<string, number>;
 
-export function createPage({ controls, music, theme, touch, harness, look, quality, steps }: { controls: FlyControls; music: Music; theme: Theme; touch: boolean; harness: boolean; look: Look; quality: () => Numbers; steps: () => Numbers }): void {
+export function createPage({ summit, controls, music, theme, touch, harness, look, quality, steps }: { summit(key: HillKey): void; controls: FlyControls; music: Music; theme: Theme; touch: boolean; harness: boolean; look: Look; quality: () => Numbers; steps: () => Numbers }): void {
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   const modesRow = $('modes'), places = $('places'), set = $('p_set'), tip = $('tip'), menu = createMenu();
   const go = (fly: boolean): void => {
@@ -118,6 +119,7 @@ export function createPage({ controls, music, theme, touch, harness, look, quali
   /** The hill one is at: its places in the list, its name on the button, in the title and in the address. */
   function at(key: HillKey) {
     selected = key;
+    summit(key);
     const url = new URL(location.href);
     url.searchParams.set('hill', key);
     history.replaceState(history.state, '', url);
@@ -154,15 +156,14 @@ export function createPage({ controls, music, theme, touch, harness, look, quali
   put(world, 'h2', `${T.world} № ${SEED}`);
   button(world, T.anew, () => {
     const c = controls, p = c.camera.position, url = new URL(location.href);
-    sessionStorage.setItem('stood', JSON.stringify([p.x + HILLS[HILL_KEY].at[0] - HILLS[selected].at[0], p.y, p.z + HILLS[HILL_KEY].at[1] - HILLS[selected].at[1], c.yaw, c.pitch, c.walking]));
+    savePose([p.x + HILLS[HILL_KEY].at[0] - HILLS[selected].at[0], p.y, p.z + HILLS[HILL_KEY].at[1] - HILLS[selected].at[1], c.yaw, c.pitch, c.walking]);
     url.searchParams.set('seed', String(1 + Math.floor(Math.random() * 9999)));
     say('world_grown', { placement: touch ? 'phone' : 'desktop' });
     location.assign(url);
   });
-  const stood = sessionStorage.getItem('stood');
-  sessionStorage.removeItem('stood');
+  const stood = takePose();
   if (stood && !harness) {
-    const [x, y, z, yaw, pitch, walking] = JSON.parse(stood) as [number, number, number, number, number, boolean];
+    const [x, y, z, yaw, pitch, walking] = stood;
     controls.camera.position.set(x, y, z);
     Object.assign(controls, { yaw, pitch, walking });
   }

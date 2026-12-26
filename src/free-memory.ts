@@ -7,28 +7,32 @@ type Uploads = Record<'createAttribute' | 'createStorageAttribute' | 'createIndi
 type Movable = ArrayBuffer & { transfer?: (size: number) => ArrayBuffer };
 
 /** Notes what `renderer` uploads from here on; the returned call frees it all but `keep`'s arrays and says how many MB went. */
-export function noteUploads(renderer: THREE.WebGPURenderer): (keep: ArrayBufferView[]) => number {
+export function noteUploads(renderer: THREE.WebGPURenderer): (keep: ArrayBufferView[], last?: boolean) => number {
+  let tracking = true;
   const backend = renderer.backend as unknown as Uploads, buffers = new Set<THREE.BufferAttribute>(), pictures = new Set<THREE.Texture>();
   for (const k of ['createAttribute', 'createStorageAttribute', 'createIndirectStorageAttribute'] as const) {
     const make = backend[k];
     backend[k] = function (a) {
       make.call(this, a);
-      buffers.add(a);
+      if (tracking) buffers.add(a);
     };
   }
   const update = backend.updateTexture;
   backend.updateTexture = function (t, o) {
     update.call(this, t, o);
-    pictures.add(t);
+    if (tracking) pictures.add(t);
   };
-  return (keep) => {
+  return (keep, last) => {
+    if (last) tracking = false;
     const kept = new Set<ArrayBufferLike>(keep.map((a) => a.buffer));
     let freed = 0;
     const drop = (view: unknown): void => {
       const b = ArrayBuffer.isView(view) ? (view.buffer as Movable) : null;
       if (!b || !(b instanceof ArrayBuffer) || b.byteLength < LEAST || kept.has(b)) return;
-      freed += b.byteLength;
-      b.transfer?.(0); // (every view of it is empty from here: whoever holds one, holds nothing)
+      if (!b.transfer) return;
+      const size = b.byteLength;
+      b.transfer(0);
+      freed += size; // (every view of it is empty from here: whoever holds one, holds nothing)
     };
     for (const a of buffers) if (a.usage !== THREE.DynamicDrawUsage) drop(a.array);
     for (const t of pictures) {

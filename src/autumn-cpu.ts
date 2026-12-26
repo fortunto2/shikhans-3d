@@ -17,16 +17,33 @@ const rankOf = (v: number): number => {
   return lo / ranks.length;
 };
 
-/**
- * The level (0 green, 1 yellow, 2 red) of a broadleaf tree at (x, z); `jitter` in [0, 1) its own offset; `amount` how
- * far autumn has gone (?autumn=, 0 = summer).
- */
-export function autumnAt(x: number, z: number, jitter: number, amount: number): number {
-  if (!(amount > 0)) return 0;
-  // 40% of the land's trees stay green, 32% yellow, the rest red
-  const r = Math.min(0.999, Math.max(0, rankOf(standNoise(x, z)) + (jitter - 0.5) * 0.3 * amount));
-  const a = r < 0.4 ? 0 : r < 0.72 ? 0.8 + ((r - 0.4) / 0.32) * 0.4 : 1.55 + ((r - 0.72) / 0.28) * 0.45;
-  return Math.min(2, a * Math.min(1, amount));
+// Cache a 32 m lattice per worker. Tags let tiles arrive in any order,
+// including across the negative axes, without allocating a valley-sized map.
+const tags = new Float64Array(64 * 64).fill(NaN), values = new Float32Array(tags.length);
+function sample(i: number, j: number): number {
+  const slot = (i & 63) + ((j & 63) << 6), key = i + j * 1048576;
+  if (tags[slot] !== key) {
+    tags[slot] = key;
+    values[slot] = rankOf(standNoise(i * 32, j * 32));
+  }
+  return values[slot];
+}
+function standRank(x: number, z: number): number {
+  const u = x / 32, v = z / 32, i = Math.floor(u), j = Math.floor(v);
+  const a = sample(i, j), b = sample(i, j + 1);
+  const top = a + (sample(i + 1, j) - a) * (u - i);
+  return top + (b + (sample(i + 1, j + 1) - b) * (u - i) - top) * (v - j);
+}
+
+/** Peak colour by stand and species. A cool stand turns first, with stragglers in every crown group. */
+export function autumnAt(x: number, z: number, jitter: number, name = ''): number {
+  const r = standRank(x, z) + (jitter - 0.5) * 0.42;
+  if (name === 'Oak Stand' || name === 'Oak Open') return r < 0.61 ? 0 : 1.26 + jitter * 0.22;
+  if (name === 'Aspen Tall') return r < 0.32 ? 0 : 1.1 + Math.min(0.65, (r - 0.32) * 0.84);
+  if (name === 'Maple Norway') return r < 0.38 ? 0 : r > 0.77 ? 1.95 : 1.15 + jitter * 0.26;
+  const late = name === 'Willow River' || name === 'Bush Willow' || name === 'Bush Hazel';
+  if (r < (late ? 0.52 : 0.3)) return 0;
+  return Math.min(1.12, 0.45 + 0.7 * r + 0.18 * jitter);
 }
 
 /** The wind phase carrying level `a`. */

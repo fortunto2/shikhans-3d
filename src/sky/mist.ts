@@ -1,4 +1,4 @@
-import { march } from './banks.ts';
+import { footprint, march, show } from './banks.ts';
 import { rise } from './hours.ts';
 // A shallow layer evaluated before the resolve, so every kind of geometry gets the same air.
 
@@ -30,8 +30,11 @@ export function aerial(delta: Vec3, eye: Vec3, attenuation: Float): Vec3 {
   const pale = vec3(1.05, 1, 0.94).mul(air.dot(vec3(0.2126, 0.7152, 0.0722)));
   const veil = mix(air, pale, mist.div(amount.max(1e-4)).clamp(0, 1).mul(dawn).mul(0.7));
   const bankLight = march(eye, delta).toVar();
+  // The river sheet is unlit. Use the existing water mask to carry
+  // the projected shadow across the channel without shading land twice.
+  const shade = footprint(end).oneMinus().mul(show).mul(river).mul(low).mul(0.76);
   const through = bankLight.a.oneMinus();
-  attenuation.assign(attenuation.add(amount).mul(through).add(bankLight.a));
+  attenuation.assign(attenuation.add(amount).add(shade.mul(amount.oneMinus())).mul(through).add(bankLight.a));
   // Near sunrise the low bank sees warm light above the local horizon.
   return veil.mul(amount.mul(0.72)).mul(mix(float(1), float(0.83), rise)).mul(through).add(bankLight.rgb);
 }

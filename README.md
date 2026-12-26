@@ -29,7 +29,7 @@ npm run build
 ## One file, no network
 
 [Releases](https://github.com/fortunto2/shikhans-3d/releases/latest) hold the whole page as one file for Windows and one for macOS
-(about 45 MB, everything inside), for people whose network does not let the site through. `desktop/` is the program: a few
+(46 MB for Windows, 85 MB for macOS, everything inside), for people whose network does not let the site through. `desktop/` is the program: a few
 hundred lines of Rust without dependencies that serve the built page to this computer only and open it in a window of Edge or
 Chrome with the strong graphics card asked for. `npm run build`, then `cargo run --release --manifest-path desktop/Cargo.toml`
 does the same from a checkout, on Linux too. A tag `v*` builds and publishes both (`.github/workflows/desktop.yml`).

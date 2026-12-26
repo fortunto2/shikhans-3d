@@ -18,7 +18,7 @@ import {
 } from 'three/tsl';
 import { curve, detailPos, viewerPos } from './planet.ts';
 import { ARGS, BLADE, bladeSeed, isRep, ringInputs, type KeepContext, type KeepRing } from './grass-keep.ts';
-import { groundNode, heightNode, normalNode, steepness } from './ground-map.ts';
+import { canopyNode, groundNode, heightNode, normalNode, steepness } from './ground-map.ts';
 import { noiseAt } from './noise-map.ts';
 import { rootable } from './ground/stone.ts';
 import { vetchAt, VETCH, DAISY, bloomAt, hearts, petals, shapes, speciesAt } from './bloom.ts';
@@ -48,7 +48,7 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
       const { ci, rnd, at, share } = bladeSeed(r, inp, instanceIndex);
       If(rnd(21).lessThan(share.mul(THICK)), () => { // (the rest is settled before any lookup)
         const base = vec3(at.x, heightNode(at).sub(0.02), at.y).toVar(), d = base.sub(detailPos).length().mul(rnd(22).mul(0.16).add(0.92)).toVar();
-        const cv = texture(ctx.cover.texture, at.div(ctx.cover.extent * 2).add(0.5)).level(float(0)).r, soilMap = groundNode(at, 0, false).toVar(), kind = vec4(soilMap.xy, riverMask(at, soilMap.z), soilMap.w).toVar(), slope = steepness(normalNode(at, 0));
+        const cv = canopyNode(ctx.cover, at, 0).r, soilMap = groundNode(at, 0, false).toVar(), kind = vec4(soilMap.xy, riverMask(at, soilMap.z), soilMap.w).toVar(), slope = steepness(normalNode(at, 0));
         // (none on the road, in the water and on bare rock; a few between the stones of a scree; hardly any in the wood's shade)
         const stony = smoothstep(0.12, 0.3, kind.w).max(smoothstep(0.55, 0.8, slope)).toVar();
         const soil = rootable(at, kind, slope).max(stony.mul(0.22).mul(float(1).sub(smoothstep(0.3, 0.5, kind.y)))).mul(float(1).sub(smoothstep(0.3, 0.5, kind.z)))

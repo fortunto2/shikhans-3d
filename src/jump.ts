@@ -3,7 +3,10 @@
 /** On while a jump covers the picture: the streams then upload as fast as they can instead of a slice a frame. */
 export const haste = { on: false };
 /** What must be in before the new place is shown (terrain-stream.ts, land-window.ts, forest-window.ts). */
-export const waits: ((x: number, z: number) => boolean)[] = [];
+export const waits: { name: string; ready(x: number, z: number): boolean }[] = [];
+
+let draws = 0;
+export function sceneDrawn() { draws++; }
 
 const frame = (): Promise<number> => new Promise(requestAnimationFrame);
 
@@ -31,13 +34,21 @@ export async function jump(canvas: HTMLCanvasElement, move: () => { x: number; z
   haste.on = true;
   try {
     const { x, z } = move(), since = performance.now();
-    do await frame(); while (performance.now() - since < 6000 && !waits.every(ready => ready(x, z)));
+    let missing;
+    do {
+      await frame();
+      missing = waits.filter(w => !w.ready(x, z));
+    } while (missing.length && performance.now() - since < 6000);
+    if (missing.length) console.warn('Jump timed out waiting for', missing.map(w => w.name));
     move(); // (on the fine relief now)
-    for (let n = 0; n < 8; n++) await frame(); // the picture's own history settles
+    const goal = draws + 8, deadline = performance.now() + 2000;
+    while (draws < goal && performance.now() < deadline) await frame();
+    if (draws < goal) console.warn('Jump timed out waiting for scene draws', goal - draws);
+    haste.on = false;
+    await cover.animate({ opacity: [1, 0] }, { duration: 450, fill: 'forwards' }).finished;
   } finally {
     haste.on = false;
+    drift.cancel();
+    cover.remove();
   }
-  await cover.animate({ opacity: [1, 0] }, { duration: 450, fill: 'forwards' }).finished;
-  drift.cancel();
-  cover.remove();
 }

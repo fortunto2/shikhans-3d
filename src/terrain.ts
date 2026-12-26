@@ -10,10 +10,11 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, attribute, cameraViewMatrix, clamp, float, floor, mix, positionLocal, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from './types.ts';
 import { curve, dropAtCPU, viewerPos } from './planet.ts';
-import { groundReady, groundNode, heightNode, normalNode, pictureNode, steepness } from './ground-map.ts';
+import { countryShare, countryMask, pastStrip, groundReady, groundNode, heightNode, normalNode, pictureNode, steepness } from './ground-map.ts';
 import { stoneReady } from './ground/stone.ts';
 import { CELL, ledge, ledgeShare } from './ground/ledges.ts';
-import { heightAt } from './valley.ts';
+import { heightAt, wideShare } from './valley.ts';
+import { season } from './autumn.ts';
 import { bloomTint } from './bloom.ts';
 import { noiseAt } from './noise-map.ts';
 
@@ -34,20 +35,29 @@ export const plainGround = { on: params.get('plainground') === '1' };
 /** The meadow's colour at world xz `p`: the summer picture, with what it is too coarse to show. `slope`: rise over run. */
 export function meadowColourAt(p: Vec2, slope: Float, level?: number): Vec3 {
   // (the picture is darker than the sunlit grass that stands on it; a dark picture gains more)
-  const raw = pictureNode(p, level), pic = raw.mul(2.1).div(raw.dot(vec3(0.3, 0.59, 0.11)).mul(2.4).add(0.72));
+  const sample = pictureNode(p, level), raw = sample.rgb, pic = raw.mul(2.1).div(raw.dot(vec3(0.3, 0.59, 0.11)).mul(2.4).add(0.72));
   const n0 = noiseAt(p.mul(0.013), level).mul(0.5), n1 = noiseAt(p.mul(0.05), level).mul(0.5), n2 = noiseAt(p.mul(0.6), level).mul(0.5);
   // (a field that is pale on the picture is grass all the same: never paler than what stands on it; Rustam, 2026-12-25)
   const light = pic.dot(vec3(0.3, 0.59, 0.11)), lum = light.min(light.sub(0.28).mul(0.3).add(0.28));
   // green against dry straw, in patches: straw where the picture itself is yellow or a slow noise says so, never brown soil
   const dry = smoothstep(-0.07, 0.28, n0.mul(0.53).add(n1.mul(0.86)).add(n2.mul(0.21)).add(smoothstep(1.0, 1.35, pic.x.div(pic.y.max(0.01))).mul(0.3))).mul(0.75);
-  const grass = mix(pic.mul(lum.div(light.max(0.01))), mix(vec3(0.65, 1.02, 0.46), vec3(1.34, 1.18, 0.55), dry).mul(mix(lum, float(0.24), 0.32)), 0.59);
+  // Blend the field palette once, retaining the photographed pattern of greener hollows.
+  const olive = mix(vec3(0.65, 1.02, 0.46), vec3(0.92, 0.97, 0.48), season);
+  const straw = mix(vec3(1.34, 1.18, 0.55), vec3(1.44, 1.08, 0.55), season);
+  const grass = mix(pic.mul(lum.div(light.max(0.01))), mix(olive, straw, dry).mul(mix(lum, float(0.24), 0.32)), season.mul(0.24).add(0.59));
   // Strong overhead light flattens the pigment contrast in open grass.
   const summer = smoothstep(0.26, 0.61, sunPath.y);
   const lit = grass.mul(mix(vec3(1), vec3(0.59, 0.70, 0.68), summer)).mul(float(1).add(n1.mul(0.22)).add(n2.mul(0.2)));
   // (and the flowers, where they are too far off to be drawn one by one: src/flowers.ts)
   const bloom = bloomTint(p, level), seen = smoothstep(45, 130, p.sub(viewerPos.xz).length()).mul(bloom.a).mul(0.16);
   const flowery = mix(lit, bloom.rgb.mul(0.62), seen.mul(float(1).sub(smoothstep(0.5, 0.9, slope))));
-  return mix(flowery, vec3(0.30, 0.25, 0.18).mul(n2.mul(0.5).add(0.9)), smoothstep(0.85, 1.5, slope.add(n2.mul(0.5))).mul(0.5));
+  const meadow = mix(flowery, vec3(0.30, 0.25, 0.18).mul(n2.mul(0.5).add(0.9)), smoothstep(0.85, 1.5, slope.add(n2.mul(0.5))).mul(0.5));
+  const fields = raw.mul(float(1).add(n1.mul(0.28)).add(n2.mul(0.18)));
+  // Uneven sunlit fringe where the filtered forest thins into a parcel.
+  const rim = sample.a.mul(sample.a.oneMinus()).mul(2.6);
+  const crowns = fields.mul(float(1.33).add(n1.mul(1.08)).add(n2.mul(1.3)));
+  const stand = mix(fields, crowns, sample.a).add(vec3(.095,.112,.034).mul(rim));
+  return mix(meadow, stand, countryShare(p));
 }
 export const meadowColour = (slope: Float = steepness(normalNode(positionWorld.xz))): Vec3 => meadowColourAt(positionWorld.xz, slope);
 
@@ -86,7 +96,16 @@ const place = Fn(() => {
   const y = heightNode(p).toVar();
   If(d.lessThan(60), () => {
     const slope = steepness(normalNode(p, 0)).toVar();
-    y.addAssign(ledge(p, y, ledgeShare(groundNode(p, 0, false).y, slope, vec3(p.x, y, p.y).sub(viewerPos).length()), slope));
+    y.addAssign(ledge(p, y, ledgeShare(p, groundNode(p, 0, false).y, slope, vec3(p.x, y, p.y).sub(viewerPos).length()), slope));
+  });
+  // Beyond the instance window, lift the rough surface to the crowns.
+  // Use the snapped position, so neighbouring patch edges still agree.
+  const edge = pastStrip(p).toVar();
+  If(edge.greaterThan(-350), () => {
+    const range = mix(float(2050), float(160), smoothstep(3100, 4000, edge));
+    const cover = smoothstep(.16, .78, countryMask(p, 0));
+    const lift = smoothstep(range.mul(.55), range, p.sub(viewerPos.xz).length());
+    y.addAssign(cover.mul(lift).mul(noiseAt(p.mul(.086), 0).mul(6).add(13)));
   });
   return curve(vec3(p.x, y, p.y));
 });
@@ -119,7 +138,8 @@ function range(x: number, z: number, s: number, key: number): [number, number] {
     hi = Math.max(hi, h);
   }
   const pad = Math.min(120, (s / m) * 0.35) + (s >= 512 ? 24 : 0);
-  r = [lo - pad, hi + pad];
+  const canopy = s < 512 && (wideShare(x, z) < 1 || wideShare(x+s, z+s) < 1);
+  r = [lo - pad, hi + pad + (canopy ? 19 : 0)];
   if (boxes.size > 30000) { older = boxes; boxes = new Map(); }
   boxes.set(key, r);
   return r;

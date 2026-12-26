@@ -10,6 +10,10 @@ export function floretAtlas() {
   map.minFilter = THREE.LinearMipMapLinearFilter;
   map.generateMipmaps = true;
   const worker = new Worker(new URL('./floret-worker.ts', import.meta.url), { type: 'module' });
+  worker.onerror = worker.onmessageerror = () => {
+    worker.terminate();
+    console.warn('Flower atlas bake failed');
+  };
   worker.onmessage = ({ data }: MessageEvent<Uint8Array>) => {
     pixels.set(data);
     map.needsUpdate = true;

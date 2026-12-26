@@ -1,5 +1,5 @@
 // A startup batch or a persistent worker for the next part of the valley.
-import { densityFor, plantTile, tryBush, tryStatue, tryTree, type PlantConfig, type TilePlants } from './planting.ts';
+import { densityFor, plantTile, tryBush, tryTree, type PlantConfig, type TilePlants } from './planting.ts';
 import { valleyReady, unpack, supplyValley } from './valley.ts';
 import { HILLS, HILL_KEY, type HillKey } from './hill.ts';
 import { grab } from './grab.ts';
@@ -8,7 +8,7 @@ import { bounds } from './survey.ts';
 export interface PlantRequest {
   cfg: PlantConfig;
   tiles: number[];
-  want: { trees: number; bushes: number; statues: number };
+  want: { trees: number; bushes: number };
 }
 export interface StartStream extends PlantRequest {
   key: HillKey; url: string; x: number; z: number;
@@ -51,18 +51,15 @@ scope.onmessage = async ({ data }) => {
       }
       await valleyReady;
       const { cfg, want } = data;
-      if (want.statues) cfg.statueStep = 1 / Math.sqrt(densityFor(cfg, want.statues, tryStatue, 5));
-      else {
-        cfg.treeDensity = densityFor(cfg, want.trees, tryTree, 42);
-        cfg.bushDensity = cfg.bushEvergreen.length + cfg.bushLeafy.length ? densityFor(cfg, want.bushes, tryBush, 7) : 0;
-      }
+      cfg.treeDensity = densityFor(cfg, want.trees, tryTree, 42);
+      cfg.bushDensity = cfg.bushEvergreen.length + cfg.bushLeafy.length ? densityFor(cfg, want.bushes, tryBush, 7) : 0;
       config = cfg;
     }
     for (const t of typeof data === 'number' ? [data] : data.tiles) {
       const r = plantTile(config, t);
       r.trees = owned(r.trees);
       r.bushes = owned(r.bushes);
-      scope.postMessage(r, [r.trees.buffer, r.bushes.buffer, r.statues.buffer]);
+      scope.postMessage(r, [r.trees.buffer, r.bushes.buffer]);
     }
     if (typeof data !== 'number') scope.postMessage({ done: true });
   } catch (err) {

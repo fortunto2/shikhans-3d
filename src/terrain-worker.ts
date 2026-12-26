@@ -33,6 +33,7 @@ function shadeTop(h: Float32Array, n: number, step: number, [sx, sy, sz]: [numbe
 interface FineJob { key: HillKey; n: number; size: number; url: string; wide: ArrayBuffer; far: ArrayBuffer }
 export interface FineResult {
   key: HillKey; grid: ArrayBuffer; detail: ArrayBuffer; h: Baked['h'];
+  horizons: Uint8Array;
   normals: Uint8Array<ArrayBuffer>[]; kinds: Uint8Array<ArrayBuffer>[];
 }
 
@@ -66,12 +67,13 @@ async function fineSurvey({ key, n, size, url, wide, far }: FineJob) {
   image.close();
   const kinds = mips(new Uint8Array(ctx.getImageData(0, 0, size, size).data.buffer), size);
   const normals = mips(normal, n);
-  (self as unknown as Worker).postMessage({ key, grid, detail, h, normals, kinds } satisfies FineResult,
-    [grid, detail, h.buffer, ...normals.map(a => a.buffer), ...kinds.map(a => a.buffer)]);
+  const horizons = bakeHorizons(240, [2 * half, 2 * HALF]);
+  (self as unknown as Worker).postMessage({ key, grid, detail, h, normals, kinds, horizons } satisfies FineResult,
+    [grid, detail, h.buffer, horizons.buffer, ...normals.map(a => a.buffer), ...kinds.map(a => a.buffer)]);
 }
 
-self.onmessage = async (e: MessageEvent<FineJob | BakeJob | { n: number; spans: number[] }>) => {
-  if ('key' in e.data) return fineSurvey(e.data).catch(error => self.postMessage({ error: String(error) }));
+const run = async (e: MessageEvent<FineJob | BakeJob | { n: number; spans: number[] }>) => {
+  if ('key' in e.data) return fineSurvey(e.data);
   await valleyReady;
   if ('spans' in e.data) {
     const start = performance.now();
@@ -82,6 +84,8 @@ self.onmessage = async (e: MessageEvent<FineJob | BakeJob | { n: number; spans: 
   const { h, normal } = bake(e.data);
   (self as unknown as Worker).postMessage({ h, normal } satisfies Baked, [h.buffer, normal.buffer]);
 };
+
+self.onmessage = e => run(e).catch(error => self.postMessage({ error: String(error) }));
 
 function bake(job: BakeJob): Baked {
   // Keep the reference shadow available even when starting at another hour.
