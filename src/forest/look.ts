@@ -24,6 +24,7 @@ export type ForestUniforms = NaniteUniforms & { wind: UniformNode<'float', numbe
 // Whole species share a cast in both the live cards and their baked atlas.
 const speciesMeans = leafMeans.map(([r, g, b], i): [number, number, number] => {
   switch (LEAF_KINDS[i]) {
+    case 'spiraea': return [r * .76, g * .74, b * 1.08];
     case 'oak': return [r * .9, g * .84, b * .86];
     case 'birch': return [r * 1.11, g * 1.05, b * .88];
     case 'aspen': return [r * .91, g * .97, b * 1.16];
@@ -49,11 +50,13 @@ const olive = (c: Vec3): Vec3 => c.mul(1.25);
  * yellow-green (1): by its age (a small one is young), by the place (dry and damp ground, stands of ~100 m) and by its own chance; a few
  * have begun to turn. Packed with a brightness into one number, hue in the whole part, for the varyings carry one.
  */
-export const treeTint = (inst: Uint, a: Vec4): Float => {
+const shrubs = VARIANTS.flatMap((v, i) => v.preset.startsWith('Bush') ? [i] : []);
+const crisp = (type: Uint) => shrubs.map(i => type.equal(i)).reduce((a, b) => a.or(b));
+export const treeTint = (inst: Uint, a: Vec4, b: Vec4): Float => {
   const own = hash(inst.add(3)).add(hash(inst.add(17))).mul(0.5), place = noiseAt(a.xz.mul(0.011), 0).mul(0.2).add(noiseAt(a.xz.mul(0.05).add(9), 0).mul(0.12));
   const age = smoothstep(0.7, 1.25, a.w), hue = float(0.5).add(own.sub(0.5).mul(1.39)).add(place).sub(age.sub(0.5).mul(0.50));
   const early = hash(inst.add(41)).greaterThan(0.985);
-  return select(early, float(1), hue).clamp(0, 1).mul(63).round().add(hash(inst).mul(0.8).add(0.1));
+  return select(crisp(uint(b.z)), own.mul(1.32).add(place.mul(.6)).sub(.28), select(early, float(1), hue)).clamp(0, 1).mul(63).round().add(hash(inst).mul(0.8).add(0.1));
 };
 const shadeOf = (tint: Float): Float => tint.fract().sub(0.1).mul(0.5).add(0.78); // (0.78 to 1.18)
 const toneOf = (tint: Float): Vec3 => {
@@ -240,7 +243,7 @@ const openSky: NaniteLook['open'] = ({ local, height, half, a, b, card }) => {
   const contact = dot(b.xy, b.xy).oneMinus().mul(1 / (1 - .98 ** 2)).clamp(0, 1);
   const shoulder = smoothstep(.49, .91, e.y).oneMinus().mul(contact);
   const body = mix(.44, 1, cap).mul(shell.mul(.43).add(.57)).mul(shoulder.mul(-.25).add(1));
-  const leaf = mix(mix(.36, 1, shell).mul(mix(.72, 1, up)), body, smoothstep(4, 12, height));
+  const leaf = select(crisp(uint(b.z)), shell.mul(.45).add(.55).mul(up.mul(.4).add(.6)), mix(mix(.36, 1, shell).mul(mix(.72, 1, up)), body, smoothstep(4, 12, height)));
   const own = card === true ? leaf : card === false ? mix(0.55, 1, shell) : select(card, leaf, mix(0.55, 1, shell));
   // boughs: leaves stand in clumps of a metre or two with dark gaps between them, another way in every tree
   const q = local.mul(vec3(2.3, 2.7, 2.3)).add(vec3(a.x, a.z, a.x.add(a.z)).fract().mul(6.28));
