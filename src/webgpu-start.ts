@@ -313,7 +313,8 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     brush: music.valley && foliage(forest, await growing, music.valley.event),
     renderer, scene, camera, controls, touch, demo, auto, TREE_COUNT, terrain, forest, clouds, grass, stones, litter, lighting, waypoint, compass, music, res, size,
     sceneRT, sceneMRT, taa, rays, output, typeMasks, fitToWindow, shadowsOn: () => shadowsOn,
-    prepare: (o) => pre.after(o),
+    // (asked for inside a frame, which clears the renderer's target as it ends: a compile begun there lost its second output)
+    prepare: (o) => Promise.resolve().then(() => pre.after(o)),
   });
 
   let frame = renderWorld;
