@@ -10,7 +10,8 @@ export function random(seed:number){
   return ()=> (state=(Math.imul(1664525,state)+1013904223)>>>0)/4294967296;
 }
 export function actor(kind:string,x:number,z:number,yaw:number,phase:number,size=1) {
-  return {kind,x,z,yaw,phase,size,hx:x,hz:z,travel:0,flight:0,wait:0,stare:0,hide:0,drink:false,coat:0,alert:false};
+  return {kind,x,z,yaw,phase,size,hx:x,hz:z,travel:0,flight:0,wait:0,stare:0,hide:0,drink:false,coat:0,alert:false,
+    herd:{on:false,going:false,pace:0,rest:0,clock:0,gap:0}};
 }
 export type Animal=ReturnType<typeof actor>;
 

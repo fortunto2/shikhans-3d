@@ -16,6 +16,8 @@ The page's button calls him, one has to come near (Rustam, 2026-12-28). `rides.s
 `ride_start` put one straight on his back, without the five minutes. Under the harness he appears only when called.
 `Motion.manner` says what he moves, collides and sounds like now: a horse on the ground, a wing above it. The legs come out below 5 m of a
 descent, the wings fold after the touch; he lands neither on water nor in a wood.
+The valley's own horses are his herd (`src/life/follow.ts`): within 600 m they come to him, graze around him, gallop after him, also
+under him when he flies, and stay where he left them. They stop at a river or a wood. With him near they let one on foot come to 6 m.
 Other visitors see him as code 8 of the room's row; the site's `room.js` has to allow it (0 to 8). Each visitor has his own loose one.
 The wings have no sound of their own yet: in the air one hears the glider's wind.
 

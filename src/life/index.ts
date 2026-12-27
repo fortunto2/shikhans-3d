@@ -8,6 +8,7 @@ import { heightAt } from '../valley.ts';
 import type { FrameContext } from '../webgpu-frame.ts';
 import { load, type Batch } from './render.ts';
 import { actor, type Animal, residents, neighbourhood, cos, sin, hypot, min } from './habitat.ts';
+import { follow } from './follow.ts';
 import { mammal, soar, type Moment } from './motion.ts';
 import { localHour } from '../sky/hours.ts';
 import { herd } from '../sound/herd.ts';
@@ -65,11 +66,16 @@ export function fauna(c:FrameContext) {
     }
     const scale=mode==='ufo'?2.2:mode==='glider'?1.65:mode==='bike'||mode==='horse'?.72:1;
     const ctx:Moment={floor:c.stones.standAt,contact:shadows.add,x,y,z,mode,time,dt,hour:localHour.value,still:held?still+12:still,preview,scale};
+    const lead=preview?undefined:c.controls.rides?.loose?.leader;
+    const eye={x,z,loud:mode==='walk'?1:2.5};
+    let herdsman=0;
     function visit(list:Animal[]){
       for(let i=0;i<list.length;i++){
         const a=list[i], k=a.kind, m=models.get(k);
+        const led=k==='horse'&&!preview&&!held&&follow(a,herdsman++,lead,eye,dt);
         const d=hypot(a.x-x,a.z-z);
-        const limit=k==='raft'?150:k==='fossil'||k==='bear'?80:k==='eagle'||k==='kite'?1100:115;
+        // (from his back one sees them run below)
+        const limit=led?260:k==='raft'?150:k==='fossil'||k==='bear'?80:k==='eagle'||k==='kite'?1100:115;
         coverage.body=preview?1:1-MathUtils.smoothstep(d,.8*limit,limit);
         if(k==='raft'||k==='bear'||k==='fossil'){secret(a,models,ctx,d);continue;}
         if(!m)continue;
@@ -80,8 +86,9 @@ export function fauna(c:FrameContext) {
         }else if(preview || d<limit) {
           if(!preview) {
             const altitude=Math.abs(y-heightAt(a.x,a.z));
-            if(altitude>=110) continue;
-            coverage.body*=1-MathUtils.smoothstep(altitude,88,110);
+            const high=led?240:110;
+            if(altitude>=high) continue;
+            coverage.body*=1-MathUtils.smoothstep(altitude,.8*high,high);
             if(k==='wolf')coverage.body*=MathUtils.smoothstep(d,60,72);
           }
           coverage.shadow=coverage.body*(1-MathUtils.smoothstep(d,18,24));

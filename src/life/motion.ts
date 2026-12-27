@@ -41,7 +41,8 @@ export function mammal(a:Animal,m:Batch,c:Moment,d:number) {
   const t=c.time+a.phase, away=atan2(c.x-a.x,c.z-a.z), rider=fox&&(c.mode==='horse'||c.preview==='joke3');
   const range=hypot(d,c.y-heightAt(a.x,a.z));
   let run=false,walk=false,hop=0,tilt=0,sit=0;
-  if(rider && (d<(a.stare>4?85:55)||c.preview)){
+  if(a.herd.on)run=a.herd.pace>0;
+  else if(rider && (d<(a.stare>4?85:55)||c.preview)){
     a.stare+=c.dt;
     a.yaw=away+PI;
     sit=clamp(a.stare*2)*clamp((4-a.stare)*2);

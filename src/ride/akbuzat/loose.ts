@@ -24,6 +24,12 @@ export class Loose {
     return s ?? { x: p.x, y: p.y-c.eye, z: p.z, yaw: c.yaw };
   }
 
+  /** Whom the valley's horses follow (life/follow.ts): the loose one, or the one ridden here. */
+  get leader() {
+    const { state } = this.r, rider = state?.mode === 'akbuzat', s = rider ? state : this.rig?.state;
+    return s && !ancient() ? { x: s.x, z: s.z, yaw: s.yaw, speed: Math.abs(s.speed), rider } : undefined;
+  }
+
   /** Puts him `far` metres from here, if there is a meadow for him. */
   free(far = HOME): boolean {
     if (this.mine || this.r.state?.mode === 'akbuzat' || ancient()) return false;
