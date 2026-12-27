@@ -98,10 +98,10 @@ export function akbuzat(far = false, offset = 0) {
   mesh.bind(new T.Skeleton(bones));
   mesh.boundingSphere = new T.Sphere(new T.Vector3(0,1,0),4);
   group.add(mesh);
-  let last = 0, gait = offset/(2*PI), beat = offset;
+  let last: number | undefined, gait = offset/(2*PI), beat = offset;
   let airborne: number | undefined;
   function update(t: number, s: Flight) {
-    const dt = t-last;
+    const dt = t-(last ?? t);
     last = t;
     // Runtime may switch air as a boolean. Film samples are absolute and seekable.
     if (s.phase === undefined) {

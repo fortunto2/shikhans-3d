@@ -341,7 +341,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     prepare: (o) => Promise.resolve().then(() => pre.after(o)),
   });
 
-  const herdSize = Number(params.get('akbuzat'));
+  const herdSize = Math.min(24, Number(params.get('akbuzat')));
   if (Number.isSafeInteger(herdSize) && herdSize > 0) {
     const { akbuzats } = await import('./life/akbuzats.ts');
     const herd = akbuzats(scene, camera, heightAt, herdSize, controls.yaw);

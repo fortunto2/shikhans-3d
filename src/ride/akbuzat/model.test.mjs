@@ -148,3 +148,13 @@ test('wing tips stay continuous across the phase wrap',()=>{
   sample(1e-5,1)
   assert.ok(tips.every((a,i)=>a.distanceTo(point(wingStart+i))<.0002))
 })
+
+test('the first sample starts the clocks, however late it comes',()=>{
+  const pose=t=>{
+    const h=akbuzat()
+    h.update(t,{speed:0,air:1,open:1,bank:0,climb:0})
+    return h.mesh.skeleton.bones.slice(-30).map(b=>b.matrix.elements[13])
+  }
+  const a=pose(0),b=pose(10)
+  assert.ok(a.every((y,i)=>Math.abs(y-b[i])<1e-6))
+})

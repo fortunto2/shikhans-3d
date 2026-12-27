@@ -56,7 +56,7 @@ Run `node tools/akbuzat-sheet.mjs` for NOTES-akbuzat.png (2700 × 2400). Rows sh
 6. Checked the raised tips and shoulder again, then rendered the body without wings for inspection. The resting mane sank into the neck and the belly was still broad. Moved the locks out, tucked the flank further and added tendon and inner-ear detail.
 7. Reviewed the final sheet. The high recovery now fits and the shoulder reads more smoothly. Remaining limitations follow.
 
-The folded coverts still form a regular scalloped line and the leading edge is too straight in some views. Scapulars can project as a tuft. The mane can sink into the neck or cross the wing. The tail has a brush-like edge in profile. The nostrils and mouth still look drawn on in close-up. Tucked legs can overlap and the hock silhouettes are angular. Thin vanes have no physical transmission or true backlit glow. LOD still switches abruptly beyond 60 m. The new model has not been seen in the actual valley at 6–10 m.
+The folded coverts still form a regular scalloped line and the leading edge is too straight in some views. Scapulars can project as a tuft. The mane can sink into the neck or cross the wing. The tail has a brush-like edge in profile. The nostrils and mouth still look drawn on in close-up. Tucked legs can overlap and the hock silhouettes are angular. Thin vanes have no physical transmission or true backlit glow. LOD still switches abruptly beyond 60 m. Seen in the valley on 28 Dec 2026 at 9, 11, 17.5 and 19.6 h, from 3 to 60 m and on a phone's screen size; the frame cost the same with him and without (13.2 and 13.5 ms, a Mac's noise). Not tried on a real phone.
 
 ## Verification and red runs
 
