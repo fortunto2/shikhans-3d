@@ -131,13 +131,13 @@ const RU_TEXT = {
     thrown: 'Сбросил! Захотите ещё, поймайте снова.',
   },
   play: 'Игра · Песнь шиханов', quest: 'Или сыграйте главу: третий век, городище на вершине Торатау, ворота надо удержать до рассвета. От четырёх до семи минут, история придумана.',
-  back: '← Вся долина', places: 'Места', walk: 'Идти', fly: 'Лететь', sound: 'Звуки', theme: 'Музыка', stats: 'Цифры', full: 'Во весь экран',
+  back: '← На главную', places: 'Места', walk: 'Идти', fly: 'Лететь', sound: 'Звуки', theme: 'Музыка', stats: 'Цифры', full: 'Во весь экран',
   tip: 'Щёлкните по картинке, чтобы смотреть мышью. WASD или стрелки: идти, Shift: быстрее, пробел дважды: взлететь.', tipTouch: 'Слева идти: нажмите стрелку или тяните. Пальцем по картинке смотреть. Справа вверх, вниз, бег, бинокль.',
   touch: { move: 'Идти', up: 'Вверх', down: 'Вниз', run: 'Бег', zoom: 'Бинокль' },
-  noGpu: 'В этом браузере нет WebGPU, а без него столько деревьев не нарисовать. Подойдут свежий Chrome или Edge, а на iPhone Safari с iOS 26. Обычная страница долины работает везде.',
+  noGpu: 'В этом браузере нет WebGPU, а без него столько деревьев не нарисовать. Подойдут свежий Chrome или Edge, а на iPhone Safari с iOS 26. Фильм и снимки долины есть на главной.',
   buildHill: 'Построить гору · B', anew: 'Вырастить заново', note: 'Большинство карстовых воронок расставлено по опубликованной плотности карста, а не по обмеру. Форма горы и лес по обмерам и снимкам. Уступы, трещины, ракушки, породы и ветви деревьев придуманы: их выращивает зерно, сейчас №', credits: 'Чем сделано',
   season: 'Время года', summer: 'Лето', autumn: 'Золотая осень',
-  hour: 'Час', hourNote: 'Небо середины июля: рассвет около 5:20, закат около 21:20.', slow: 'Тормозит?', slowTip: 'Лес сам снижает чёткость, пока не пойдёт плавно: подождите секунд двадцать. Всё равно рывками? Нажмите «Вся долина»: там есть лёгкая картинка.',
+  hour: 'Час', hourNote: 'Небо середины июля: рассвет около 5:20, закат около 21:20.', slow: 'Тормозит?', slowTip: 'Лес сам снижает чёткость, пока не пойдёт плавно: подождите секунд двадцать.',
   settings: 'Настройки', menu: 'Меню', hide: 'Спрятать меню', world: 'Мир из зерна', day: 'Пустить день', pause: 'Пауза', control: 'Управление', sources: 'Откуда данные',
   hours: { night: 'Ночь', dawn: 'Рассвет', noon: 'Полдень', gold: 'Золотой час', sunset: 'Закат', dusk: 'Сумерки' },
   picture: 'Картинка', auto: 'Авто', finer: 'Красивее', faster: 'Быстрее', sharpness: 'Чёткость', now: 'Сейчас: чёткость', fps: 'кадров в секунду',
@@ -145,7 +145,7 @@ const RU_TEXT = {
   switches: { shadows: 'Тени', rays: 'Лучи солнца', clouds: 'Облака', wind: 'Ветер' },
   keys: 'Клавиши: 1–7 способ, M звук, H спрятать меню, N цифры, Esc закрыть окошко.',
   data: 'Рельеф Copernicus GLO-30. Торатау снят с собственного дрона (212 кадров, погрешность около 0,4 м), Куштау уточнён по снимку (около 1,3 м). Цвет земли: contains modified Copernicus Sentinel data 2023, мелкий рисунок условный. Высота деревьев Meta и WRI, деревья стоят там, где лес на снимках, породы и ветви условные. Лес прошлых лет на лыжных просеках Куштау дорисован по их краям. Вода ESA WorldCover 2021. Дороги, озёра, дома, поля, лестница и канатная дорога © участники OpenStreetMap. Трава, цветы, уступы, трещины и камни выращены из зерна. История мест: страницы геопарка «Торатау» и Башкирская энциклопедия, легенда известна в пересказах.',
-  failed: 'Не получилось запустить. Обычная страница долины работает везде.', tooHeavy: 'Телефону не хватило памяти три раза подряд. Обычная страница долины легче и работает везде. Можно и обновить эту: она попробует самый лёгкий вид.', stopped: 'Остановилось', km: 'км', m: 'м', winds: ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'],
+  failed: 'Не получилось запустить. Обновите страницу. Фильм и снимки долины есть на главной.', tooHeavy: 'Телефону не хватило памяти три раза подряд. Обновите страницу: она попробует самый лёгкий вид. Фильм и снимки есть на главной.', stopped: 'Остановилось', km: 'км', m: 'м', winds: ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'],
   restartLoading: 'Начать загрузку заново',
   stages: ['Рельеф, небо и солнце', 'Выращиваем деревья', 'Сажаем лес по снимкам', 'Готовим видеокарту', 'Готово'],
   spots: { meadow: 'Луг с видом на гору', foot: 'У подножия', ribs: 'Скальные рёбра', top: 'Вершина', edge: 'Опушка', wood: 'В лесу', river: 'Река Белая', air: 'С высоты', shore: 'Берег Белой', slope: 'Белые склоны', lake: 'Озеро в карьере', pit: 'Над карьером', field: 'Луг' },
@@ -278,13 +278,13 @@ export const EN_TEXT: typeof RU_TEXT = {
     thrown: 'Thrown! To ride again, catch him again.',
   },
   play: 'Game · Song of the Shihans', quest: 'Or play a chapter: the third century, a hillfort on top of Toratau, and its gate to hold until dawn. Four to seven minutes; the story is invented.',
-  back: '← The whole valley', places: 'Places', walk: 'Walk', fly: 'Fly', sound: 'Sounds', theme: 'Music', stats: 'Numbers', full: 'Full screen',
+  back: '← Home', places: 'Places', walk: 'Walk', fly: 'Fly', sound: 'Sounds', theme: 'Music', stats: 'Numbers', full: 'Full screen',
   tip: 'Click the picture to look with the mouse. WASD or arrows: walk, Shift: faster, Space twice: take off.', tipTouch: 'Left: press an arrow or drag to walk. Drag the picture to look. Right: up, down, run, binoculars.',
   touch: { move: 'Walk', up: 'Up', down: 'Down', run: 'Run', zoom: 'Binoculars' },
-  noGpu: 'This browser has no WebGPU, and this many trees need it. A recent Chrome or Edge will do, and on iPhone Safari with iOS 26. The ordinary valley page works everywhere.',
+  noGpu: 'This browser has no WebGPU, and this many trees need it. A recent Chrome or Edge will do, and on iPhone Safari with iOS 26. The film and the pictures are on the home page.',
   buildHill: 'Build the hill · B', anew: 'Grow it anew', note: 'Most sinkholes are placed by the published density of the karst, not by survey. The hill and the woods follow surveys and pictures. Ledges, cracks, shells, the kinds of trees and their branches are invented: they grow from a seed, now no.', credits: 'Made with',
   season: 'Season', summer: 'Summer', autumn: 'Golden autumn',
-  hour: 'Hour', hourNote: 'A mid-July sky: sunrise about 5:20, sunset about 21:20.', slow: 'Is it slow?', slowTip: 'The forest lowers its sharpness by itself until it runs smoothly: give it twenty seconds. Still jerky? Press The whole valley: it has a lighter picture.',
+  hour: 'Hour', hourNote: 'A mid-July sky: sunrise about 5:20, sunset about 21:20.', slow: 'Is it slow?', slowTip: 'The forest lowers its sharpness by itself until it runs smoothly: give it twenty seconds.',
   settings: 'Settings', menu: 'Menu', hide: 'Hide the menu', world: 'World from seed', day: 'Run the day', pause: 'Pause', control: 'Controls', sources: 'Where the data come from',
   hours: { night: 'Night', dawn: 'Dawn', noon: 'Noon', gold: 'Golden hour', sunset: 'Sunset', dusk: 'Dusk' },
   picture: 'Picture', auto: 'Auto', finer: 'Finer', faster: 'Faster', sharpness: 'Sharpness', now: 'Now: sharpness', fps: 'pictures a second',
@@ -292,7 +292,7 @@ export const EN_TEXT: typeof RU_TEXT = {
   switches: { shadows: 'Shadows', rays: 'Sun rays', clouds: 'Clouds', wind: 'Wind' },
   keys: 'Keys: 1–7 way to move, M sound, H hide the menu, N numbers, Esc close a panel.',
   data: 'Relief Copernicus GLO-30. Toratau is surveyed with our own drone (212 pictures, error about 0.4 m), Kushtau refined from a picture (about 1.3 m). Colour of the land: contains modified Copernicus Sentinel data 2023, its fine pattern is invented. Tree heights Meta and WRI; trees stand where the pictures show woods, their kinds and branches are invented. The wood of past years on Kushtau’s ski lanes is filled in from their edges. Water ESA WorldCover 2021. Roads, lakes, houses, fields, the staircase and the ropeway © OpenStreetMap contributors. Grass, flowers, ledges, cracks and stones grow from the seed. History of the places: the Toratau geopark and the Bashkir Encyclopedia; the legend is known from retellings.',
-  failed: 'It did not start. The ordinary valley page works everywhere.', tooHeavy: 'The phone ran out of memory three times in a row. The ordinary valley page is lighter and works everywhere. Or reload this one: it will try its lightest look.', stopped: 'Stopped', km: 'km', m: 'm', winds: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
+  failed: 'It did not start. Reload the page. The film and the pictures are on the home page.', tooHeavy: 'The phone ran out of memory three times in a row. Reload the page: it will try its lightest look. The film and the pictures are on the home page.', stopped: 'Stopped', km: 'km', m: 'm', winds: ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'],
   restartLoading: 'Restart loading',
   stages: ['Relief, sky and sun', 'Growing the trees', 'Planting the woods from the pictures', 'Preparing the graphics card', 'Ready'],
   spots: { meadow: 'Meadow facing the hill', foot: 'At the foot', ribs: 'Rock ribs', top: 'The top', edge: 'Edge of the wood', wood: 'In the wood', river: 'The Belaya river', air: 'From above', shore: 'Bank of the Belaya', slope: 'White slopes', lake: 'The quarry lake', pit: 'Over the quarry', field: 'Meadow' },
@@ -306,7 +306,8 @@ const title = T.title[HILL_KEY];
 document.title = title;
 for (const [sel, text] of [['[data-title]', title], ['[data-about]', T.about], ['[data-home]', T.back], ['[data-quest]', T.play], ['[data-quest-about]', T.quest], ['[data-loading-status]', T.stages[0]]] as const)
   for (const el of document.querySelectorAll(sel)) el.textContent = text;
-if (EN) for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-home]')) a.href = '/fly/?lang=en';
+// (the program for a computer serves the valley alone, on 127.0.0.1: its home is the site)
+for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-home]')) a.href = (location.hostname === '127.0.0.1' ? 'https://shihans3d.com' : '') + (EN ? '/en/' : '/');
 for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-quest]')) {
   if (EN) a.href = '/hold/?lang=en';
   a.addEventListener('click', () => (window as unknown as { sda?: (...a: unknown[]) => void }).sda?.('quest_opened', { placement: a.dataset.quest! }));

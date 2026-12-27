@@ -1,4 +1,4 @@
-// The panel under the picture, laid out as on the flight page (/fly/): a row of ways to move, and three doors of which one is open
+// The panel under the picture: a row of ways to move, and three doors of which one is open
 // at a time: where to, what hour, settings. The cross (or H) folds it all away for a clean picture.
 import { T } from './text.ts';
 

@@ -123,15 +123,6 @@ fn serve(stream: TcpStream) -> Result<()> {
                 HEARD.load(Relaxed).to_string().as_bytes(),
                 verb == "GET",
             )?;
-        } else if name.starts_with("fly") {
-            // the older, light page lives on the site only
-            reply(
-                &mut out,
-                "302 Found",
-                "Location: https://shihans3d.com/fly/\r\n",
-                b"",
-                false,
-            )?;
         } else if name == "hold" || name == "hold/" {
             // the game is the second page of the same build
             let query = target.split_once('?').map_or(String::new(), |(_, q)| {

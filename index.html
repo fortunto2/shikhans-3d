@@ -17,7 +17,7 @@
       :is(button[aria-pressed='true'], button[aria-expanded='true'], button[aria-current]) { background: var(--ink); color: var(--bg); }
       :focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
       #top { position: fixed; z-index: 4; display: flex; gap: 6px; }
-      /* the panel, as on the flight page: ways to move and three doors, one open at a time (src/menu.ts) */
+      /* the panel: ways to move and three doors, one open at a time (src/menu.ts) */
       #ui { position: fixed; z-index: 4; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(920px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
       #ui > * { pointer-events: auto; }
       #bar, #line, .pop { border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
@@ -133,7 +133,7 @@
     </style>
   </head>
   <body>
-    <nav id="top"><a class="btn" data-home href="/fly/"></a><a class="btn" data-quest="menu" href="/hold/"></a></nav>
+    <nav id="top"><a class="btn" data-home href="/"></a><a class="btn" data-quest="menu" href="/hold/"></a></nav>
     <div id="ui">
       <div class="pop" id="p_go" hidden><div id="places"></div><div id="world"></div></div>
       <div class="pop" id="p_hour" hidden><div id="clock"></div></div>
@@ -156,7 +156,7 @@
       <div class="loading__error" data-loading-error hidden>
         <span data-loading-error-hint></span>
         <code data-loading-error-detail></code>
-        <a class="btn" data-home href="/fly/"></a>
+        <a class="btn" data-home href="/"></a>
       </div>
     </section>
     <script type="module" src="/src/main.ts"></script>
