@@ -3,10 +3,10 @@ import { today, type Peer, type Valley } from './wire.ts';
 
 export interface Profile { name:string; flag:boolean }
 /** Something said, or that someone `came` into the valley. */
-export interface Line { from:number; who:string; text:string; at:number; came?:true }
+export interface Line { from:number; who:string; text:string; at:number; read?:number; came?:true }
 
 export const longest = 200, longestName = 24;
-const kept = 30, shown = 9000, hour = 3600000;
+const kept = 30, shown = 9000, hour = 3600000, minute = 60000;
 /** A newcomer is told of once his name has come after him; who came back within ten minutes is no news. */
 const greet = 1500, again = 600000;
 /** At most five in ten seconds; the server counts the same. */
@@ -73,7 +73,7 @@ export class Talk {
     this.times.push(now);
     const letters = await Promise.all(to.map(async (p) => [p.id, await this.seal!.close(p.key!, from, p.id, text)]));
     if (this.net.id!==from || !this.net.post(['say', letters])) return false; // (the connection was made anew meanwhile)
-    this.keep({ from, who:'', text, at:now });
+    this.keep({ from, who:'', text, at:now, read:now });
     return true;
   }
   private greet(id:number, now = performance.now()) {
@@ -83,9 +83,15 @@ export class Talk {
     if (p.title) this.met.set(p.title, now);
     if (last===undefined || now-last>again) this.keep({ from:id, who:this.called(p), text:'', at:now, came:true });
   }
-  /** Nothing said stays longer than an hour. */
+  /** The window is open before him: what is in it counts as read. */
+  see(now:number) {
+    this.unread = 0;
+    for (const l of this.lines) l.read ??= now;
+  }
+  /** A line goes a minute after it was read, unread ones wait an hour at most. */
   forget(now:number) {
-    if (this.lines.length && now-this.lines[0].at>hour) this.lines = this.lines.filter((l) => now-l.at<=hour);
+    const stays = (l:Line) => now-l.at<=hour && (l.read===undefined || now-l.read<=minute);
+    if (!this.lines.every(stays)) this.lines = this.lines.filter(stays);
   }
   mute(id:number) {
     this.muted.add(id);

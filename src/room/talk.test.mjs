@@ -42,10 +42,14 @@ test('a group near hears, the far one and the one in another year do not, and th
   await settle(() => b.lines.length && c.lines.length);
   for (const t of [b, c]) {
     assert.deepEqual(t.lines.map((l) => [l.from, l.who, l.text]), [[1, 'N1', 'Идём к костру?']]);
-    t.forget(t.lines[0].at+3600000);
+    const { at } = t.lines[0];
+    t.forget(at+3600000);
+    assert.equal(t.lines.length, 1, 'an unread one waits');
+    if (t===b) t.see(at+5000);
+    t.forget(t===b ? at+65000 : at+3600000);
     assert.equal(t.lines.length, 1);
-    t.forget(t.lines[0].at+3600001);
-    assert.equal(t.lines.length, 0, 'an hour at most');
+    t.forget(t===b ? at+65001 : at+3600001);
+    assert.equal(t.lines.length, 0, 'a minute after it was read, an hour at most');
   }
   assert.equal(far.lines.length + old.lines.length, 0);
   assert.equal(v.carried.length, 2);

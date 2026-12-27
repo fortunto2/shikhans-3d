@@ -35,7 +35,6 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
     door.hidden = on;
     if (!on) return;
     menu.open(null);
-    talk.unread = 0;
     draw();
     for (const n of live.splice(0)) n.e.remove();
   }
@@ -99,7 +98,7 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
       const near = talk.near().length;
       door.textContent = T.chat+(talk.unread ? ' · '+T.fresh+talk.unread : near ? ' · '+T.beside+near : '');
       if (box.hidden) return;
-      talk.unread = 0;
+      if (!document.hidden) talk.see(now);
       draw();
       heading.textContent = near ? T.hear+near : T.nobody;
       send.disabled = !near;

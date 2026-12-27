@@ -47,7 +47,7 @@ const RU_TEXT = {
   myName:'Как вас называть', myLand:'Показывать страну ', say:'Сказать · Enter', send:'Отправить', you:'Вы', mute:'Больше не слышать', fresh:'новых ',
   chat:'Чат', foldChat:'Свернуть чат', map:'Карта четырёх шиханов: вы, люди рядом и вдали', beside:'рядом ', came:'теперь в долине', visit:'Подойти', gone:'Уже не в долине',
   hear:'Рядом, вас услышат: ', nobody:'Рядом никого. Подойдите к кому-нибудь, чтобы поговорить', slower:'Слишком часто. Подождите несколько секунд.',
-  sealed:(m:number)=>'Слышно в '+m+' метрах. Слова шифруются в вашем браузере, сервер их не хранит, через час они исчезают и здесь.',
+  sealed:(m:number)=>'Слышно в '+m+' метрах. Слова шифруются в вашем браузере, сервер их не хранит. Прочитанное исчезает через минуту.',
   camps:['Вершина Торатау','Озеро','Излучина Белой','Подножие Юрактау','Опушка','Край карьера'],
   numbers: {
     copyTitle: "Нажмите, чтобы скопировать отчёт за 15 секунд",
@@ -182,7 +182,7 @@ export const EN_TEXT: typeof RU_TEXT = {
   myName:'Your name', myLand:'Show my country ', say:'Say · Enter', send:'Send', you:'You', mute:'Stop hearing', fresh:'new ',
   chat:'Chat', foldChat:'Fold the chat', map:'Map of the four hills: you and the others', beside:'near ', came:'is in the valley now', visit:'Walk up', gone:'No longer in the valley',
   hear:'Near you, will hear: ', nobody:'Nobody is near. Walk up to someone to talk', slower:'Too often. Wait a few seconds.',
-  sealed:(m:number)=>'Heard within '+m+' metres. Words are encrypted in your browser, the server keeps none, and in an hour they are gone here too.',
+  sealed:(m:number)=>'Heard within '+m+' metres. Words are encrypted in your browser, the server keeps none. What was read is gone in a minute.',
   camps:['Toratau summit','Lake','Belaya bend','Foot of Yuraktau','Woodland edge','Quarry rim'],
   numbers: {
     copyTitle: "Click to copy a 15-second performance report",
