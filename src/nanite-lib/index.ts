@@ -34,7 +34,7 @@ export {
   minU, minI, maxI, rotY,
 } from './gpu/constants.ts';
 export {
-  makeLeafAlpha, makeLeafAlphaLod, a2cDither, dither, ditherAt, ditherAlt, ditherShift, leafSight, mipBias, footprint, switchPx, typeId,
+  makeLeafAlpha, makeLeafAlphaLod, a2cDither, dither, ditherAt, ditherAlt, ditherShift, leafSight, LEAF_GLOW, mipBias, footprint, switchPx, typeId,
   TYPE_IDS, LEAF_DITHER, LEAF_COV,
 } from './gpu/shading.ts';
 export { GROW, GROW_SHADOW, IMP_DITHER, IMP_COV, DROP, DROP_FADE, type ImpostorGains } from './gpu/billboards.ts';

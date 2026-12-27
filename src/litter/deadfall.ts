@@ -1,3 +1,4 @@
+import { woodFloor } from '../ground/wood-floor.ts';
 import * as THREE from 'three/webgpu';
 import { heightAt, roadDistance } from '../valley.ts';
 import { positionLocal, smoothstep, vec2, vec3, uv } from 'three/tsl';
@@ -14,7 +15,7 @@ export function deadfall() {
   // Instances are already in world space here. Sink them before the
   // litter window advances (53 m radius minus 32 m travel and log length).
   material.positionNode = curve(positionLocal.sub(vec3(0,
-    smoothstep(10, 15, positionLocal.sub(detailPos).length()).mul(0.78), 0)));
+    smoothstep(10, 15, positionLocal.sub(detailPos).length().sub(woodFloor)).mul(0.78), 0)));
   // The log UV follows the trunk even on a slope. Fine fissures run
   // with the grain but patches of missing bark cut across them.
   const bark = new THREE.MeshLambertNodeMaterial({ vertexColors: true });

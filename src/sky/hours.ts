@@ -15,6 +15,11 @@ export const skyRotation = uniform(new Matrix3().set(...skyRows(evening.hour)));
 export const localHour = { value: evening.hour };
 export const cycle = { clarity: 0, exposure: 1, shafts: 1, moonlight: 0 };
 
+/** Fade only below the -9° twilight limit. The key light follows the moon there. */
+export function leafBounce(): number {
+  return 0.03 * smooth(sunPath.value.y, Math.sin(-13 * rad), Math.sin(-9 * rad));
+}
+
 export function manual(height: number, azimuth: number) {
   key.setFromSphericalCoords(1, (90 - MathUtils.clamp(height, 0, 89.999)) * rad, (180 - azimuth) * rad);
   sunPath.value.copy(key);

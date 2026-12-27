@@ -23,6 +23,7 @@ export class LoadingScreen {
   readonly entries: { t: number; msg: string }[] = [];
   estimate: number | null = null;
   value = 0;
+  private retry?: (done?: boolean) => void;
 
   constructor() {
     this.root = find(document, '[data-loading]');
@@ -33,10 +34,37 @@ export class LoadingScreen {
     this.errorPanel = find(this.root, '[data-loading-error]');
     this.errorDetail = find(this.root, '[data-loading-error-detail]');
     this.errorHint = find(this.root, '[data-loading-error-hint]');
+
+    // Silence can mean a live compile or download. Only the visitor may restart it.
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = T.restartLoading;
+    button.onclick = () => location.reload();
+    let timer: number | undefined;
+    const reset = () => this.retry?.();
+    this.retry = (done = false) => {
+      window.clearTimeout(timer);
+      button.remove();
+      if (done) {
+        this.retry = undefined;
+        document.removeEventListener('visibilitychange', reset);
+        window.removeEventListener('pageshow', reset);
+        window.removeEventListener('pagehide', reset);
+      } else if (!document.hidden) {
+        timer = window.setTimeout(() => {
+          if (!document.hidden) this.errorPanel.before(button);
+        }, 40000);
+      }
+    };
+    document.addEventListener('visibilitychange', reset);
+    window.addEventListener('pageshow', reset);
+    window.addEventListener('pagehide', reset);
+    reset();
   }
 
   /** Logs a line without moving the bar. */
   note(message: string): void {
+    this.retry?.();
     console.info(`[loading] ${message}`); // (the harness keeps the page console: boot breakdown)
     const now = performance.now();
     this.entries.push({ t: now, msg: message });
@@ -61,6 +89,7 @@ export class LoadingScreen {
     this.status.textContent = stage(this.value);
     this.progress.textContent = `${pct}%`;
     if (log) this.note(message);
+    else this.retry?.();
     await nextPaint();
   }
 
@@ -84,6 +113,7 @@ export class LoadingScreen {
   }
 
   async reveal(): Promise<void> {
+    this.retry?.(true);
     await this.update(1, 'Enter the forest');
     if (!this.root.classList.contains('has-error')) document.body.classList.add('is-ready');
   }
@@ -91,6 +121,7 @@ export class LoadingScreen {
   /** Shows the error panel; `hint` replaces its line under the message, `status` the status line's. */
   fail(error: unknown, hint?: string, status: string = T.stopped): void {
     this._cancelEstimate();
+    this.retry?.(true);
     const message = error instanceof Error ? error.message : String(error);
     this.root.classList.add('has-error');
     document.body.classList.remove('is-ready');

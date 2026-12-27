@@ -1,3 +1,4 @@
+import { woodFloor } from './ground/wood-floor.ts';
 import { pitFloor } from './lake/chalk.ts';
 import { dither } from './nanite-lib/gpu/shading.ts';
 import { gpuOnly } from './nanite-lib/gpu/gpu-only.ts';
@@ -177,7 +178,7 @@ export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttri
     const long = mix(0.15, 0.06, along).mul(height.mul(1.6).min(1.2)).mul(seed.mul(0.6).add(0.7));
     const bladeSize = mix(0.039, 0.14, jitter).mul(select(lily.or(sedge), float(1.65), float(1))).min(height.mul(0.88));
     const taper = select(nettle, float(1.1).sub(along.mul(0.38)), float(1));
-    const length = select(wood, select(lily.and(index.greaterThan(1)), float(0), bladeSize.mul(taper)), long);
+    const length = select(wood, select(lily.and(index.greaterThan(1)), float(0), bladeSize.mul(taper).mul(woodFloor.mul(.32).add(1))), long);
     // Leaf-only stems end at the last occupied node, including opposite pairs.
     const last = select(lily.or(sedge), float(0.09), select(wood, float(0.88), float(0.46444)));
     const stem = axis(select(size.equal(0), along.mul(last), along)).add(side.mul(x.mul(far.mul(0.00035).max(0.0016))));

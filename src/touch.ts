@@ -100,7 +100,7 @@ export class TouchControls {
     document.body.append(pad);
     // (no pinch zoom / double-tap zoom / pull-to-refresh on the page; one finger still scrolls the settings menu)
     document.addEventListener('touchmove', (e) => {
-      if (e.touches.length === 1 && e.target instanceof Element && e.target.closest('.pop, #modes')) return;
+      if (e.touches.length === 1 && e.target instanceof Element && e.target.closest('.pop, #modes, [data-loading]')) return;
       e.preventDefault();
     }, { passive: false });
     document.addEventListener('dblclick', (e) => e.preventDefault());

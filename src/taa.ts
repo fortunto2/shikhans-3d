@@ -22,7 +22,8 @@ import {
 import { cloudHistory, mistBefore, previousCloud } from './sky/banks.ts';
 import { PLANET_RADIUS } from './planet.ts';
 import { ditherShift } from './nanite-lib/index.ts';
-import type { Float, IVec2, Vec2, Vec3 } from './types.ts';
+import type { Float, IVec2, Vec2, Vec3, Vec4 } from './types.ts';
+import { lightDelta } from './light-delta.ts';
 import { touch } from './crew.ts';
 
 const halton = (i: number, b: number): number => {
@@ -87,12 +88,12 @@ const dec = (c: Vec3): Vec3 => (PERCEPTUAL ? c.mul(c) : c);
 
 export class TAA {
   /**
-   * `sceneRT`: the MSAA scene target (colour + depth texture), `samples` its sample count. `extra(uv)`: light added
+   * `sceneRT`: the MSAA scene target (colour + depth texture), `samples` its sample count. `extra(uv)`: light added and attenuation applied
    * to the scene before the resolve (the god rays: their noisy march is averaged with the rest).
    */
   readonly renderer: THREE.WebGPURenderer;
   readonly sceneRT: THREE.RenderTarget;
-  readonly extra: ((uv: Vec2) => Vec3) | null;
+  readonly extra: ((uv: Vec2) => Vec4) | null;
   spread: number; // the jitter's spread (scene pixels; the harness's --typematch sets 0)
   readonly frames: number; // how many frames' worth of samples the history keeps (?taaframes=, else 1 / feedback)
   enabled: boolean;
@@ -119,7 +120,7 @@ export class TAA {
     renderer: THREE.WebGPURenderer,
     sceneRT: THREE.RenderTarget,
     samples: number,
-    { enabled = true, feedback = Number(params.get('taafeedback') ?? 0.1), extra = null }: { enabled?: boolean; feedback?: number; extra?: ((uv: Vec2) => Vec3) | null } = {},
+    { enabled = true, feedback = Number(params.get('taafeedback') ?? 0.1), extra = null }: { enabled?: boolean; feedback?: number; extra?: ((uv: Vec2) => Vec4) | null } = {},
   ) {
     this.extra = extra;
     this.spread = spreadOf(samples);
@@ -159,7 +160,7 @@ export class TAA {
     this.outputTex = texture(sceneRT.texture);
     // ... through a light unsharp mask (4 neighbours) when TAA is on
     const px = vec2(1).div(this.u.histSize);
-    const c = extra ? this.outputTex.rgb.add(extra(screenUV).mul(this.u.off)) : this.outputTex.rgb;
+    const c = extra ? this.outputTex.rgb.add(lightDelta(this.outputTex.rgb, extra(screenUV)).mul(this.u.off)) : this.outputTex.rgb;
     // (in a compressed space, x / (1 + x): in linear HDR the sun's disc, far above 1, pulled the pixels around it
     // below zero, a black ring round the sun, and isolated dark specks against the sky went black)
     const squash = (v: Vec3): Vec3 => v.div(v.add(1));
@@ -186,8 +187,8 @@ export class TAA {
       const rays = LEAN && this.extra ? this.extra(vec2(p).add(0.5).div(R)).toVar() : null;
       const sceneAt = (q: IVec2): Vec3 => {
         const c = textureLoad(colour, q).rgb;
-        if (rays) return c.add(rays);
-        return this.extra ? c.add(this.extra(vec2(q).add(0.5).div(R))) : c;
+        const fx = rays ?? this.extra?.(vec2(q).add(0.5).div(R));
+        return fx ? c.add(lightDelta(c, fx)) : c;
       };
       // the 3x3 samples round it: this frame's value at the pixel (each weighted by how far from its centre it
       // landed: the nearest alone left speckles and flickered more), the neighbourhood's colour mean and spread
@@ -235,7 +236,7 @@ export class TAA {
       // imprecise world position is good enough for it)
       const lift = drop(world, u.viewer).sub(drop(world, u.prevViewer)).mul(w4.w);
       const prevClip = u.reproject.mul(ndc).add(u.prevViewProj.mul(vec4(0, lift, 0, 0))).toVar();
-      const sky = cloudHistory(zMin, u.viewer, world, rays);
+      const sky = cloudHistory(zMin, u.viewer, world, rays ? lightDelta(textureLoad(colour, p).rgb, rays) : null);
       If(sky, () => { prevClip.assign(u.prevFromEye.mul(previousCloud(u.rayOf.mul(vec4(ndc.xy, 1, 1)).xyz, u.viewer.y))); });
       // (minus the trees' own motion in the wind: depth only knows where the scenery was)
       const prevUv = vec2(prevClip.x.div(prevClip.w).mul(0.5).add(0.5), prevClip.y.div(prevClip.w).mul(-0.5).add(0.5))

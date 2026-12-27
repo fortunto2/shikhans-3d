@@ -4,7 +4,7 @@ import { sunPath } from '../sky/hours.ts';
 import { vec3, mix, smoothstep, uniform } from 'three/tsl';
 import type { Vec3 } from '../types.ts';
 
-/** 0..1: how much of the sky the crowns over the camera hide, eased (webgpu-frame.ts). */
+/** 0..1: adaptation to the crowns over the camera, eased (webgpu-frame.ts). */
 export const canopy = uniform(0);
 
 /** 0..1: how much of the picture a low sun's sky fills (webgpu-frame.ts): its light is held back like behind a photographer's graded filter, the ground keeps its own. */

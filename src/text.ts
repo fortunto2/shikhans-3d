@@ -121,6 +121,7 @@ const RU_TEXT = {
   keys: 'Клавиши: 1–7 способ, M звук, H спрятать меню, N цифры, Esc закрыть окошко.',
   data: 'Рельеф Copernicus GLO-30. Торатау снят с собственного дрона (212 кадров, погрешность около 0,4 м), Куштау уточнён по снимку (около 1,3 м). Цвет земли: contains modified Copernicus Sentinel data 2023, мелкий рисунок условный. Высота деревьев Meta и WRI, деревья стоят там, где лес на снимках, породы и ветви условные. Лес прошлых лет на лыжных просеках Куштау дорисован по их краям. Вода ESA WorldCover 2021. Дороги, озёра, дома, поля, лестница и канатная дорога © участники OpenStreetMap. Трава, цветы, уступы, трещины и камни выращены из зерна. История мест: страницы геопарка «Торатау» и Башкирская энциклопедия, легенда известна в пересказах.',
   failed: 'Не получилось запустить. Обычная страница долины работает везде.', tooHeavy: 'Телефону не хватило памяти три раза подряд. Обычная страница долины легче и работает везде. Можно и обновить эту: она попробует самый лёгкий вид.', stopped: 'Остановилось', km: 'км', m: 'м',
+  restartLoading: 'Начать загрузку заново',
   stages: ['Рельеф, небо и солнце', 'Выращиваем деревья', 'Сажаем лес по снимкам', 'Готовим видеокарту', 'Готово'],
   spots: { meadow: 'Луг с видом на гору', foot: 'У подножия', ribs: 'Скальные рёбра', top: 'Вершина', edge: 'Опушка', wood: 'В лесу', river: 'Река Белая', air: 'С высоты', shore: 'Берег Белой', slope: 'Белые склоны', lake: 'Озеро в карьере', pit: 'Над карьером', field: 'Луг' },
 };
@@ -242,6 +243,7 @@ const EN_TEXT: typeof RU_TEXT = {
   keys: 'Keys: 1–7 way to move, M sound, H hide the menu, N numbers, Esc close a panel.',
   data: 'Relief Copernicus GLO-30. Toratau is surveyed with our own drone (212 pictures, error about 0.4 m), Kushtau refined from a picture (about 1.3 m). Colour of the land: contains modified Copernicus Sentinel data 2023, its fine pattern is invented. Tree heights Meta and WRI; trees stand where the pictures show woods, their kinds and branches are invented. The wood of past years on Kushtau’s ski lanes is filled in from their edges. Water ESA WorldCover 2021. Roads, lakes, houses, fields, the staircase and the ropeway © OpenStreetMap contributors. Grass, flowers, ledges, cracks and stones grow from the seed. History of the places: the Toratau geopark and the Bashkir Encyclopedia; the legend is known from retellings.',
   failed: 'It did not start. The ordinary valley page works everywhere.', tooHeavy: 'The phone ran out of memory three times in a row. The ordinary valley page is lighter and works everywhere. Or reload this one: it will try its lightest look.', stopped: 'Stopped', km: 'km', m: 'm',
+  restartLoading: 'Restart loading',
   stages: ['Relief, sky and sun', 'Growing the trees', 'Planting the woods from the pictures', 'Preparing the graphics card', 'Ready'],
   spots: { meadow: 'Meadow facing the hill', foot: 'At the foot', ribs: 'Rock ribs', top: 'The top', edge: 'Edge of the wood', wood: 'In the wood', river: 'The Belaya river', air: 'From above', shore: 'Bank of the Belaya', slope: 'White slopes', lake: 'The quarry lake', pit: 'Over the quarry', field: 'Meadow' },
 };

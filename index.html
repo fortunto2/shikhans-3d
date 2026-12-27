@@ -99,6 +99,8 @@
       body:not(.is-ready) :is(.touch-stick, .touch-pad) { visibility: hidden; }
       @media (max-height: 460px) { body.touch #tip { top: 62px; max-width: calc(100vw - 180px); } :is(.touch-stick, .touch-pad) { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); } .touch-stick { width: 128px; height: 128px; } .touch-stick .n, .touch-stick .s { left: 42px; } .touch-stick .w, .touch-stick .e { top: 42px; } .touch-knob { left: 38px; top: 38px; } .touch-btn { width: 50px; height: 50px; } }
       .loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; gap: 14px; padding: 24px; box-sizing: border-box; background: var(--bg); transition: opacity 900ms, visibility 900ms; }
+      .loading:has(> button) { align-content: safe center; overflow: auto; }
+      .loading > button { position: sticky; bottom: 0; background: var(--bg); }
       .is-ready .loading { visibility: hidden; opacity: 0; pointer-events: none; }
       .loading > * { width: min(460px, 86vw); margin: 0; }
       .loading h1 { font-size: clamp(28px, 7vw, 44px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }

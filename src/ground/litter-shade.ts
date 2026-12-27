@@ -1,3 +1,4 @@
+import { woodFloor } from './wood-floor.ts';
 import * as THREE from 'three/webgpu';
 import { If, cameraPosition, positionWorld, texture, float, vec2, vec3, vec4, mix, smoothstep, select, dot, max, clamp, textureLoad, ivec2, int, sqrt, log2, length } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from '../types.ts';
@@ -63,8 +64,10 @@ export function floorAt(maps: FloorMaps, litter: LitterInput, p: Vec2, dist: Flo
     const grazing = smoothstep(.04, .34, sight.y.abs().div(sight.length().max(.1))).oneMinus();
     const overlap = grazing.mul(smoothstep(3, 12, dist)).mul(smoothstep(75, 120, dist).oneMinus()).toVar();
     // The grazing view closes the gaps inside a tuft only. Leave
-    // the old grey litter exposed between neighbouring colonies.
-    const carpet = cover.mul(smoothstep(.22, .6, coverMap.r));
+    // litter visible between colonies, with broken ground cover in daylight.
+    const daylight = woodFloor.mul(wood).mul(smoothstep(32, 72, dist).oneMinus());
+    const skirt = smoothstep(-.32, .18, patch.add(flakes.mul(.22))).mul(daylight).mul(.76);
+    const carpet = cover.max(skirt).mul(smoothstep(.22, .6, coverMap.r));
     const colonies = carpet.mul(overlap.mul(.72).add(.24)).mul(level.min(1).mul(-.81).add(1)).toVar();
     const sheet = mix(vec3(.084, .121, .041), vec3(.209, .273, .089), patch.add(.5).clamp())
       .mul(flakes.mul(.63).add(1)).toVar();
@@ -161,6 +164,6 @@ export function floorAt(maps: FloorMaps, litter: LitterInput, p: Vec2, dist: Flo
       floor.assign(mix(floor, mix(leaves, sheet, colonies), fade));
       nmOut.assign(mix(nmOut, vec3(flakes, patch, 1).normalize(), fade));
     });
-    return { floor: floor.mul(trunk.mul(-.66).add(1)), nm: nmOut };
+    return { floor: floor.mul(mix(vec3(1), vec3(.62, .57, .48), daylight)).mul(trunk.mul(-.66).add(1)), nm: nmOut };
   } };
 }

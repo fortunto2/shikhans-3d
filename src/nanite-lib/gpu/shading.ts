@@ -31,8 +31,8 @@ export function makeLeafAlphaLod(leafTex: THREE.DataArrayTexture): (a: Float, la
 }
 
 const params = new URLSearchParams(location.search);
-/** What a leaf gives back whatever the light (the many bounces inside a crown). */
-export const LEAF_GLOW = 0.03;
+/** Albedo-scaled bounce inside a crown. The scene can fade it with daylight. */
+export const LEAF_GLOW = uniform(0.03);
 /** Leaf alpha by coverage against a moving dither (`?leafalpha=dither`, the default under TAA) or a cut-out ('a2c'). */
 export const LEAF_DITHER = (params.get('leafalpha') ?? (params.get('taa') === '0' ? 'a2c' : 'dither')) === 'dither';
 /** Coverage scale of the software rasterizer's dithered leaf alpha (`?leafcov=`): matches the hardware leaves' colour. */

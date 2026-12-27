@@ -8,7 +8,7 @@ import { aerial } from './sky/mist.ts';
 import * as THREE from 'three/webgpu';
 import { Fn, If, smoothstep, Loop, uniform, texture, textureLoad, ivec2, vec2, vec3, vec4, float, int, screenUV, screenCoordinate, select, exp, max, length } from 'three/tsl';
 import { ditherAt } from './nanite-lib/index.ts';
-import type { Vec2, Vec3 } from './types.ts';
+import type { Vec2, Vec4 } from './types.ts';
 
 const params = new URLSearchParams(location.search);
 const SAMPLES = 40;
@@ -23,8 +23,8 @@ export class GodRays {
   readonly intensity: number;
   readonly decay: number;
   readonly quad: THREE.QuadMesh;
-  /** The light it adds at `uv` (linear HDR, before the TAA resolve and tone mapping). */
-  readonly at: (uv: Vec2) => Vec3;
+  /** Added RGB and fractional attenuation at `uv` (linear HDR, before the TAA resolve and tone mapping). */
+  readonly at: (uv: Vec2) => Vec4;
   readonly _v = new THREE.Vector3();
   readonly _fwd = new THREE.Vector3();
 
@@ -105,7 +105,7 @@ export class GodRays {
     const tex = texture(this.rt.texture);
     this.at = (uv) => {
       const effects = tex.sample(uv);
-      return effects.rgb.sub(texture(colour, uv).rgb.mul(effects.a.mul(u.rich)));
+      return vec4(effects.rgb, effects.a.mul(u.rich));
     };
   }
 

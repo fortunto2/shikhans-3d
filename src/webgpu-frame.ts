@@ -1,3 +1,4 @@
+import { eyeShade } from './light/wood.ts';
 import { createBugs } from './life/bugs.ts';
 import { fauna } from './life/index.ts';
 import { room } from './room/main.ts';
@@ -5,7 +6,7 @@ import { canopy, glare, lee } from './light/film.ts';
 import { Lee } from './light/lee.ts';
 import { followWind } from './wind/shelter.ts';
 import { updateWind } from './wind/field.ts';
-import { cycle, day, localHour, sunPath } from './sky/hours.ts';
+import { cycle, day, leafBounce, localHour, sunPath } from './sky/hours.ts';
 import { airTime } from './sky/mist.ts';
 // The WebGPU mode's frame (src/webgpu-start.ts): the camera kept over the world, what follows it (clouds, grass,
 // litter, the overlays, fog, the shadow map), the culling, then the scene in two phases (the trees visible last frame,
@@ -16,7 +17,7 @@ import { heightAt, terrainForAltitude } from './terrain.ts';
 import { coverAt } from './valley.ts';
 import { PHASE2_LAYER } from './nanite-lib/index.ts';
 import { partLimbs } from './forest/stems.ts';
-import { leafSight, mipBias } from './nanite-lib/index.ts';
+import { leafSight, LEAF_GLOW, mipBias } from './nanite-lib/index.ts';
 import { viewerPos, detailPos, detailShift } from './planet.ts';
 import { MAX_ALTITUDE, forestRadius } from './placement.ts';
 import type { NaniteForest } from './forest/forest.ts';
@@ -138,6 +139,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     let shade = 0;
     for (const [i, j] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) shade += Math.min(1, coverAt(cx + i, cz + j, 0) / 9) / 5;
     shade *= Math.max(0, 1 - Math.max(0, camera.position.y - gy - 8) / 10);
+    shade = eyeShade(shade, sunPath.value.y);
     canopy.value += (shade - canopy.value) * (demo.ready ? 1 - Math.exp(-dt) : 1);
     // (and in the shade of a hill, for as long as one is near its ground)
     const hidden = lees.update(camera.position, camera.getWorldDirection(ahead), sunPath.value, heightAt) * (1 - THREE.MathUtils.smoothstep(camera.position.y - gy, 60, 220)) * day.value;
@@ -156,6 +158,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     waypoint.update(camera);
     compass.update(camera, controls.walking);
     taa.jitter(camera, size.x, size.y); // (this frame's sub-pixel offset, before anything is culled or drawn)
+    LEAF_GLOW.value = leafBounce();
     mipBias.value = taa.enabled ? res.mipBias() : 0; // (textures for the output's pixels: the TAA upscales)
 
     // view distance: the higher you fly, the further you see (fog thins), up to just inside the terrain's edge
