@@ -396,7 +396,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     auto, tau: forest.u.tau, wind: forest.u.wind, edges: taa, clouds: clouds.group, own: word.own, hold: autoQuality.hold, setScale, maxScale: () => res.maxScale(), setShadows,
   }, !HARNESS);
   if (!chapter) createPage({
-    summit: waypoint.select, look,
+    summit: waypoint.select, look, ready: () => demo.ready, count: TREE_COUNT,
     controls, music, theme, touch: Boolean(touch), harness: HARNESS,
     // (for the counter: what a visitor's card gives, and where the seconds of a slow start went)
     quality: () => {

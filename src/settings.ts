@@ -75,15 +75,18 @@ export function createLook(p: Parts, keep: boolean): Look {
 }
 
 /** The panel's part about the picture. */
-export function createSettings(into: HTMLElement, look: Look, say: (what: string) => void): void {
+export function createSettings(into: HTMLElement, look: Look, say: (what: string) => void) {
   const turn = (part: Partial<Chosen>): void => {
     look.set(part);
     show();
     say(Object.entries(part).map(([k, v]) => `${k} ${v}`).join(' '));
   };
-  const showSeason = choice(into, T.season, [['summer', T.summer], ['autumn', T.autumn]] as const, (v) => {
+  const chooseSeason = (v: 'summer' | 'autumn') => {
     setSeason(v === 'autumn' ? 1 : 0);
     showSeason(v);
+  };
+  const showSeason = choice(into, T.season, [['summer', T.summer], ['autumn', T.autumn]] as const, (v) => {
+    chooseSeason(v);
     say('season ' + v);
   });
   showSeason(AUTUMN >= 0.5 ? 'autumn' : 'summer');
@@ -115,4 +118,5 @@ export function createSettings(into: HTMLElement, look: Look, say: (what: string
     if (document.activeElement !== sharp) sharp.value = String(n.scale);
     now.textContent = `${T.now} ${Math.round(n.scale * 100)} %, ${T.fps} ${fps}.`;
   }, 700);
+  return (autumn: boolean) => chooseSeason(autumn ? 'autumn' : 'summer');
 }

@@ -1,3 +1,4 @@
+import { context, type Call } from './agent/bridge.ts';
 import { trackFloor } from './years/rail.ts';
 import { bindYears } from './years/index.ts';
 import { bindRoom } from './room/main.ts';
@@ -41,7 +42,7 @@ const say: Say = (...a) => (window as unknown as { sda?: Say }).sda?.(...a);
 
 type Numbers = Record<string, number>;
 
-export function createPage({ summit, controls, music, theme, touch, harness, look, quality, steps }: { summit(key: HillKey): void; controls: FlyControls; music: Music; theme: Theme; touch: boolean; harness: boolean; look: Look; quality: () => Numbers; steps: () => Numbers }): void {
+export function createPage({ ready: isReady, count, summit, controls, music, theme, touch, harness, look, quality, steps }: { ready(): boolean; count: number; summit(key: HillKey): void; controls: FlyControls; music: Music; theme: Theme; touch: boolean; harness: boolean; look: Look; quality: () => Numbers; steps: () => Numbers }): void {
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   const modesRow = $('modes'), places = $('places'), set = $('p_set'), tip = $('tip'), menu = createMenu();
   const go = (fly: boolean): void => {
@@ -89,9 +90,9 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
       };
     },
   });
-  createClock($('l_hour'), $('clock'), $('b_hour'), (h) => say('hour_chosen', { placement: String(Math.round(h) % 24) }));
+  const hour = createClock($('l_hour'), $('clock'), $('b_hour'), (h) => say('hour_chosen', { placement: String(Math.round(h) % 24) }));
   bindRoom(controls,menu);
-  createSettings(set, look, (what) => say('setting_changed', { placement: what }));
+  const autumn = createSettings(set, look, (what) => say('setting_changed', { placement: what }));
   const card = createCard(touch, EN);
   put(set, 'h2', T.more);
   const row = put(set, 'div', '', 'row'), sound = button(row, T.sound, () => (music.on = !music.on));
@@ -184,6 +185,18 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
     tabs.set(key, b);
   }
   refresh();
+  if (!harness) {
+    const ctx = context(document, navigator);
+    const load = () => import('./agent/tools.ts').then(({createTools}) => createTools(controls, {
+      ready: () => isReady() && !jumping, hill: () => nearest().key, year: yearKey.year, hour, autumn,
+    }, count, ctx));
+    let pending: ReturnType<typeof load> | undefined;
+    const names = ['valley_state','valley_places','camera_set','camera_fly','film_record','world_set','ride_start','ride_stop'];
+    const valley: Record<string,Call> = Object.fromEntries(names.map(name => [name, async (input?: unknown) =>
+      (await (pending ??= load()))[name](input)]));
+    Object.assign(window,{valley});
+    if (ctx?.registerTool) void (pending = load()).catch(error => console.warn('Valley tools',error));
+  }
   // the same place in another world: the seed goes into the address, so a link shows what its sender saw
   const world = $('world');
   put(world, 'h2', `${T.world} № ${SEED}`);

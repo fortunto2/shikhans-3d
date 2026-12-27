@@ -9,12 +9,12 @@ import { seen, type Sight } from './years/sights.ts';
 
 const text = (h: number): string => `${Math.floor(h) % 24}:${String(Math.floor((h % 1) * 60 + 1e-6)).padStart(2, '0')}`;
 /** A mid-July day here (local time). */
-const HOURS: Record<keyof typeof T.hours, number> = { night: 1, dawn: 5.5, noon: 13.3, gold: evening.hour, sunset: 21.2, dusk: 21.9 };
+export const HOURS: Record<keyof typeof T.hours, number> = { night: 1, dawn: 5.5, noon: 13.3, gold: evening.hour, sunset: 21.2, dusk: 21.9 };
 /** Hours of the running day in a second. */
 const PACE = 0.4;
 
 /** `line`: the panel's own strip, where the slider stands in sight (Rustam, 26 Dec 2026); `box`: behind the door, the named hours. */
-export function createClock(line: HTMLElement, box: HTMLElement, door: HTMLElement, chosen: (hour: number) => void): void {
+export function createClock(line: HTMLElement, box: HTMLElement, door: HTMLElement, chosen: (hour: number) => void) {
   put(box, 'h2', T.hour);
   const now = put(line, 'output');
   const slider = put(line, 'input'), start = Number(new URLSearchParams(location.search).get('hour') ?? NaN);
@@ -58,6 +58,7 @@ export function createClock(line: HTMLElement, box: HTMLElement, door: HTMLEleme
   slider.addEventListener('input', () => (run(false), lay(Number(slider.value))));
   slider.addEventListener('change', () => (slider.blur(), keep())); // (the arrows walk again)
   put(box, 'small', T.hourNote);
+  return (h: number) => { run(false); lay(h); keep(); };
 }
 
 // A notch per reconstruction. Keep the slider responsive while a first
@@ -113,5 +114,10 @@ export function createYears(line:HTMLElement,box:HTMLElement,on:{open():void;yea
   const start=years.indexOf(Number(new URLSearchParams(location.search).get('year')));
   if(start<0 || start===last)display(last);
   else choose(start);
-  return (code:string)=>choose(Math.min(last,Math.max(0,index+(code==='BracketLeft'?-1:1))));
+  const key = (code:string)=>choose(Math.min(last,Math.max(0,index+(code==='BracketLeft'?-1:1))));
+  return Object.assign(key, { async year(y: number) {
+    choose(years.indexOf(y));
+    await coming;
+    if (yearNow !== y) throw Error('Year change failed or was superseded.');
+  }});
 }

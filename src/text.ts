@@ -125,7 +125,7 @@ const RU_TEXT = {
   stages: ['Рельеф, небо и солнце', 'Выращиваем деревья', 'Сажаем лес по снимкам', 'Готовим видеокарту', 'Готово'],
   spots: { meadow: 'Луг с видом на гору', foot: 'У подножия', ribs: 'Скальные рёбра', top: 'Вершина', edge: 'Опушка', wood: 'В лесу', river: 'Река Белая', air: 'С высоты', shore: 'Берег Белой', slope: 'Белые склоны', lake: 'Озеро в карьере', pit: 'Над карьером', field: 'Луг' },
 };
-const EN_TEXT: typeof RU_TEXT = {
+export const EN_TEXT: typeof RU_TEXT = {
   year:'Year', today:'Today', yearsError:'The relief could not load. Select the year to retry.',
   years:[
     'Shakhtau still stands whole, 336 m. Its place is checked on dated satellite pictures, its crest and gullies are read off one old photograph, the far slope is a guess. Below Toratau prisoners of the camp quarried limestone.',
