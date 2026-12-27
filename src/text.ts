@@ -5,7 +5,10 @@ const q = new URLSearchParams(location.search).get('lang');
 export const EN = q ? q === 'en' : !navigator.languages.some((l) => /^(ru|ba|tt|uk|be|kk)/.test(l));
 const RU_TEXT = {
   year:'Год', today:'Сегодня', yearsError:'Не удалось загрузить рельеф. Выберите год ещё раз.',
+  ages:['293 млн лет назад','20 тыс. лет назад'], agesShort:['293 млн','20 тыс.'], swim:'Плыть',
   years:[
+    'Риф Торатау строили мшанки и тубифитесы, мелкие обитатели дна. Вдали плывёт родственник геликоприона. Уровень воды, очертания гор, свет, цвета, размеры и движения придуманы.',
+    'В холодной степи жили мамонты. Место и состав стада, облик зверей, растения, свет и снег придуманы.',
     'Шахтау ещё целая, 336 м. Место горы выверено по датированным спутниковым снимкам, гребень и овраги прочитаны с одной старой фотографии, дальний склон предположение. У подножия Торатау заключённые лагеря добывали известняк.',
     'В 1962 году от Шахтау провели вторую канатную дорогу.',
     'Третья линия канатной дороги заработала в 1967 году.',
@@ -27,9 +30,13 @@ const RU_TEXT = {
     lake:['Озеро','Гора стояла прямо над этой водой.'],
     kushtau:['Куштау','Куштау, памятник природы с 2020 года.'],
     stairs:['Лестница','697 ступеней, 412 метров в длину, открыта 1 мая 2023 года.'],
+    reef:['Живой риф','Торатау был холмом на дне тёплого моря. Его строили мшанки и тубифитесы, кораллов почти не было.'],
+    slope:['Склон рифа','Такие холмы стояли цепью у края глубокого моря. Глубина и цвета придуманы.'],
+    herd:['Мамонты','Мамонты и сайгаки жили на Южном Урале. Место стада и путь придуманы.'],
+    frost:['Расколотый известняк','Так известняк мог расколоть мороз. Глыбы нарисованы по догадке.'],
   },
   tales:{ // (one line on arrival; what is a legend is called one. Sources: the geopark's history pages, the Bashkir encyclopedia)
-    toratau:{meadow:'Торатау значит «гора-крепость». В легенде это упавший конь Ашака, который гнался за Агидель.',foot:'У подножия веками собирались на йыйын и сабантуй.',ribs:'Эти рёбра сложены из остатков водорослей, мшанок и губок, живших в море почти 300 миллионов лет назад.',top:'Святилище на вершине появилось больше двух тысяч лет назад. Археологи нашли его в 1951 году.',river:'Белая по-башкирски Агидель. В легенде это девушка, которую отец превратил в реку, чтобы спасти от Ашака.',air:'Торатау, Шахтау, Куштау и Юрактау: четыре рифа, стоявшие цепью у края древнего моря.'},
+    toratau:{meadow:'Торатау значит «гора-крепость». В легенде это упавший конь Ашака, который гнался за Агидель.',foot:'У подножия веками собирались на йыйын и сабантуй.',ribs:'Эти рёбра сложены из остатков мшанок и тубифитесов, живших в море почти 300 миллионов лет назад.',top:'Святилище на вершине появилось больше двух тысяч лет назад. Археологи нашли его в 1951 году.',river:'Белая по-башкирски Агидель. В легенде это девушка, которую отец превратил в реку, чтобы спасти от Ашака.',air:'Торатау, Шахтау, Куштау и Юрактау: четыре рифа, стоявшие цепью у края древнего моря.'},
     kushtau:{shore:'В легенде Куштау — сокол Ашака с раскрытыми крыльями.',slope:'В округе Куштау пасли скот ещё в бронзовом веке.',top:'Куштау хотели разрабатывать, как Шахтау. С 2020 года это памятник природы.',air:'Куштау: двойной хребет длиной около четырёх километров, самый лесистый из четырёх.'},
     shakhtau:{lake:'До карьера здесь стояла гора. В легенде Шахтау — сам Ашак, ставший камнем.',pit:'Из этой горы делали соду: с 1951 года известняк шёл на завод по канатной дороге.',field:'До карьера на северных склонах росли дуб и клён, а на скалах степная вишня.',air:'До карьера здесь стояла гора длиной больше километра, с вершиной 336 метров над уровнем моря.'},
     yuraktau:{meadow:'В конце 1707 года у подножия Юрактау десять дней шёл бой: восставшие разбили полк Хохлова, из него прорвались 370 человек.',top:'В первые века нашей эры на вершине Юрактау был дозорный пост.',air:'Юрактау значит «гора-сердце». В одной из легенд это сердце Ашака, брошенное вслед Агидель.'},
@@ -96,6 +103,7 @@ const RU_TEXT = {
     glider: 'Влево и вправо: крен, вперёд: быстрее, Ctrl: снижаться. Где сядете, там и пойдёте пешком.',
     sup: 'Вперёд: грести, влево и вправо: поворот. Отпустите всё, и понесёт течением.',
     ufo: 'Пробел и Ctrl: выше и ниже. Вперёд и назад: ход, Shift: быстрее.',
+    swim: 'Плывите туда, куда смотрите. Пробел: всплывать, C: глубже, Shift: быстрее. «Доска» поднимет на поверхность.',
   },
   guidanceTouch: {
     bike: 'Слева: педали, руль и тормоз.',
@@ -103,6 +111,7 @@ const RU_TEXT = {
     glider: 'Слева: крен и скорость. Справа «вниз»: снижаться. Где сядете, там и пойдёте пешком.',
     sup: 'Слева: грести и поворачивать. Отпустите, и понесёт течением.',
     ufo: 'Слева: ход. Справа: выше, ниже и быстрее.',
+    swim: 'Слева: плыть, пальцем по картинке: смотреть. Справа: выше, ниже и быстрее. «Доска» поднимет на поверхность.',
   },
   modes: { bike: 'Велосипед', horse: 'Лошадь', glider: 'Дельтаплан', sup: 'Доска', ufo: 'НЛО' },
   play: 'Игра · Песнь шиханов', quest: 'Или сыграйте главу: третий век, городище на вершине Торатау, ворота надо удержать до рассвета. От четырёх до семи минут, история придумана.',
@@ -127,7 +136,10 @@ const RU_TEXT = {
 };
 const EN_TEXT: typeof RU_TEXT = {
   year:'Year', today:'Today', yearsError:'The relief could not load. Select the year to retry.',
+  ages:['293 million years ago','20,000 years ago'], agesShort:['293 Ma','20 ka'], swim:'Swim',
   years:[
+    'Bryozoans and Tubiphytes, small dwellers of the sea floor, built Toratau. A relative of Helicoprion swims far off. Sea level, hill shapes, light, colours, sizes and movement are invented.',
+    'Mammoths lived on the cold steppe. The herd, its place, the look of the animals, the plants, the light and the snow are invented.',
     'Shakhtau still stands whole, 336 m. Its place is checked on dated satellite pictures, its crest and gullies are read off one old photograph, the far slope is a guess. Below Toratau prisoners of the camp quarried limestone.',
     'A second ropeway opened at Shakhtau in 1962.',
     'The third ropeway line began operating in 1967.',
@@ -149,9 +161,13 @@ const EN_TEXT: typeof RU_TEXT = {
     lake:['The lake','The hill stood right above this water.'],
     kushtau:['Kushtau','Kushtau, a protected natural monument since 2020.'],
     stairs:['The stairs','697 steps, 412 metres long, opened on 1 May 2023.'],
+    reef:['Living reef','Toratau was a mound on the floor of a warm sea, built by bryozoans and Tubiphytes; corals were rare.'],
+    slope:['Reef slope','Such mounds stood in a chain at the edge of a deep sea. The depth and the colours are invented.'],
+    herd:['Mammoths','Mammoths and saiga lived in the southern Urals. This herd and its path are invented.'],
+    frost:['Split limestone','Frost may have split the limestone like this. The blocks are a guess.'],
   },
   tales:{
-    toratau:{meadow:'Toratau means "fortress mountain". In the legend it is the fallen horse of Ashak, who chased Agidel.',foot:'For centuries people met below this hill for assemblies and the Sabantuy festival.',ribs:'These ribs are the remains of algae, bryozoans and sponges that lived in a sea almost 300 million years ago.',top:'There was a sanctuary on the top more than two thousand years ago. Archaeologists found it in 1951.',river:'In Bashkir the Belaya is Agidel. In the legend she is a girl whose father turned her into a river to save her from Ashak.',air:'Toratau, Shakhtau, Kushtau and Yuraktau: four reefs that stood in a chain at the edge of an ancient sea.'},
+    toratau:{meadow:'Toratau means "fortress mountain". In the legend it is the fallen horse of Ashak, who chased Agidel.',foot:'For centuries people met below this hill for assemblies and the Sabantuy festival.',ribs:'These ribs are the remains of bryozoans and Tubiphytes that lived in a sea almost 300 million years ago.',top:'There was a sanctuary on the top more than two thousand years ago. Archaeologists found it in 1951.',river:'In Bashkir the Belaya is Agidel. In the legend she is a girl whose father turned her into a river to save her from Ashak.',air:'Toratau, Shakhtau, Kushtau and Yuraktau: four reefs that stood in a chain at the edge of an ancient sea.'},
     kushtau:{shore:'In the legend Kushtau is the falcon of Ashak with its wings spread.',slope:'Herds grazed around Kushtau as early as the Bronze Age.',top:'Kushtau was to be quarried like Shakhtau. Since 2020 it is a protected natural monument.',air:'Kushtau: a double ridge about four kilometres long, the most wooded of the four.'},
     shakhtau:{lake:'A hill stood here before the quarry. In the legend Shakhtau is Ashak himself, turned to stone.',pit:'This hill was made into soda: from 1951 its limestone went to the works by ropeway.',field:'Before the quarry, oak and maple grew on the northern slopes and steppe cherry on the rocks.',air:'Before the quarry a hill more than a kilometre long stood here, its summit 336 metres above sea level.'},
     yuraktau:{meadow:'Late in 1707 a battle went on below Yuraktau for ten days: rebels routed the regiment of Khokhlov, and only 370 of its men got through.',top:'In the first centuries AD there was a lookout on the top of Yuraktau.',air:'Yuraktau means "heart mountain". In one legend it is the heart of Ashak, thrown after Agidel.'},
@@ -218,6 +234,7 @@ const EN_TEXT: typeof RU_TEXT = {
     glider: 'Left and right: bank, forward: faster, Ctrl: descend. Where you land you walk on.',
     sup: 'Forward: paddle, left and right: turn. Let go and the current carries you.',
     ufo: 'Space and Ctrl: higher and lower. Forward and back: move, Shift: faster.',
+    swim: 'Swim where you look. Space: up, C: deeper, Shift: faster. “Board” takes you to the surface.',
   },
   guidanceTouch: {
     bike: 'Left: pedal, steer and brake.',
@@ -225,6 +242,7 @@ const EN_TEXT: typeof RU_TEXT = {
     glider: 'Left: bank and speed. Right, down: descend. Where you land you walk on.',
     sup: 'Left: paddle and turn. Let go and the current carries you.',
     ufo: 'Left: move. Right: higher, lower and faster.',
+    swim: 'Left: swim, drag the picture: look. Right: up, down and faster. “Board” takes you to the surface.',
   },
   modes: { bike: 'Bicycle', horse: 'Horse', glider: 'Hang glider', sup: 'Board', ufo: 'UFO' },
   play: 'Game · Song of the Shihans', quest: 'Or play a chapter: the third century, a hillfort on top of Toratau, and its gate to hold until dawn. Four to seven minutes; the story is invented.',

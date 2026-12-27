@@ -1,4 +1,6 @@
 import { eyeShade } from './light/wood.ts';
+import { resolveEdges } from './sea/edge.ts';
+import { pastFrame } from './sea/frame.ts';
 import { createBugs } from './life/bugs.ts';
 import { fauna } from './life/index.ts';
 import { room } from './room/main.ts';
@@ -93,10 +95,22 @@ export function createFrame(c: FrameContext): (dt: number) => void {
   const capturedSun = c.lighting.sunDir.clone();
   const lees = new Lee();
   let time = 0;
-  const together = c.chapter ? null : room(controls, scene, music, c.prepare).frame;
+  const valley = c.chapter ? null : room(controls, scene, music, c.prepare), together = valley?.frame;
   const sounds = rideSounds(controls,music);
   const bugs = createBugs(c);
   const animals = fauna(c);
+  let spatial:ReturnType<typeof resolveEdges>|undefined;
+  const past=c.chapter ? null : pastFrame(controls,(world,eye)=>{
+    spatial??=resolveEdges(renderer,sceneRT);
+    renderer.setRenderTarget(sceneRT);
+    renderer.setMRT(sceneMRT);
+    eye.layers.set(0);
+    renderer.render(world,eye);
+    renderer.setRenderTarget(null);
+    renderer.setMRT(null);
+    spatial.render();
+    taa.reset=true;
+  },c.prepare);
   return function frame(dt: number): void {
     fitToWindow();
     time += dt;
@@ -106,6 +120,12 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     const sway = forest.u.wind.value * THREE.MathUtils.smoothstep(c.lighting.sunDir.y, 0.32, 0.75);
     fleckDrift.value.set(0.12 * Math.sin(1.1*time) + 0.04 * Math.sin(2.97*time), 0.05 * Math.cos(1.1*time)).multiplyScalar(sway);
     touch?.update();
+    if (past?.(dt, time)) {
+      // (the eye is out of the wood; the others hear where one went)
+      renderer.toneMappingExposure = 0.98 * cycle.exposure;
+      if (demo.ready) valley?.away(dt);
+      return;
+    }
     if (together) {
       controls.update(dt);
       if (demo.ready) together(dt);

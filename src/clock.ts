@@ -1,6 +1,6 @@
 // The hour of the day: the door that shows it, and behind it a slider, the day's good hours and a day that runs by itself
 // (src/sky/hours.ts moves the sun, the moon and the sky).
-import { setYear, yearNow, years, today } from './years/index.ts';
+import { setYear, yearNow, timeline, today } from './years/index.ts';
 import { button, put } from './menu.ts';
 import { evening } from './sky/solar.ts';
 import { setHour } from './sky/hours.ts';
@@ -63,10 +63,11 @@ export function createClock(line: HTMLElement, box: HTMLElement, door: HTMLEleme
 // A notch per reconstruction. Keep the slider responsive while a first
 // request is in flight, including a drag back to the untouched landscape.
 export function createYears(line:HTMLElement,box:HTMLElement,on:{open():void;year(year:number):void;see(name:Sight):()=>void}) {
+  // (one width for every year: a label that grows pushes the track from under the finger, and the next move chose the reef)
   const label=put(line,'output');
-  Object.assign(label.style,{minWidth:'4ch',fontVariantNumeric:'tabular-nums'});
-  const slider=put(line,'input'),last=years.length-1;
-  Object.assign(slider,{type:'range',min:'0',max:String(last),step:'1'});
+  Object.assign(label.style,{minWidth:'7ch',fontVariantNumeric:'tabular-nums'});
+  const slider=put(line,'input'),last=timeline.length-3, at=(i:number)=>timeline[i+2];
+  Object.assign(slider,{type:'range',min:'-2',max:String(last),step:'1'});
   slider.setAttribute('aria-label',T.year);
   const reset=button(line,T.today,()=>choose(last));
   const fact=put(box,'small');
@@ -78,15 +79,16 @@ export function createYears(line:HTMLElement,box:HTMLElement,on:{open():void;yea
   let index=last, coming:Promise<unknown>=Promise.resolve();
   function display(i:number) {
     index=i;
-    const now=years[i]===today;
+    const now=at(i)===today;
     slider.value=String(i);
-    slider.setAttribute('aria-valuetext',now?T.today:String(years[i]));
-    label.textContent=now?T.year:String(years[i]);
+    const title=i<0?T.ages[i+2]:String(at(i));
+    slider.setAttribute('aria-valuetext',now?T.today:title);
+    label.textContent=now?T.year:i<0?T.agesShort[i+2]:title;
     reset.setAttribute('aria-pressed',String(now));
-    fact.textContent=T.years[i];
+    fact.textContent=(i<0?title+'. ':'')+T.years[i+2];
     ways.replaceChildren();
     // (the ground of that year first, then the way there: on a slow line one stood on today's relief)
-    for(const name of seen[years[i]]??[])button(ways,T.sights[name][0],()=>{
+    for(const name of seen[at(i)]??[])button(ways,T.sights[name][0],()=>{
       const go=on.see(name);
       void coming.then(()=>index===i && go());
     });
@@ -94,24 +96,24 @@ export function createYears(line:HTMLElement,box:HTMLElement,on:{open():void;yea
   function keep(i:number) {
     const url=new URL(location.href);
     if(i===last)url.searchParams.delete('year');
-    else url.searchParams.set('year',String(years[i]));
+    else url.searchParams.set('year',String(at(i)));
     history.replaceState(history.state,'',url);
   }
   function choose(i:number) {
     display(i);
     keep(i);
-    coming=setYear(years[i]).catch(error=>{
+    coming=setYear(at(i)).catch(error=>{
       if(i!==index)return;
-      display(years.indexOf(yearNow));
+      display(timeline.indexOf(yearNow)-2);
       keep(index);
       fact.textContent=T.yearsError;
       console.warn('Historical survey',error);
     });
   }
   slider.addEventListener('input',()=>{on.open();choose(Number(slider.value));}); // (what is known of the year, and its places, stand above the strip)
-  slider.addEventListener('change',()=>(slider.blur(),on.year(years[index])));
-  const start=years.indexOf(Number(new URLSearchParams(location.search).get('year')));
-  if(start<0 || start===last)display(last);
+  slider.addEventListener('change',()=>(slider.blur(),on.year(at(index))));
+  const start=timeline.indexOf(Number(new URLSearchParams(location.search).get('year')))-2;
+  if(start< -2 || start===last)display(last);
   else choose(start);
-  return (code:string)=>choose(Math.min(last,Math.max(0,index+(code==='BracketLeft'?-1:1))));
+  return (code:string)=>choose(Math.min(last,Math.max(-2,index+(code==='BracketLeft'?-1:1))));
 }

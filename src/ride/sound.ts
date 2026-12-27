@@ -1,4 +1,5 @@
-import { yearNow } from '../years/index.ts';
+import { tide, yearNow } from '../years/index.ts';
+import { level } from '../sea/bed.ts';
 import { listener } from '../sound/listener.ts';
 import type { FlyControls } from '../controls.ts';
 import type { Music } from '../music.ts';
@@ -10,7 +11,7 @@ import { wet } from './controller.ts';
 export function rideSounds(c: FlyControls, music: Music) {
   if (music.valley) {
     const engine = music.valley;
-    engine.bind(listener(c, () => ({ year: yearNow })));
+    engine.bind(listener(c, () => ({ year: yearNow, tide, depth: level() - c.camera.position.y })));
     if (c.rides) c.rides.onShot = () => engine.event('shot', -c.yaw * 180 / Math.PI);
     return (_dt: number) => engine.frame();
   }

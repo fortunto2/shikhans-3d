@@ -1,3 +1,4 @@
+import { ancient } from '../years/index.ts';
 import type { FlyControls } from '../controls.ts';
 import { sites } from './sites.ts';
 import { wet } from '../ride/controller.ts';
@@ -34,6 +35,7 @@ export function camp(c:FlyControls,people:Map<number,Peer>){
     wave=0;
   }
   function sit(site?:Seat){
+    if(ancient()) return; // (no fires there yet)
     if(!site && seat) return stand();
     const pos=c.camera.position;
     const dist=(s:Seat)=>Math.hypot(s.x-pos.x,s.z-pos.z);
@@ -49,6 +51,7 @@ export function camp(c:FlyControls,people:Map<number,Peer>){
     }
   }
   function meet(p:Peer){
+    if(ancient()) return;
     const [kind,u,v,h,a]=p.row;
     for(const off of [0,.32,-.32,.68,-.68,1,-1,1.4,-1.4,2,-2,Math.PI]){
       const x=u-5*Math.sin(a+off), z=v-5*Math.cos(a+off);

@@ -4,6 +4,7 @@ import { guardPipelines } from './pipeline-guard.ts';
 import { startMarks } from './marks.ts';
 import { shelf, sweep as sweepShelf } from './kept.ts';
 import { sceneDrawn } from './jump.ts';
+import { ancient } from './years/index.ts';
 import { daySweep } from './sky/sweep.ts';
 import { horizonReady } from './sky/horizon.ts';
 import { film } from './light/film.ts';
@@ -443,6 +444,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
       if (bound) inFlight--;
     });
     if (!fixedBudget && !auto.tuning) auto.budget = budgetFor(refreshRate(), share);
+    auto.away = ancient();
     autoQuality.step(dt);
     prepassTrial.step(now);
     zoomLog.frame(now, dt);

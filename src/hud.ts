@@ -21,6 +21,7 @@ export interface AutoQuality {
   maxTau: number;
   remember?: string; // (the storage key for where auto quality settled; unset: it starts at full quality every time)
   holding?: boolean; // (Profile GPU: off, but the low-end tiers stay)
+  away?: boolean; // (an ancient world is drawn: its cheap frames say nothing about the valley's, nothing is learned or changed)
   tuning?: boolean; // (a probe set its own budget: it stays)
   prepassWait?: string; // (why the leaf prepass trial isn't running now: src/prepass-trial.ts, for --probe=gpuqueue)
   tier?: number; // past its limit: what has been given up (src/auto-quality.ts)

@@ -45,7 +45,7 @@ export interface StartAt {
  * Returns the per-frame call.
  */
 export function createRemember(
-  auto: { on: boolean; remember?: string; maxTau: number },
+  auto: { on: boolean; away?: boolean; remember?: string; maxTau: number },
   tau: { value: number },
   o: { start(to: StartAt): void; current(): { tier: number; scale: number; tau: number }; still(now: number): boolean; first(): StartAt | null },
 ): (now: number) => void {
@@ -63,7 +63,7 @@ export function createRemember(
         else if (s) o.start({ ...s, lite: false });
         return;
       }
-      if (!key || !auto.on || now - lastSave < 5000 || !o.still(now)) return;
+      if (!key || !auto.on || auto.away || now - lastSave < 5000 || !o.still(now)) return;
       lastSave = now;
       localStorage.setItem(key, JSON.stringify(o.current()));
     } catch {

@@ -3,6 +3,7 @@ import { EN,T } from '../text.ts';
 import type { FlyControls } from '../controls.ts';
 import type { camp } from './camp.ts';
 import { sites } from './sites.ts';
+import { ancient } from '../years/index.ts';
 import { today,type Valley } from './wire.ts';
 import { names } from './names.ts';
 
@@ -36,7 +37,7 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,actions:ReturnType<type
   places.style.marginBottom='12px';
   const alone=button(box,T.alone,toggle);
   window.addEventListener('keydown',e=>{
-    if(e.ctrlKey || e.metaKey || e.altKey || !['KeyC','KeyG'].includes(e.code)) return;
+    if(e.ctrlKey || e.metaKey || e.altKey || !['KeyC','KeyG'].includes(e.code) || ancient()) return; // (C is "down" to a diver)
     e.stopImmediatePropagation();
     e.preventDefault();
     if(e.repeat) return;

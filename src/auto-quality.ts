@@ -355,7 +355,7 @@ export function createAutoQuality(
     return paced > display * BEHIND && (auto.mainMs ?? 0) < display * 0.5 ? (auto.budget * paced) / display : 0;
   };
   let behindLogged = 0, underRead = 1, underAt2 = 0, behindSince = 0;
-  let queuedSince = 0, upBlocked = false;
+  let queuedSince = 0, upBlocked = false, wasAway: boolean | undefined;
   const BEHIND_LEARN = 3000, LEARN_AFTER = 20000, SUSTAIN = 1500;
   // (the under-read factor's excess halves in this long, ms)
   const UNDER_HALF = 180000;
@@ -366,11 +366,21 @@ export function createAutoQuality(
     // (a preset or a manual tau: they're auto quality's to give up; Profile GPU only holds it still, and measures what's on)
     if (!auto.on && !auto.holding && tier > 0) setTierTo(0);
     if (auto.on && !saved && tau.value < minTau()) tau.value = minTau(); // (switched on from a finer preset)
+    if (auto.away !== wasAway) { // (into an ancient world or back: neither side's times count for the other)
+      wasAway = auto.away;
+      restart(); // (the page's cover still shows the other side for a frame or two)
+      auto.forget?.();
+      paces.length = 0;
+      auto.frameMs = 0;
+      auto.busy = false;
+      underAt = now;
+      behindSince = queuedSince = 0;
+    }
     // frame time, always: under 20 fps it lowers the quality whatever the GPU timings say (a Mac's readback stalled
     // after two steps and left it at 6 fps with tau 1.69); without timestamp queries it's the only signal (vs 60 fps)
     auto.frameMs = auto.frameMs ? auto.frameMs * 0.95 + dt * 50 : dt * 1000;
     const timed = gpuBackend(renderer).trackTimestamp;
-    if (auto.on && (!timed || auto.frameMs > 50)) step(auto.frameMs / (zoomState ? ZOOM_FLOOR : timed ? 50 : 16.7), false);
+    if (auto.on && !auto.away && (!timed || auto.frameMs > 50)) step(auto.frameMs / (zoomState ? ZOOM_FLOOR : timed ? 50 : 16.7), false);
     if (!timed) return;
     trimPaces(now);
     paces.push([now, dt * 1000]);
@@ -390,6 +400,7 @@ export function createAutoQuality(
       auto.renderMs = ease(auto.renderMs, r);
       auto.computeMs = ease(auto.computeMs, c || 0);
       auto.onSample?.(r, c || 0);
+      if (auto.away) return;
       const t = performance.now();
       recent.push([t, g]);
       while (recent.length && recent[0][0] < t - 3000) recent.shift();
