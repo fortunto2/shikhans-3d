@@ -18,6 +18,7 @@ place = [
   { glob = "data/*", who = "npm run data, npm run data:list", whose = "tool", ext = [".mjs", ".json"] },
   { glob = "desktop/**", who = "cargo: the program that carries the page (desktop/NOTES.md)", whose = "engine" },
   { glob = "docs/engine-notes.md", who = "agents and people: how the renderer works (CLAUDE.md)", whose = "docs" },
+  { glob = "docs/agent-camera.md", who = "agents and people: filming the valley through window.valley", whose = "docs" },
   { glob = "docs/*.jpg", who = "README.md", whose = "docs" },
   { glob = "land/*", who = "a person: the programs that make the land's data", whose = "tool" },
   { glob = "public/**", who = "the page: stars, people of the game, the sound engine, credits", whose = "engine" },

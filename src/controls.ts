@@ -15,6 +15,7 @@ const ZOOM_SECONDS = Number(new URLSearchParams(location.search).get('zoomms') ?
 const ARROWS: Record<string, string> = { ArrowUp: 'KeyW', ArrowDown: 'KeyS', ArrowLeft: 'KeyA', ArrowRight: 'KeyD', KeyQ: 'ControlLeft', KeyC: 'ControlLeft', KeyE: 'Space' };
 
 export class FlyControls {
+  flight?: { update(): void; drawn(): void; stop(): void };
   rides?: import('./ride/controller.ts').Rides;
   readonly camera: THREE.PerspectiveCamera;
   readonly dom: HTMLElement;
@@ -239,6 +240,18 @@ export class FlyControls {
     if (this.zoomTarget !== this.zoomGoal) [this.zoomFrom, this.zoomGoal, this.zoomT] = [this.zoom, this.zoomTarget, 0];
     this.zoomT = Math.min(1, this.zoomT + dt / ZOOM_SECONDS);
     this.zoom = this.zoomT < 1 ? this.zoomFrom + (this.zoomGoal - this.zoomFrom) * (1 - (1 - this.zoomT) ** 3) : this.zoomGoal;
+    this.applyZoom();
+  }
+
+  setFov(degrees: number): void {
+    const half = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(degrees, 1, this.baseFov)) / 2;
+    const zoom = Math.tan(THREE.MathUtils.degToRad(this.baseFov) / 2) / Math.tan(half);
+    this.zoom = this.zoomGoal = this.zoomTarget = THREE.MathUtils.clamp(zoom, 1, this.zoomMax);
+    this.zoomT = 1;
+    this.applyZoom();
+  }
+
+  private applyZoom(): void {
     this.camera.userData.zoom = this.zoom;
     const fov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(this.baseFov) / 2) / this.zoom));
     if (Math.abs(fov - this.camera.fov) > 1e-6) {

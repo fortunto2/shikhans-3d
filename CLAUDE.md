@@ -26,6 +26,7 @@ Useful addresses: `?hill=toratau|shakhtau|kushtau|yuraktau&hour=6.6&year=1949&se
 |---|---|
 | `docs/engine-notes.md` | how the renderer works and the mistakes already made with it, by its first author. Long: search it, do not read it whole |
 | `tools/AGENTS.md` | the harness: views, probes, A/B, flicker and popping tests |
+| `docs/agent-camera.md` | the page as eight tools for an agent: camera, flights, a film, year and hour (`src/agent/`) |
 | `README.md` table "What is where" | the folders of `src/` |
 | `src/webgpu-start.ts` → `src/webgpu-frame.ts` | how the page starts, what one frame does |
 | `src/nanite-lib/` | the cluster renderer; imports nothing from the rest (`tools/check-lib.ts` checks it) |

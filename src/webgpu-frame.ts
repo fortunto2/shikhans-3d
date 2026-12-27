@@ -107,10 +107,11 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     fleckDrift.value.set(0.12 * Math.sin(1.1*time) + 0.04 * Math.sin(2.97*time), 0.05 * Math.cos(1.1*time)).multiplyScalar(sway);
     touch?.update();
     if (together) {
-      controls.update(dt);
+      if (controls.flight) controls.flight.update();
+      else controls.update(dt);
       if (demo.ready) together(dt);
       partLimbs(camera.position,controls.eye,controls.walking);
-      controls.follow(dt);
+      if (!controls.flight) controls.follow(dt);
     }
     if (controls.cut) {
       controls.cut = false;
@@ -209,5 +210,6 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     taa.resolve(camera, camera.position);
     renderer.setRenderTarget(null);
     output.render();
+    controls.flight?.drawn();
   };
 }
