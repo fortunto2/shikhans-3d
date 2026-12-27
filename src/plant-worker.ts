@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 // A startup batch or a persistent worker for the next part of the valley.
 import { packTile } from './nanite-lib/gpu/plant-record.ts';
 import { densityFor, plantTile, tryBush, tryTree, type PlantConfig, type TilePlants } from './planting.ts';
@@ -63,7 +64,9 @@ scope.onmessage = async ({ data }) => {
       config = cfg;
     }
     for (const t of typeof data === 'number' ? [data] : data.tiles) {
+      const endPlantTile = audit?.begin('geometry', 'plant tile');
       const r = plantTile(config, t);
+      endPlantTile?.();
       r.trees = owned(r.trees);
       r.bushes = owned(r.bushes);
       // A stream still needs the floats to calculate each replacement's
@@ -76,7 +79,10 @@ scope.onmessage = async ({ data }) => {
     if (typeof data !== 'number' && data.far) {
       // (without the file the distance is bald, as it was, and the page starts all the same)
       try {
-        const file = await grab(data.far.url).then(r => r.arrayBuffer()).then(unpack), wood = readFarWood(new Uint8Array(file), keys, centre, config, data.far.every);
+        const file = await grab(data.far.url).then(r => r.arrayBuffer()).then(unpack);
+        const end = audit?.begin("parse","far wood");
+        const wood = readFarWood(new Uint8Array(file), keys, centre, config, data.far.every);
+        end?.();
         const far = data.compact ? packTile(wood.data) : wood.data;
         scope.postMessage({ far, squares: wood.squares }, [far.buffer]);
       } catch (err) { console.warn('Far wood', err); }

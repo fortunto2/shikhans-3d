@@ -1,3 +1,4 @@
+import '../startup-audit.ts';
 // The impostor atlas's coverage-preserving alpha scales (atlas.ts, impostorCoverage) off the main thread: per tile
 // and mip level, the alpha scale that keeps the full-size tile's fraction of texels above the cut-off.
 import { select } from '../alpha.ts';

@@ -1,3 +1,4 @@
+import './nanite-lib/startup-audit.ts';
 // Reproject an 800 m band into the visit's lattice. Only one source survey
 // is decoded at a time. The page asks for the next band after uploading this one.
 import { autumnAt, fallOf } from './autumn-cpu.ts';

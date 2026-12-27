@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 // WGSL allows 8192 bytes of module-wide (`private`) variables and as many again in a function. three declares every variable of a
 // fragment shader module-wide; Chrome lets that pass, Safari refuses the shader: the hill's ground (11.7 KB) was not drawn on an
 // iPhone at all, the trees stood in the sky. What is over the line moves into main(), the only function that reads it.
@@ -29,12 +30,16 @@ const waiting: (() => void)[] = [];
 export const written: { name: string; ms: number }[] = [];
 if (import.meta.env?.DEV) Object.assign(self, { __written: written }); // (forest/shaderlist.py)
 async function inLine<T>(name: string, job: () => Promise<T>): Promise<T> {
+  const queued = audit?.begin('shaderQueue', name);
   if (building >= AT_ONCE) await new Promise<void>((go) => waiting.push(go));
   else building++;
+  queued?.();
+  const writtenEnd = audit?.begin('shaderBuild', name);
   const from = performance.now();
   try {
     return await job();
   } finally {
+    writtenEnd?.();
     written.push({ name, ms: performance.now() - from });
     const next = waiting.shift(); // (it takes this one's place)
     if (next) next();

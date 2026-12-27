@@ -1,3 +1,4 @@
+import { audit } from '../nanite-lib/startup-audit.ts';
 // One read-only buffer shared by the floor and grass compute. The near
 // material has no spare samplers. See land/fields.py for the byte layout.
 import { StorageBufferAttribute } from 'three/webgpu';
@@ -24,6 +25,7 @@ const wheat = new Uint8Array(N*N/8);
 
 // (Node's tests read the rules without a page: nothing to download from)
 export const fieldsReady = typeof document === 'undefined' ? Promise.resolve() : grab('./valley/fields.bin').then(async response => {
+  const endFieldsStream = audit?.begin('decode', 'fields stream');
   const stream = response.body!.pipeThrough(new DecompressionStream('gzip'));
   const reader = stream.getReader(), whole = new Uint8Array(fileWords*4);
   let offset = 0;
@@ -34,7 +36,10 @@ export const fieldsReady = typeof document === 'undefined' ? Promise.resolve() :
     offset += value.length;
   }
   if (offset !== whole.length) throw new Error('Unexpected field atlas size');
+  endFieldsStream?.();
+  const endFieldsGrid = audit?.begin('parse', 'fields grid');
   fill(whole);
+  endFieldsGrid?.();
 }).catch((e: unknown) => {
   // (fields are decoration: without them the plain stays wild meadow, and the page goes on)
   console.warn('No fields:', e);

@@ -1,3 +1,4 @@
+import { audit } from '../nanite-lib/startup-audit.ts';
 // The hill's limestone, scree and turf up close: seeded tiles laid from three sides over the relief,
 // at two sizes, so they hold from arm's length to a kilometre (the mips fade them by the size of a pixel, not by distance).
 import * as THREE from 'three/webgpu';
@@ -39,6 +40,8 @@ tiles.anisotropy = 4;
 let ready: () => void, failed: (e: unknown) => void;
 export const stoneReady = new Promise<void>((resolve, reject) => { ready = resolve; failed = reject; });
 export function loadStone(renderer: THREE.WebGPURenderer, seed: number): void {
+  const end = audit?.begin('texture','far stone');
+  if (end) stoneReady.then(() => end(), () => end('failed'));
   renderer.initTexture(tiles);
   forgeFar(gpuBackend(renderer).device, gpuTexture(renderer, tiles), seed).then(() => ready(), failed);
 }

@@ -1,3 +1,4 @@
+import '../nanite-lib/startup-audit.ts';
 import { grab } from '../grab.ts';
 import { mound, parachute } from './burrow.ts';
 import { board, fossil, beeTree, bear } from './props.ts';

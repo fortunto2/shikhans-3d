@@ -1,3 +1,4 @@
+import '../nanite-lib/startup-audit.ts';
 import { mulberry32 } from '../noise.ts';
 
 // One 56 cm spruce spray. Paint the woody axis first, then the needles

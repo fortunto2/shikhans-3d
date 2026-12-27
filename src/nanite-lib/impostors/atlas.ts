@@ -1,3 +1,4 @@
+import { audit } from '../startup-audit.ts';
 // Far-field trees: one camera-facing quad per tree, textured from an atlas baked at startup.
 //
 // Beyond ~1 km a tree is a handful of pixels tall, yet even its coarsest cluster cut costs two 128-triangle cluster
@@ -263,7 +264,9 @@ export function bakeImpostors(renderer: THREE.WebGPURenderer, atlas: ImpostorAtl
   if (once)
     for (const target of [rt, rtN]) {
       target.texture.generateMipmaps = true;
+      const endAtlasMipChain = audit?.begin('texture', 'atlas mip chain');
       fillMipmaps(renderer, target.texture);
+      endAtlasMipChain?.();
     }
   for (const target of [rt, rtN]) {
     target.scissorTest = false;
@@ -288,8 +291,10 @@ export async function impostorCoverage(renderer: THREE.WebGPURenderer, atlas: Im
   const t = performance.now();
   const backend = gpuBackend(renderer);
   const packed = !!backend.isWebGPUBackend && !atlas.bytes;
+  const endReadback = audit?.begin('atlas', 'readback');
   const raw = packed ? await readAlpha(backend.device, gpuTexture(renderer, rt.texture))
     : await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
+  endReadback?.();
   const readback = performance.now() - t;
   // (in a worker: ~0.5 s of the main thread while loading, when it's busiest)
   return new Promise((resolve, reject) => {

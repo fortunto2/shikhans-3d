@@ -1,3 +1,4 @@
+import '../nanite-lib/startup-audit.ts';
 // Four variants per row. RG packs the rounded surface slope, B the
 // brightness inside a throat, A coverage. Premultiply for small mips.
 self.onmessage = ({ data: seed }: MessageEvent<number>) => {

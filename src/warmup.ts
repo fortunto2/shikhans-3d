@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 // Shader compilation at startup. three.js compiles a pipeline the first time it draws or dispatches with it: the GPU
 // process compiles those one after another, ~8 s of a desktop's 18 s load (a phone's ~11 s of 43). Here the render
 // pipelines are compiled ahead with renderer.compileAsync, one call per mesh so they compile side by side, each
@@ -89,6 +90,8 @@ export class Precompile {
   }
 
   private track(name: string, job: Promise<unknown>): void {
+    const end = audit?.begin('precompile', name);
+    if (end) job.then(() => end(), () => end('failed'));
     const t = { name, start: performance.now(), end: 0 };
     this.times.push(t);
     this.jobs.push(job.then(() => (t.end = performance.now())));
@@ -168,11 +171,15 @@ export async function warmUp(ui: LoadingScreen, w: WarmScene): Promise<void> {
   camera.layers.enable(PHASE2_LAYER);
   for (let k = 0; k < w.groups.length; k++) {
     const [label, objects] = w.groups[k];
+    const update = audit?.enter('UI ' + label);
     await ui.update(0.86 + (0.07 * k) / w.groups.length, `Compiling shaders: ${label}`, false);
+    update?.();
     const t = performance.now();
     all.forEach((o, i) => (o.visible = wasVisible[i] && objects.includes(o)));
     sun.shadow.needsUpdate = w.shadowsOn; // (the shadow-map versions of the casters too)
+    const draw = audit?.enter('draw ' + label);
     renderer.render(scene, camera);
+    draw?.();
     ui.note(`Compiled ${label} (${Math.round(performance.now() - t)} ms)`);
   }
   all.forEach((o, i) => (o.visible = wasVisible[i]));
@@ -181,10 +188,16 @@ export async function warmUp(ui: LoadingScreen, w: WarmScene): Promise<void> {
   renderer.setRenderTarget(null);
   for (let k = 0; k < w.stages.length; k++) {
     const [label, run] = w.stages[k];
+    const update = audit?.enter('UI ' + label);
     await ui.update(0.93 + (0.06 * k) / w.stages.length, `Compiling shaders: ${label}`, false);
+    update?.();
     const t = performance.now();
+    const issue = audit?.enter('submit ' + label);
     run();
+    issue?.();
+    const wait = audit?.enter('fence ' + label);
     await gpuBackend(renderer).device.queue.onSubmittedWorkDone();
+    wait?.();
     ui.note(`Compiled ${label} (${Math.round(performance.now() - t)} ms)`);
   }
 }

@@ -1,3 +1,4 @@
+import './nanite-lib/startup-audit.ts';
 // One layer of a texture array (textures.ts) off the main thread: an image fetched, decoded and drawn at the array's
 // size (as a canvas on the page did), the models' marble (stone.ts), or leaves from a seed with the coverage-preserving alpha
 // scales and the alpha mask the leaf DAG counts coverage with. All layers load in parallel from the top of loading.
