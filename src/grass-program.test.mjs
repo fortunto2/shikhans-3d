@@ -42,3 +42,7 @@ test('the words of a stem and its wind are written once in a shader, however man
   assert.ok(programs[1].match(/bladeWords\(/g).length > 2);
   for (const [k, wgsl] of programs.entries()) assert.ok(wgsl.length < 145 * 1024, `ring ${k}: ${Math.round(wgsl.length / 1024)} KB`);
 });
+test('pasture width and root light share a fade across rings', () => {
+  for (const source of programs.slice(0, 2))
+    assert.match(source.replace(/\s/g, ''), /\*0\.054\)\),(nodeVar\d+)\).*mix\(0\.68,0\.49,\w+\),\1\)/);
+});

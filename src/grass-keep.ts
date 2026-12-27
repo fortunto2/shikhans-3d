@@ -241,6 +241,14 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   const ditch = road.asphalt.and(road.side.greaterThan(0));
   const lushBank = select(ditch, float(1).add(float(1).sub(smoothstep(.65, 1.7, gap)).mul(.32)), float(1));
   let height = crop.height(rush.stalk(vergeHeight.mul(lushBank).mul(mix(0.42, 0.83, rnd(3)).mul(smoothstep(.16, .48, cv.r).mul(-.56).add(1))).mul(stones.mul(0.32).add(1).mul(float(1).sub(pocket.mul(0.19)))).mul(mix(0.94, 0.54, colonyAt(xz, 0).mul(float(1).sub(smoothstep(0.1, 0.35, cv.r))))).mul(mix(0.88, 1.16, lush)).mul(mix(0.76, 1.17, cellHash(tuft.cell, 41))).mul(mix(1, stand.height, meadow)).mul(grown), rnd(3), grown), grown, rnd(3));
+  // Let the wider touch blades recover gradually as the ground wash takes over.
+  // The same tuft gets the same fade on both sides of a ring handover.
+  const fade = TOUCH
+    ? smoothstep(16, 47.5, d.add(cellHash(tuft.cell, 37).sub(.5).mul(8)))
+    : smoothstep(8, 24, d);
+  const grazed = select(field.crop.equal(5), crop.share, float(0)).mul(fade.oneMinus()).toVar();
+  const crown = inTuft.mul(.72).add(cellHash(tuft.cell, 41).mul(.28)).toVar();
+  height = height.mul(mix(1, mix(.76, 1.93, crown).mul(mix(.82, 1.18, rnd(17))), grazed));
   if (uncut) height = mix(height.min(mix(.14, .26, rnd(16))), height, uncut);
   const envelope = float(cell * (TOUCH ? 0.4 : 0.5)).mul(m).mul(sqrt(grown)).div(share.pow(THIN_WIDEN)).min(height.mul(mix(TOUCH ? 0.2 : 0.12, TOUCH ? 0.16 : 0.085, smoothstep(5, 18, d)))); // (a blade is never a stake: at a fifth of its height a slope ten metres off stood in triangles, Rustam, 26 Dec 2026; between them the ground wears the grass's colour)
   const reed = stand.tall.mul(meadow).max(rush.reed);
@@ -248,10 +256,12 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   // leaning away from the tuft's centre (a fan), its own way where there's no tuft
   const yaw = rnd(4).mul(6.2832);
   const out = at.sub(tuft.centre);
-  const lean = mix(vec2(sin(yaw).negate(), cos(yaw)), out.div(out.length().max(1e-4)), clumpy.mul(smoothstep(0.02, 0.1, out.length()))).normalize();
+  const fan = mix(clumpy, .64, grazed);
+  const lean = mix(vec2(sin(yaw).negate(), cos(yaw)), out.div(out.length().max(1e-4)), fan.mul(smoothstep(0.02, 0.1, out.length()))).normalize();
   const soilTone = meadowColourAt(xz, g.slope, 0, field).toVar();
   // A basal layer fills open ground even between the taller seed-bearing tufts.
   let basal = crop.share.oneMinus().mul(smoothstep(0.08, 0.65, under)).mul(float(1).sub(smoothstep(0.1, 0.55, cv.r)));
+  basal = basal.add(grazed.mul(.24));
   if (uncut) basal = basal.mul(mix(.12, 1, uncut));
   if (r.turf) return {
     drawn: drawn.and(behind.not()), base: base.add(vec3(0, 0.03, 0)), height: mix(
@@ -259,7 +269,7 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
       mix(.086,.143,rnd(3)).mul(crop.row).mul(grown.sqrt()),crop.cut),
     width: mix(0.005, 0.011, rnd(16)).mul(d.mul(0.17).add(1)).mul(crop.cut.mul(.10).add(1)), lean,
     tilt: rnd(9).mul(0.75).add(0.08), bendK: mix(0.2, 1.3, rnd(5)), flutter: rnd(6).mul(0.99), through: float(1).sub(cv.r.mul(0.85)).mul(0.5),
-    tip: mix(soilTone, stand.colour, basal.mul(0.72)).mul(mix(vec3(0.72, 0.8, 0.8), vec3(1.42, 1.28, 1.1), rnd(10))).min(1), rootDark: mix(.23,.66,crop.cut),
+    tip: mix(soilTone, stand.colour, basal.mul(0.72)).mul(mix(vec3(0.72, 0.8, 0.8), vec3(1.42, 1.28, 1.1), rnd(10))).min(1), rootDark: mix(.23,.66,crop.cut).add(grazed.mul(.32)),
   };
   // an arc: tilted at the root (the tuft's outer blades most), bending further along it
   const tilt = mix(0.04, 0.48, clamp(dn, 0, 1).mul(clumpy)).add(rnd(9).mul(0.29));
@@ -309,7 +319,7 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   const aerial = smoothstep(2.5, 11, detailPos.y.sub(g.y)).mul(smoothstep(6, 18, d));
   const wash = smoothstep(18 * ctx.scale, 95 * ctx.scale, d).max(aerial);
   tip = mix(tip.mul(mix(vec3(1), soilTone.div(MEADOW).clamp(0.75, 1.7), 0.7)), soilTone.mul(mix(1.08, 1.22, aerial)), wash.mul(mix(0.68, 0.82, aerial)));
-  tip = crop.colour(tip, soilTone, rnd(10));
+  tip = mix(crop.colour(tip, soilTone, rnd(10)), tip, grazed.mul(.48));
   // sun through the blade, less under the canopy (in its shade, which the shadow map gives the surface light
   // only, a glow would stay); the root's darkening: deepest in a dense tuft
   let through: Float = float(1).sub(cv.r.mul(0.85)).mul(float(1).sub(wash.mul(0.72)));
@@ -324,9 +334,10 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   }
   // From above, sparse tall ribbons read as isolated black marks.
   const stalk = height.mul(mix(select(sp.equal(2), float(1.36), select(sp.equal(1), float(1.32), float(1))),1,crop.share));
+  rootDark = mix(rootDark, mix(.68, .49, crown), grazed);
   return {
     drawn: drawn.and(behind.not()), base, height: stalk.min(rush.reed.mul(0.18).add(1.32)).mul(mix(1, 0.32, aerial)),
-    width: width.mul(crop.cut.mul(.35).add(1)), lean,
+    width: mix(width, width.min(height.mul(.054)), grazed).mul(crop.cut.mul(.35).add(1)), lean,
     tilt: tilt.mul(crop.upright.oneMinus()),
     bendK: bendK.mul(crop.upright.oneMinus()).mul(select(sp.equal(1), float(0.3), float(1))),
     flutter: rnd(6).mul(0.99).add(sp.mul(2)), through, tip, rootDark: mix(rootDark,.63,crop.cut),
