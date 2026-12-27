@@ -205,8 +205,9 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   demo.coverMap = density; // (harness: --probe=autumn reads the fallen leaves, and each variant's kind of leaf)
   demo.leafOf = VARIANTS.map((v) => v.leaf);
   demo.litter = litter;
-  terrainForAltitude(terrain, 0, true); // (both the detailed and the high ground; the first frame picks one)
+  // Both tiles share geometry and material until floorIn. Only the near tile starts visible.
   pre.add(terrain);
+  terrainForAltitude(terrain, 0, true); // restore both for warmup
 
 
   const built = await buildForest({
@@ -278,7 +279,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   // Follow the window size. Checked every frame rather than only on 'resize': a resize that happens while loading
   // (e.g. F11 / fullscreen during the shader compile) fires before any listener exists and left a gap at the bottom.
   // light shafts through the canopy (src/godrays.js; R or ?rays=0), added to the scene before the TAA resolve
-  const rays = new GodRays(renderer, sceneRT.depthTexture, sceneRT.texture, sunDir, { enabled: params.get('rays') !== '0' });
+  const rays = new GodRays(renderer, sceneRT.depthTexture, sceneRT.texture, sunDir, { touch: Boolean(touch), enabled: params.get('rays') !== '0' });
   // temporal anti-aliasing (src/taa.js): the output shows its resolved history
   const taa = new TAA(renderer, sceneRT, samples, { enabled: params.get('taa') !== '0', extra: rays.at });
   const typeMasks = typeMaskMode({ renderer, hide: [terrain, grass.group], rays, fogNear, fogFar });

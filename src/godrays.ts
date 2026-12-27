@@ -29,7 +29,7 @@ export class GodRays {
   readonly _fwd = new THREE.Vector3();
 
   /** `depth`: the scene's (MSAA) depth texture; `sunDir`: unit vector towards the sun. */
-  constructor(renderer: THREE.WebGPURenderer, depth: THREE.DepthTexture, colour: THREE.Texture, sunDir: THREE.Vector3, { enabled = true } = {}) {
+  constructor(renderer: THREE.WebGPURenderer, depth: THREE.DepthTexture, colour: THREE.Texture, sunDir: THREE.Vector3, { enabled = true, touch = false } = {}) {
     this.renderer = renderer;
     this.sunDir = sunDir;
     this.enabled = enabled;
@@ -71,7 +71,7 @@ export class GodRays {
       // (fading with the pixel's distance from the sun: the whole screen below a sun just out of view washed out)
       const light = vec3(1, 0.86, 0.66).mul(sum.mul(u.strength).mul(exp(span.mul(-falloff))).div(SAMPLES * 0.4)).toVar();
       const attenuation = float(0).toVar();
-      If(u.rich.greaterThan(0), () => {
+      if (!touch) If(u.rich.greaterThan(0), () => {
         // A rotating cross gathers only bright rims. TAA integrates the taps into a soft halo.
         const angle = ditherAt(screenCoordinate.xy).mul(6.283185);
         const axis = vec2(angle.cos(), angle.sin()).mul(4);

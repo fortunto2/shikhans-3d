@@ -40,7 +40,9 @@ async function masks(root: string, cover: ArrayBuffer) {
 }
 
 async function colour(url: string, size: number, road: ArrayBuffer) {
-  const [img, d] = await Promise.all([grab(url + 'colour.jpg').then(r => r.blob()).then(b => createImageBitmap(b)), unpack(road)]);
+  const [img, d] = await Promise.all([grab(url + 'colour.jpg').then(r => r.blob()).then(b =>
+    size < 4096 ? createImageBitmap(b, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })
+      .catch(() => createImageBitmap(b)) : createImageBitmap(b)), unpack(road)]);
   if (d.length !== 4096 * 4096) throw new Error('Unexpected road dimensions');
   const canvas = new OffscreenCanvas(size, size);
   const ctx = canvas.getContext('2d', { willReadFrequently: true })!;

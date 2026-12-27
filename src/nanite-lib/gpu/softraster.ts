@@ -274,6 +274,7 @@ export class SoftRaster {
     this.near.value = camera.near;
     this.on.value = SOFTWARE && this.nanite.u.sw?.value === 1 && !this.idle && width * height <= MAX_PIXELS ? 1 : 0;
     if (this.resolveMesh) this.resolveMesh.visible = this.on.value === 1; // (not even a fullscreen pass of discards)
+    if (!SOFTWARE) return;
     renderer.compute(this.reset);
     this.ran = true;
   }

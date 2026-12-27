@@ -157,7 +157,7 @@ export async function buildForest(o: ForestSetup) {
   // rasterizers alongside the detailed floor after reveal.
   const aerial = pre.on && Number(params.get('swalt') ?? params.get('splatalt') ?? 2000) > 10;
   const late = aerial ? forest.leafPrepass.deferAuto() : [];
-  if (aerial) {
+  if (!SOFTWARE || aerial) {
     forest.sw.idle = true;
     forest.sw.resolveMesh!.visible = false;
   }
@@ -202,10 +202,10 @@ export async function buildForest(o: ForestSetup) {
   const impostorShadow = forest.buildImpostorShadowMesh(atlas);
   impostorShadow.visible = impostorMesh.visible;
   forest.group.add(impostorShadow);
-  if (aerial) splatMesh.visible = false;
+  if (!SOFTWARE || aerial) splatMesh.visible = false;
   pre.add(impostorMesh, splatMesh, impostorShadow);
   const sp = forest.splats;
-  if (!aerial) passes += pre.addComputes(() => [sp.args, sp.depthPass, sp.idPass].forEach((p) => p && renderer.compute(p)));
+  if (SOFTWARE && !aerial) passes += pre.addComputes(() => [sp.args, sp.depthPass, sp.idPass].forEach((p) => p && renderer.compute(p)));
   lap('Software rasterizer');
   // Windowed forests already have a neighbourhood indexer. Mark the
   // initial population as changed so its first low frame builds local buckets.

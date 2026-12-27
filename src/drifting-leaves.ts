@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { bank } from './river/course.ts';
+import { touch } from './crew.ts';
 import { season } from './autumn.ts';
 import { mulberry32 } from './noise.ts';
 import { SALT } from './seed.ts';
@@ -26,6 +27,7 @@ export function driftingLeaves() {
   mesh.frustumCulled = false;
   mesh.receiveShadow = true;
   mesh.count = 0;
+  if (touch) mesh.visible = season.value > 0; // pre.add runs before the first update
   const pose = new THREE.Object3D(), colour = new THREE.Color();
   mesh.setColorAt(0, colour);
   let live: Leaf[] = [], next: Leaf[] = [];

@@ -1,6 +1,6 @@
 import { gpuOnly } from './gpu-only.ts';
 import { appendSprigs, CARD_CAP, rankSprigs } from './sprig-list.ts';
-import { SPRIG_TOTAL, patchArgs } from './constants.ts';
+import { SOFTWARE, SPRIG_TOTAL, patchArgs } from './constants.ts';
 // NaniteRenderer methods: the culling passes (per view: instances -> work items -> clusters -> draw lists).
 import * as THREE from 'three/webgpu';
 import {
@@ -71,7 +71,7 @@ export const cullingMethods = {
           list.element(slot.add(LIST_CAP)).assign(entry);
         });
       };
-      if (occ) If(this.sw.wants(cw, rad, tris), () => this.sw.append(inst, c, tris)).ElseIf(isBark, toBark).Else(toLeaves);
+      if (SOFTWARE && occ) If(this.sw.wants(cw, rad, tris), () => this.sw.append(inst, c, tris)).ElseIf(isBark, toBark).Else(toLeaves);
       else If(isBark, toBark).Else(toLeaves);
     };
 
@@ -275,7 +275,7 @@ export const cullingMethods = {
       const draw = (): void => {
         impList.element(atomicAdd(impCount, uint(1))).assign(i);
       };
-      if (main && px && swPx) {
+      if (SOFTWARE && main && px && swPx) {
         If(this.splats.wants(i, px, swPx), () => {
           impList.element(uint(n - 1).sub(atomicAdd(splatCount, uint(1)))).assign(i);
         }).Else(draw);
