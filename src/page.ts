@@ -84,9 +84,7 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     }
     if (mode === 'akbuzat') { // (he is nobody's: the button calls him, one has to come near)
       if (rides.state?.mode === mode) return;
-      const at = rides.loose.call(), [ahead, right, behind, left] = T.akbuzat.where;
-      if (at) hint(T.akbuzat.call(Math.round(at.far),Math.abs(at.right)<.6 ? ahead : Math.abs(at.right)>2.4 ? behind : at.right>0 ? right : left),12000);
-      else hint(T.akbuzat.none,4500);
+      if (!rides.loose.call()) hint(T.akbuzat.none,4500); // (the beam over him says where: sign.ts)
       return;
     }
     rides.select(mode);

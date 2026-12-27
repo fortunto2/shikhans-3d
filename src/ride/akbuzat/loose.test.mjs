@@ -9,14 +9,16 @@ test('Akbuzat is caught, carries, throws his rider into the river and is loose a
   r.onNote = n => notes.push(n);
   const step = () => { c.update(dt); c.follow(dt); };
   step();
-  const at = r.loose.call();
-  assert.ok(at && at.far < 280, JSON.stringify(at));
+  assert.ok(!r.loose.sought && r.loose.call());
   const horse = r.loose.rig.state;
+  assert.equal(r.loose.sought,horse,'no beam over him');
+  assert.ok(Math.hypot(horse.x-300,horse.z-900) < 280);
   assert.ok(horse.loose && !land.wet(horse.x,horse.z));
   c.keys.add('KeyW');
   let t = 0;
   for (; t < 120 && !r.state; t += dt) { const p = c.camera.position; c.yaw = Math.atan2(p.x-horse.x,p.z-horse.z); step(); }
   assert.equal(r.state,horse,'not caught in two minutes of walking');
+  assert.ok(!r.loose.sought,'the beam stays over one who is ridden');
   assert.ok(!horse.loose && notes.at(-1) === 'caught');
   c.keys.clear(); c.keys.add('KeyW');
   for (t = 0; t < 20; t += dt) step();

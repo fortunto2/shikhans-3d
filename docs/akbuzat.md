@@ -12,7 +12,7 @@
 | `loose.ts` | the one Akbuzat of the valley between his riders: called, caught, thrown off, loose again, on the ride's own rig |
 | `model.ts`, `steed.js`, `plume.js`, `wings.js` | the body |
 
-The page's button calls him, one has to come near (Rustam, 2026-12-28). `rides.select('akbuzat')`, `?ride=akbuzat` and the agent's
+The page's button calls him, one has to come near; until then a beam stands over him, as over a visitor, and he blinks on the map (`sign.ts`, `src/room/map.ts`; Rustam, 2026-12-28). `rides.select('akbuzat')`, `?ride=akbuzat` and the agent's
 `ride_start` put one straight on his back, without the five minutes. Under the harness he appears only when called.
 `Motion.manner` says what he moves, collides and sounds like now: a horse on the ground, a wing above it. The legs come out below 5 m of a
 descent, the wings fold after the touch; he lands neither on water nor in a wood.

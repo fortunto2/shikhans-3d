@@ -19,13 +19,17 @@ export function place(x:number, z:number, from:readonly number[] = hill.at) {
   return { u, v, out };
 }
 
+/** Akbuzat on the map, `since` seconds after a call: rings run out from him at first (he may stand under one's own arrow), then only his
+ * white dot stays until he is caught. */
+export const ring = (since:number) => since<6 ? { r:4+15*(since/1.1%1), alpha:1-since/1.1%1 } : undefined;
+
 export function map(into:HTMLElement, c:FlyControls, net:Valley) {
   const view = put(into, 'canvas');
   view.setAttribute('role', 'img');
   view.setAttribute('aria-label', T.map);
   const g = view.getContext('2d'), land = document.createElement('canvas');
   land.width = land.height = grain;
-  let drawn = false;
+  let drawn = false, calls = 0, called = 0;
 
   /** The page's own relief, lit from the north-west: rough and drawn once, it stands for the place and does not follow its changes. */
   function draw() {
@@ -93,6 +97,26 @@ export function map(into:HTMLElement, c:FlyControls, net:Valley) {
       g.beginPath();
       g.arc(x, y, 3.6*dense, 0, 7);
       g.fillStyle = '#ffb84d';
+      g.fill();
+      g.stroke();
+    }
+    const loose = c.rides?.loose, horse = loose?.sought;
+    if (horse) {
+      const now = performance.now()/1000, [x, y] = spot(horse.x, horse.z);
+      if (calls!==loose!.calls) { calls = loose!.calls; called = now; }
+      const wave = ring(now-called);
+      if (wave) {
+        g.beginPath();
+        g.arc(x, y, wave.r*dense, 0, 7);
+        g.lineWidth = 2*dense;
+        g.strokeStyle = `rgb(255 255 255 / ${wave.alpha})`;
+        g.stroke();
+        g.lineWidth = 1.5*dense;
+        g.strokeStyle = '#14181c';
+      }
+      g.beginPath();
+      g.arc(x, y, 3.2*dense, 0, 7);
+      g.fillStyle = '#fff';
       g.fill();
       g.stroke();
     }

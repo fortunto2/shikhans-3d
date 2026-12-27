@@ -121,8 +121,6 @@ const RU_TEXT = {
   },
   modes: { bike: 'Велосипед', horse: 'Лошадь', akbuzat: 'Акбузат', glider: 'Дельтаплан', sup: 'Доска', ufo: 'НЛО' },
   akbuzat: {
-    call: (far: number, where: string) => `Акбузат пасётся ${where}, ${far} м. Он вольный: подойдите шагом, бегущих боится. Или догоните верхом.`,
-    where: ['впереди', 'справа', 'позади', 'слева'],
     none: 'Здесь Акбузату негде встать. Выйдите на открытое место.',
     caught: 'Он вас подпустил.',
     bolted: 'Испугался. Подождите, пока успокоится, и подходите шагом.',
@@ -268,8 +266,6 @@ export const EN_TEXT: typeof RU_TEXT = {
   },
   modes: { bike: 'Bicycle', horse: 'Horse', akbuzat: 'Akbuzat', glider: 'Hang glider', sup: 'Board', ufo: 'UFO' },
   akbuzat: {
-    call: (far: number, where: string) => `Akbuzat grazes ${where}, ${far} m. He is nobody's: walk up to him, he fears those who run. Or catch him on horseback.`,
-    where: ['ahead', 'on the right', 'behind you', 'on the left'],
     none: 'There is no place for Akbuzat to stand here. Come out into the open.',
     caught: 'He let you come.',
     bolted: 'You scared him. Let him calm down, then come at a walk.',

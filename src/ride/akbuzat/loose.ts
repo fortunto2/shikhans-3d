@@ -46,13 +46,20 @@ export class Loose {
     return true;
   }
 
-  /** One calls him: where he is, metres and radians to the right of the look; nothing when there is no place for him. */
-  call(): { far: number; right: number } | undefined {
+  /** How many times he has been called. */
+  calls = 0;
+  private wanted = false;
+  /** Where he is, for one who has called him and has not caught him yet (sign.ts). */
+  get sought(): Motion | undefined { return this.wanted && !this.mine && !ancient() ? this.rig?.state : undefined; }
+
+  /** One calls him. False: there is no place for him here. */
+  call(): boolean {
     const p = this.here(), off = () => Math.hypot(this.rig!.state.x-p.x,this.rig!.state.z-p.z);
-    if ((!this.rig || off() > 1.2*HOME) && !this.free(90)) return;
-    const s = this.rig!.state, a = this.r.c.yaw-Math.atan2(p.x-s.x,p.z-s.z);
+    if ((!this.rig || off() > 1.2*HOME) && !this.free(90)) return false;
+    this.wanted = true;
+    this.calls++;
     this.r.onCry?.('whistle',p.x,p.z);
-    return { far: off(), right: Math.atan2(Math.sin(a),Math.cos(a)) };
+    return true;
   }
 
   /** Someone takes the rig without asking him (a preview, an agent's tool): the loose one is gone. */
@@ -104,6 +111,7 @@ export class Loose {
     this.ridden = this.told = 0;
     r.mount(rig,from.x,from.z);
     r.onCry?.('snort',rig.state.x,rig.state.z);
+    this.wanted = false;
     r.onNote?.('caught');
   }
 
