@@ -31,6 +31,7 @@ import type { createClouds } from './clouds.ts';
 import type { createGrass } from './grass.ts';
 import type { Stones } from './ground/stones.ts';
 import type { setupGround } from './ground/setup.ts';
+import { sign } from './ride/akbuzat/sign.ts';
 import type { createWaypoint } from './waypoint.ts';
 import type { createCompass } from './compass.ts';
 import type { createMusic } from './music.ts';
@@ -88,6 +89,7 @@ const EYE = Number(new URLSearchParams(location.search).get('eye') ?? 1.8);
 
 /** The frame function: `frame(dt)` advances the world by dt seconds and draws it. */
 export function createFrame(c: FrameContext): (dt: number) => void {
+  const beam = sign(c.controls);
   const { renderer, scene, camera, controls, touch, demo, TREE_COUNT, terrain, forest, clouds, grass, stones, litter, waypoint, compass, music, res, size, sceneRT, sceneMRT, taa, rays, output, typeMasks, fitToWindow, shadowsOn } = c;
   const { sun, fogNear, fogFar, follow, fitShadowMap, shadowFarOnly } = c.lighting;
   // Refresh the fog and reflection capture only when the slider actually moves.
@@ -177,6 +179,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     litter.update(camera.position, camera.position.y - heightAt(camera.position.x, camera.position.z));
     camera.updateMatrixWorld();
     waypoint.update(camera);
+    beam();
     compass.update(camera);
     taa.jitter(camera, size.x, size.y); // (this frame's sub-pixel offset, before anything is culled or drawn)
     LEAF_GLOW.value = leafBounce();

@@ -16,7 +16,7 @@ export function marks(camera:PerspectiveCamera){
   let arrowVisible=false;
   return {
     ping(id:number){target=id;until=performance.now()+4000;},
-    draw(id:number,name:string,said:string,x:number,y:number,z:number,d:number){
+    draw(id:number,name:string,said:string,x:number,y:number,z:number,d:number,far=d>200){
       const eye=camera.position;
       v.set(x,y-dropAtCPU(x,z,eye.x,eye.z),z).applyMatrix4(camera.matrixWorldInverse);
       if(target===id && performance.now()<until){
@@ -34,7 +34,6 @@ export function marks(camera:PerspectiveCamera){
       v.applyMatrix4(camera.projectionMatrix);
       if(Math.abs(v.x)>1 || Math.abs(v.y)>1) return;
       const left=(1+v.x)*innerWidth/2, top=(1-v.y)*innerHeight/2;
-      const far=d>200;
       if(!far && !said && (d>110 || taken.some(p=>Math.abs(p.x-left)<88 && Math.abs(p.y-top)<24))) return;
       if(!far) taken.push({x:left,y:top});
       let el=labels.get(id);
