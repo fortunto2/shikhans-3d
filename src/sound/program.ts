@@ -92,7 +92,13 @@ export class Program {
   private url = (piece: string) => versioned(`audio/${piece}.m4a`);
   private fade(ctx: AudioContext, k: number) {
     const g = this.gain!.gain, t = ctx.currentTime;
-    g.cancelScheduledValues(t);
+    // Cancelling a pending ramp removes its endpoint and restores the old value.
+    if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t);
+    else {
+      const at = g.value;
+      g.cancelScheduledValues(t);
+      g.setValueAtTime(at, t);
+    }
     g.setTargetAtTime(0, t, k);
   }
 }

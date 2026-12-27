@@ -17,6 +17,11 @@ let previous = '', road: Uint8Array, cover: Uint8Array, picture: Blob;
 const bake = async ({ data }: MessageEvent<BandJob>) => {
   const { row, width, url, x, z } = data;
   if (previous !== url) {
+    // One job at a time. The outgoing band owns copies, never these grids.
+    if (previous) {
+      previous = '';
+      structuredClone(null, { transfer: [road.buffer, cover.buffer] });
+    }
     [road, cover, picture] = await Promise.all([read(url + 'road.bin'), read(url + 'cover.bin'), grab(url + 'colour.jpg').then(r => r.blob())]);
     previous = url;
   }
@@ -28,11 +33,16 @@ const bake = async ({ data }: MessageEvent<BandJob>) => {
     distance.set(road.subarray(from + Math.max(0, left), from + 4096 + Math.min(0, left)), j * 4096 + Math.max(0, -left));
   }
   const rows = width / 16;
-  const image = await createImageBitmap(picture, left, top, 4096, 256, { resizeWidth: width, resizeHeight: rows });
+  let image: ImageBitmap;
+  try {
+    image = await createImageBitmap(picture, left, top, 4096, 256, { resizeWidth: width, resizeHeight: rows, resizeQuality: 'high' });
+  } catch {
+    image = await createImageBitmap(picture, left, top, 4096, 256);
+  }
   const ctx = new OffscreenCanvas(width, rows).getContext('2d')!;
   ctx.fillStyle = '#889158';
   ctx.fillRect(0, 0, width, rows);
-  ctx.drawImage(image, 0, 0);
+  ctx.drawImage(image, 0, 0, width, rows);
   image.close();
   const rgb = new Uint8Array(ctx.getImageData(0, 0, width, rows).data.buffer), scale = 4096 / width;
   for (let j = 0, a = 3; j < rows; j++) for (let i = 0; i < width; i++, a += 4)

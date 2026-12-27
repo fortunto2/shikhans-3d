@@ -19,7 +19,9 @@ export function evolve(hour: number, time: number, full: boolean) {
   const afternoon = morning * (1 - smooth(hour, 16, 20));
   shower.value = full && SEED % 4 === 1 ? 1 - smooth(Math.abs(hour - arrival), .13, .77) : 0;
   middle.value.set(11, 24).multiplyScalar(time / 3600).addScalar(7 * humidity);
-  flakes.value = full ? morning * (1 - smooth(hour, 17, 21)) * .16 : 0;
+  // Leave the high sun to the wind-sheared cirrus. Keep morning and evening intact.
+  const noon = smooth(hour, 12, 13) * (1 - smooth(hour, 15, 17));
+  flakes.value = full ? morning * (1 - smooth(hour, 17, 21)) * .16 * (1 - noon) : 0;
   return { afternoon, humidity, rain: shower.value };
 }
 

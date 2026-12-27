@@ -8,11 +8,11 @@ let keep: () => void = () => {}, gone = false;
 /** What puts the visitor's place aside for the next start (src/page.ts). */
 export const onRescue = (save: () => void): void => void (keep = save);
 
-function times(): number[] {
+function times(): number[] | undefined {
   try {
     return (JSON.parse(sessionStorage.getItem(KEY) ?? '[]') as number[]).filter((t) => Date.now() - t < AGAIN);
   } catch {
-    return [];
+    return undefined;
   }
 }
 
@@ -21,12 +21,15 @@ export function rescue(why: string, giveUp: () => void): void {
   if (gone) return;
   gone = true;
   const before = times();
-  (window as unknown as { sda?: (...a: unknown[]) => void }).sda?.('forest_gpu_lost', { placement: why, again: String(before.length) });
-  if (before.length >= MOST) return giveUp();
-  try {
-    sessionStorage.setItem(KEY, JSON.stringify([...before, Date.now()]));
-  } catch { /* (a private window: it may come round more often) */ }
+  (window as unknown as { sda?: (...a: unknown[]) => void }).sda?.('forest_gpu_lost', { placement: why, again: String(before?.length ?? 0) });
+  // Hold saves locally even if the session counter is unavailable or exhausted.
   keep();
+  if (!before || before.length >= MOST) return giveUp();
+  try {
+    const record = JSON.stringify([...before, Date.now()]);
+    sessionStorage.setItem(KEY, record);
+    if (sessionStorage.getItem(KEY) !== record) throw Error('Retry not saved');
+  } catch { return giveUp(); }
   fell('gpu');
   setTimeout(() => location.reload(), 300); // (the counter's message first)
 }

@@ -5,7 +5,7 @@ import { debris } from './detail.ts';
 import { reflectBank } from './reflection.ts';
 import { filtered } from './map.ts';
 import { PHASE2_LAYER } from '../nanite-lib/index.ts';
-import { lightDirection, sunPath } from '../sky/hours.ts';
+import { lightDirection, sunPath, stars } from '../sky/hours.ts';
 import { noiseAt } from '../noise-map.ts';
 import type { Float } from '../types.ts';
 import * as THREE from 'three/webgpu';
@@ -67,7 +67,9 @@ export function river(sky: Sky) {
       const scene = screen ? reflectBank(r, environment, flow, a.z, attribute<'float'>('radius', 'float'), depth, slope) : null;
       const water = scene ? mix(deep, scene.bottom, depth.mul(-3.8).exp().mul(.84).mul(screenMix)) : deep;
       const mirror = scene ? mix(environment, scene.colour, screenMix) : environment;
-      return mix(sandbed(p,b.x,water,a.w.mul(a.z)), mirror, f).add(vec3(1, .77, .45).mul(glitter));
+      // The bed and suspended sediment receive little light under stars.
+      const body = sandbed(p,b.x,water,a.w.mul(a.z)).mul(stars.mul(-.94).add(1));
+      return mix(body, mirror.mul(stars.mul(-.28).add(1)), f).add(vec3(1, .77, .45).mul(glitter));
     })();
     return mat;
   }

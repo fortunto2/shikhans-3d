@@ -34,6 +34,21 @@ export class Dialogue {
     if(p>this.words.length+.25){this.mouth.jaw=0;this.mouth=undefined}
   }
   constructor(){
+    // The teller panel stays open when the valley sleeps: a recorded voice waits with the tab.
+    // A device voice is left alone, it cannot go on from the same place.
+    let held=false;
+    document.addEventListener('visibilitychange',()=>{
+      if(document.hidden){
+        held=this.active && !!this.audio && !this.audio.paused;
+        if(held)this.audio!.pause();
+      }else if(held){
+        held=false;
+        const a=this.audio, fail=a?.onerror;
+        if(this.active && !this.line && a && fail)void a.play().catch(()=>{
+          if(!document.hidden && a.onerror===fail && a.paused)fail.call(a,new Event('error'));
+        });
+      }
+    });
     try{const stored=localStorage.getItem(setting);if(stored!==null)this.on=stored==='1'}catch{/* private browser */}
     localVoices('ru'); // prompts the browser to discover installed voices, if any
   }
@@ -71,7 +86,7 @@ export class Dialogue {
       a.src=new URL(`./generated/voice/${file}`,import.meta.url).href;this.active=true;
       const done=()=>{this.active=false;a.onended=a.onerror=null};
       const fallback=()=>{
-        if(a.onended!==done)return; // paused or a subsequent line has already started
+        if(a.onended!==done || (document.hidden && a.paused))return; // paused or a subsequent line has already started
         done();
         if(this.on&&!document.hidden)this.device(who,words,lang);
       };
