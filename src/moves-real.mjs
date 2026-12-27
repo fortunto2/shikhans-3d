@@ -19,6 +19,7 @@ const dom = { baseURI:import.meta.url, addEventListener(){}, removeEventListener
 globalThis.window = globalThis.document = dom;
 const { Rides, wet } = await import('./ride/controller.ts');
 const { FlyControls } = await import('./controls.ts');
+const { Loose } = await import('./ride/akbuzat/loose.ts');
 const land = { floor:v.heightAt, road:v.roadDistance, wet, river:course, tops:(x,z)=>v.coverAt(x,z,0),
   water(x,z) { const b = bank(x,z); return b && b.d < -2 ? b.level : NaN; } };
 function controls(x,z,yaw) {
@@ -26,8 +27,9 @@ function controls(x,z,yaw) {
   Object.assign(c,{ walking:true, yaw, groundAt:land.floor });
   c.camera.position.set(x,land.floor(x,z)+c.eye,z);
   // No page, GPU or village streaming. Keep the actual controller, camera and vehicle factories.
-  c.rides = Object.assign(Object.create(Rides.prototype),{ c, cameraY:0, scene:new T.Scene(), land, built:new Map(),
+  c.rides = Object.assign(Object.create(Rides.prototype),{ c, cameraY:0, seatY:0, scene:new T.Scene(), land, built:new Map(),
     cover:vec4(0), updateVillage(){} });
+  c.rides.loose = new Loose(c.rides);
   return c;
 }
 export { T, land, controls, bank };

@@ -2,11 +2,21 @@
 
 ## The ride
 
-`akbuzat` is a mode like the others (`src/ride/rules.ts`): trot and gallop on the ground, Space takes off, Ctrl lands. `src/ride/akbuzat/`: `flight.ts` holds the
-rules of the air, `ride.ts` turns the motion into wingbeats and legs, `passenger.js` is the rider. `Motion.manner` says what he moves,
-collides and sounds like now: a horse on the ground, a wing above it. In the air the height is held when nothing is pressed; he rises over
-hills and crowns by himself and does not land on water or in a wood. The legs come out below 5 m of a descent, the wings fold after the touch.
-Other visitors see him as code 8 of the room's row; the site's `room.js` has to allow it (0 to 8).
+`akbuzat` is a mode like the others (`src/ride/rules.ts`), and everything of his lives in `src/ride/akbuzat/`:
+
+| file | what |
+|---|---|
+| `flight.ts` | the rules of the air. Speed and height are one purse: Ctrl from high up is a stoop on half-closed wings, Space afterwards turns the speed into height, then he beats. Let go, he holds his height; over hills and crowns he rises by himself |
+| `ride.ts` | from the motion to wingbeats, legs, head and rider (`passenger.js`) |
+| `wild.ts` | his character: grazes, lets near one who walks, bolts twice from one who runs, then is tired of it. `PATIENCE` seconds on his back, then `homeward` to the nearest river |
+| `loose.ts` | the one Akbuzat of the valley between his riders: called, caught, thrown off, loose again, on the ride's own rig |
+| `model.ts`, `steed.js`, `plume.js`, `wings.js` | the body |
+
+The page's button calls him, one has to come near (Rustam, 2026-12-28). `rides.select('akbuzat')`, `?ride=akbuzat` and the agent's
+`ride_start` put one straight on his back, without the five minutes. Under the harness he appears only when called.
+`Motion.manner` says what he moves, collides and sounds like now: a horse on the ground, a wing above it. The legs come out below 5 m of a
+descent, the wings fold after the touch; he lands neither on water nor in a wood.
+Other visitors see him as code 8 of the room's row; the site's `room.js` has to allow it (0 to 8). Each visitor has his own loose one.
 The wings have no sound of their own yet: in the air one hears the glider's wind.
 
 ## Filming a herd

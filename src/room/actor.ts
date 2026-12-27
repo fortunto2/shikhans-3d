@@ -58,7 +58,7 @@ export function figure(kind:number, salt:number, cover:Vec4,phone=true) {
       if(dt>0 && Number.isFinite(last)) rise+=((y-last)/dt-rise)*Math.min(1,3*dt);
       last=y;
       air=Math.max(0,Math.min(1,air+(up?dt:-dt)));
-      rig.update(dt,{speed:Math.abs(r[7]),air,spread:air,rise:up?rise:0,drive:Math.min(1,Math.abs(r[7])/17),roll:0,turn:0});
+      rig.update(dt,{speed:Math.abs(r[7]),air,spread:air,stoop:up?Math.max(0,Math.min(1,(-rise-7)/12)):0,rise:up?rise:0,drive:Math.min(1,Math.abs(r[7])/17),roll:0,turn:0});
     };
   } else if(kind===6){
     const rig=saucer(T,phone);

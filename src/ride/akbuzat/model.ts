@@ -15,6 +15,7 @@ export interface Flight {
   work?: number; // 0..1, how hard he beats; without it, as hard as he climbs
   bank: number; // radians
   h?: (x: number, z: number) => number; // local ground offsets
+  graze?: number; // 0..1, the head down in the grass
   phase?: number; // absolute filming override in radians
   open?: number;
 }
@@ -67,9 +68,10 @@ function template(far: boolean) {
     const bounce = -.069 * cos(phase * 2*PI) * run * (1-tuck) + .035 * air * sin(beat);
     body.position.y = bounce;
     neck.position.set(0, 1.19+bounce, -.55);
-    neck.rotation.x = bounce - .21*run + .23*leap;
+    const graze = s.graze ?? 0;
+    neck.rotation.x = bounce - .21*run + .23*leap - 1.25*graze;
     skull.position.set(0, .62, -.47).applyQuaternion(neck.quaternion).add(neck.position);
-    skull.rotation.x = bounce + .14*leap;
+    skull.rotation.x = bounce + .14*leap - (.35-.05*sin(t*5))*graze;
     hair(t,run,air,bounce);
     stance(phase,4*move,speed,run,move,bounce,0,0,h,tuck);
     const effort = Math.min(1,.33 + .67*leap + .67*(s.work ?? Math.max(0,climb)));

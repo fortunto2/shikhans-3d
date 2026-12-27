@@ -66,8 +66,10 @@ export class Motion implements Point {
   speed = 0; turn = 0; roll = 0; pitch = 0; time = 0; travel = 0; phase = 0; power = 0;
   landed = false;
   runout = 0;
-  /** Akbuzat (flight.ts): off the ground, climbing m/s, legs tucked 0..1, wings open 0..1. */
-  aloft = false; rise = 0; air = 0; spread = 0;
+  /** Akbuzat (flight.ts): off the ground, climbing m/s, legs tucked 0..1, wings open 0..1, wings half closed in a stoop 0..1. */
+  aloft = false; rise = 0; air = 0; spread = 0; stoop = 0;
+  /** Akbuzat without a rider; how low he holds his head, 0..1 (akbuzat/wild.ts). */
+  loose = false; graze = 0;
   /** What he moves, collides and sounds like now: Akbuzat is a horse on the ground and a wing above it. */
   get manner(): Exclude<Mode,'akbuzat'> { return this.mode !== 'akbuzat' ? this.mode : this.aloft ? 'glider' : 'horse'; }
   /** Down and run out: he may step off. */
@@ -110,6 +112,8 @@ export class Motion implements Point {
     return !this.land.wet(x,z) && !this.land.wet(x-u,z-v) && !this.land.wet(x+u,z+v);
   }
 
+  /** How free a glider is of the ground, 0..1: near it he only lands, higher he trades speed for height and turns tighter. */
+  private free() { return clamp((this.y-Math.max(this.land.floor(this.x,this.z),this.least(this.x,this.z) ?? -Infinity)-12)/18,0,1); }
   private heave = 0; private fall = 1.08;
   /** The lowest a wing may pass here; nothing where he may land. */
   least(x: number, z: number): number | undefined {
@@ -186,13 +190,14 @@ export class Motion implements Point {
     const { drive, turn, fast, lift } = input, { mode, land, x, z } = this;
     this.time += dt;
     this.turn += (turn - this.turn)*ease(6,dt);
-    const rate = mode === 'glider' ? .54 : mode === 'sup' ? 1 : 1.8/(1+.066*Math.abs(this.speed));
+    const free = mode === 'glider' ? this.free() : 0;
+    const rate = mode === 'glider' ? .54+.3*free : this.aloft ? 1.9/(1+.045*this.speed) : mode === 'sup' ? 1 : 1.8/(1+.066*Math.abs(this.speed));
     const oldYaw = this.yaw;
     const steering = mode === 'glider' ? clamp((this.y-land.floor(x,z)-.5)/3,0,1) : 1;
     this.yaw -= this.turn*rate*dt*steering;
     const u = -Math.sin(this.yaw), v = -Math.cos(this.yaw);
     const speed = (target: number, k: number) => this.speed += (target-this.speed)*ease(k,dt);
-    const bank = mode === 'glider' ? .63 : mode === 'ufo' ? .22 : mode === 'bike' ? Math.min(.42,this.speed*.055) : .04+.5*this.air;
+    const bank = mode === 'glider' ? .63 : mode === 'ufo' ? .22 : mode === 'bike' ? Math.min(.42,this.speed*.055) : .04+this.air*Math.min(.75,.3+.016*this.speed);
     this.roll += (-this.turn*bank*steering-this.roll)*ease(4,dt);
     this.power += (Math.abs(drive)-this.power)*ease(6,dt);
     if (mode === 'sup') {
@@ -258,19 +263,23 @@ export class Motion implements Point {
     if (mode === 'glider') {
       // A westerly wind forced uphill. Sink grows on either side of best glide and in banked turns.
       const rise = (land.floor(x+10,z)-land.floor(x-10,z))/20, above = this.y-land.floor(x,z);
-      const thermal = clamp(7*rise,0,4)*Math.exp(-above/85);
+      const thermal = clamp(7*rise,0,4)*Math.exp(-above/(85+75*free))*(1+.4*free);
       // The last metres he pushes the bar out: the nose comes up, the speed bleeds off, the feet meet the grass at a run and not at 20 m/s.
       // (by how fast the slope ahead and he close in: the lift alone called it off, and flying uphill he met the grass at 21 m/s)
       const climb = (land.floor(x+8*u,z+8*v)-land.floor(x,z))/8*this.speed;
       const closing = 1.08-thermal+climb;
       this.heave += (this.hold()-this.heave)*ease(2.5,dt);
       const flare = Math.max(clamp((4-above)/1.5,0,1), (1-clamp(this.heave/.8,0,1))*clamp((7-above+.6*Math.max(0,closing))/6,0,1)*clamp(closing/.8,0,1));
-      speed((13 + 4*drive + (fast ? 4 : 0))*(1-flare)+4.5*flare,1+2*flare);
-      const sink = (1.08+.048*(this.speed-13)**2+this.roll**2*2+Math.max(0,-lift)*4)*(1-flare)+1.1*flare;
+      // Speed and height are one purse: nose down he gathers speed, let go or pull and most of the height comes back.
+      const was = this.speed, full = 13+4*drive+(fast ? 4 : 0)+free*(lift < 0 ? -11*lift : -2.5*lift);
+      speed(full*(1-flare)+4.5*flare,(1-.45*free)*(1+2*flare));
+      const zoom = free*(1-flare)*clamp((was*was-this.speed**2)/(2*9.81*dt)*.85,-9,9);
+      const sink = (1.08-.3*free+.048*Math.min(64,(this.speed-13)**2)*(1-.65*free)+this.roll**2*(2-free)+Math.max(0,-lift)*4*(1-free))*(1-flare)+1.1*flare;
       this.fall = sink-thermal;
       if (this.approach(dt,u,v,above,flare)) return;
-      this.y += (this.heave-this.fall)*dt;
-      this.pitch += (Math.atan2(this.heave-this.fall,this.speed)+.3*flare-this.pitch)*ease(3,dt);
+      const up = this.heave-this.fall+zoom;
+      this.y += up*dt;
+      this.pitch += (Math.atan2(up,this.speed)+.3*flare-this.pitch)*ease(3,dt);
     } else {
       speed(drive*(fast ? 93 : 34),4);
       this.y += lift*dt*(fast ? 40 : 12);

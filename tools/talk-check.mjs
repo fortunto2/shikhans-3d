@@ -13,8 +13,10 @@ const errors = [], frames = [];
 async function until(what, probe, ms = 20000) {
   for (const end = Date.now()+ms; !(await probe()); await new Promise((r) => setTimeout(r, 150))) if (Date.now()>end) throw Error('Timed out: '+what);
 }
-async function visitor(name, x, options) {
-  const context = await browser.newContext(options), page = await context.newPage();
+async function visitor(name, x, options, known) {
+  const context = await browser.newContext(options);
+  if (known) await context.addInitScript((name) => localStorage.setItem('me', JSON.stringify({ name, flag:true })), name);
+  const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(name+': '+e.message));
   page.on('websocket', (ws) => ws.on('framesent', (f) => frames.push(String(f.payload))));
   await page.goto(base+'?hill=toratau&lang=ru&tier=2');
@@ -31,10 +33,17 @@ const said = (page) => page.locator('.said > div').allInnerTexts();
 try {
   const phone = { viewport:{ width:390, height:844 }, hasTouch:true, isMobile:true };
   const desk = { viewport:{ width:1100, height:760 } };
-  const a = await visitor('Айгуль', 0, desk), b = await visitor('Ильдар', 6, phone), c = await visitor('Далёкий', 300, { viewport:{ width:600, height:400 } });
+  const [a, b] = await Promise.all([visitor('Айгуль', 0, desk), visitor('Ильдар', 6, phone)]);
+  const [c] = await Promise.all([visitor('Далёкий', 300, { viewport:{ width:600, height:400 } }, true),
+    until('a newcomer is told of', async () => /Далёкий\s*теперь в долине/.test(await a.locator('.notes').innerText()), 90000)
+      .then(() => a.click('#b_room')).then(() => a.waitForTimeout(400)).then(() => a.screenshot({ path:out+'/desk-folded.png' })).then(() => a.click('#b_room'))]);
   await until('they see each other', async () => /Ильдар/.test(await a.locator('#p_room').innerText()) && /Айгуль/.test(await b.locator('#p_room').innerText()));
-  await until('one near is counted', async () => /услышат: 1$/m.test(await a.locator('#p_room').innerText()));
-  log('a list:', (await a.locator('#p_room .row').first().innerText()).replace(/\n/g, ', '));
+  await until('one near is counted', async () => /рядом 1/.test(await a.locator('.talk > button').innerText()));
+  await b.click('#b_room');
+  await a.click('#b_room');
+  await b.screenshot({ path:out+'/phone-folded.png' });
+  await a.locator('.talk > button').click();
+  await b.locator('.talk > button').click();
   const at = () => a.evaluate(() => ({ ...window.__demo.controls.camera.position }));
   const before = await at();
   const words = a.getByRole('textbox', { name:'Сказать' });
@@ -50,14 +59,26 @@ try {
   assert.ok(frames.some((f) => f.startsWith('["say"')) && !frames.some((f) => /костру|Иду/.test(f)), 'no words on the wire');
   await a.screenshot({ path:out+'/desk-panel.png' });
   await b.screenshot({ path:out+'/phone-panel.png' });
+  await a.getByRole('button', { name:'Свернуть чат' }).click();
+  await a.click('#b_room');
   await a.getByRole('button', { name:/Ильдар ·/ }).click(); // face to face, the panel closes
   await b.getByRole('textbox', { name:'Сказать' }).fill('Я здесь, у тропы');
   await b.getByRole('button', { name:'Отправить' }).click();
-  await until('unread on the button', async () => /новых/.test(await a.locator('#b_room').innerText()));
+  await until('unread on the button', async () => /новых 1/.test(await a.locator('.talk > button').innerText()));
   const over = a.locator('div[data-mark]', { hasText:'Я здесь, у тропы' });
   await until('the words over his head', () => over.isVisible());
   await a.waitForTimeout(400);
   await a.screenshot({ path:out+'/desk-bubble.png' });
+  // the map: Kushtau is pressed, the page goes there
+  const box = await a.locator('#side canvas').boundingBox(), R = box.width/2;
+  await a.mouse.click(box.x+R+R*(-929.9-1100)/13400, box.y+R+R*(-15329.7+10400)/13400);
+  await until('at Kushtau', async () => (await a.locator('#b_places').innerText())==='Куштау');
+  await a.waitForTimeout(1500);
+  await a.screenshot({ path:out+'/desk-kushtau.png' });
+  await b.setViewportSize({ width:844, height:390 });
+  await b.getByRole('button', { name:'Свернуть чат' }).click();
+  await b.waitForTimeout(700);
+  await b.screenshot({ path:out+'/phone-lying.png' });
   await a.reload();
   await until('back', () => a.evaluate(() => !!window.__demo?.ready), 120000);
   await a.click('#b_room');

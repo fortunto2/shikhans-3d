@@ -331,7 +331,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   if (music.valley) demo.sound = music.valley;
   const theme = createTheme(params, HARNESS, music);
   const waypoint = createWaypoint(params.get('waypoint') !== '1');
-  const compass = createCompass(waypoint.target, params.get('waypoint') !== '1');
+  const compass = createCompass(waypoint.target, HARNESS && params.get('waypoint') !== '1');
   let renderWorld = createFrame({
     chapter: !!chapter,
     brush: music.valley && foliage(forest, await growing, music.valley.event),
@@ -589,7 +589,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     await pre.after(first);
     stones.group.visible = true;
   }).finally(() => freeSoon(true));
-  if (!HARNESS && !params.has('coldrides')) void rockIn.catch(() => {}).then(() => controls.rides?.warm((o) => pre.after(o))).catch((e) => console.warn('Vehicles', e));
+  if (!HARNESS && !params.has('coldrides')) void rockIn.catch(() => {}).then(() => controls.rides?.warm((o) => pre.after(o))).then(() => controls.rides?.loose.free()).catch((e) => console.warn('Vehicles', e));
   const debugDay = Number(params.get('runday')) > 0;
   if (HARNESS || debugDay) await Promise.all([rockIn, sown]); // (views and screenshots with both)
   else for (const p of [rockIn, sown]) p.catch((e) => console.error(e));

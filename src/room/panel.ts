@@ -7,7 +7,8 @@ import { ancient } from '../years/index.ts';
 import { today,type Valley } from './wire.ts';
 import { called,names } from './names.ts';
 import type { Talk } from './talk.ts';
-import { talkPanel } from './talk-panel.ts';
+import { profile } from './profile.ts';
+import { side } from './side.ts';
 
 export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:ReturnType<typeof camp>,toggle:()=>void){
   const box=document.getElementById('p_room')!, open=document.getElementById('b_room')!;
@@ -30,7 +31,14 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:Retur
     menu.open(null);
     tell(actions.wave()?T.waving:T.onFoot);
   }
-  const chat=talkPanel(box,c,menu,net,talk);
+  function visit(id:number){
+    const who=net.peers.get(id);
+    if(!who || who.row[9]!==today) return tell(T.gone);
+    actions.meet(who);
+    menu.open(null);
+    tell(called(who)+T.here+you());
+  }
+  const own=profile(box,c,menu,net,talk), right=side(c,menu,net,talk,visit);
   const line=put(box,'div','','row');
   button(line,T.wave,wave);
   line.style.marginBlock='12px';
@@ -42,7 +50,7 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:Retur
   const alone=button(box,T.alone,toggle);
   window.addEventListener('keydown',e=>{
     if(e.target instanceof HTMLInputElement) return;
-    if(e.code==='Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement) && chat.start()) return e.preventDefault();
+    if(e.code==='Enter' && !e.repeat && !(e.target instanceof HTMLButtonElement) && right.start()) return e.preventDefault();
     if(e.ctrlKey || e.metaKey || e.altKey || !['KeyC','KeyG'].includes(e.code) || ancient()) return; // (C is "down" to a diver)
     e.stopImmediatePropagation();
     e.preventDefault();
@@ -51,7 +59,8 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:Retur
     else {actions.sit();menu.open(null);}
   },true);
   let next=0;
-  return (now:number,enabled:boolean)=>{
+  return {away:right.hide,step(now:number,enabled:boolean){
+    right.step(now);
     if(actions.seat) status.hidden=true;
     if(now<next) return;
     next=now+350;
@@ -61,25 +70,19 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:Retur
       if(p.row[9]!==today) continue;
       let b=rows.get(id);
       if(!b){
-        b=button(crowd,'',()=>{
-          const who=net.peers.get(id);
-          if(!who || who.row[9]!==today) return;
-          actions.meet(who);
-          menu.open(null);
-          tell(called(who)+T.here+you());
-        });
+        b=button(crowd,'',()=>visit(id));
         rows.set(id,b);
       }
       const d=Math.hypot(pos.x-p.row[1],pos.z-p.row[2]);
       b.textContent=called(p)+' · '+Math.round(d)+(EN?' m':' м');
     }
     const count=rows.size+1;
-    chat.step();
-    open.textContent=T.people+' '+count+(talk.unread?' · '+T.fresh+talk.unread:'');
+    own();
+    open.textContent=T.people+' '+count;
     heading.textContent=T.valley+count;
     hint.textContent=you()+(rows.size?T.join:'');
     sit.textContent=actions.seat?T.up:T.sit;
     alone.textContent=enabled?T.alone:T.together;
-  };
+  }};
 }
 

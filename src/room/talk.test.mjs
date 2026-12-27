@@ -40,7 +40,17 @@ test('a group near hears, the far one and the one in another year do not, and th
   const a = await v.enter(1, 0), b = await v.enter(2, 40), c = await v.enter(3, -50), far = await v.enter(4, 90), old = await v.enter(5, 5, 11);
   assert.equal(await a.say('  Идём к костру?  '), true);
   await settle(() => b.lines.length && c.lines.length);
-  for (const t of [b, c]) assert.deepEqual(t.lines, [{ from:1, who:'N1', text:'Идём к костру?' }]);
+  for (const t of [b, c]) {
+    assert.deepEqual(t.lines.map((l) => [l.from, l.who, l.text]), [[1, 'N1', 'Идём к костру?']]);
+    const { at } = t.lines[0];
+    t.forget(at+3600000);
+    assert.equal(t.lines.length, 1, 'an unread one waits');
+    if (t===b) t.see(at+5000);
+    t.forget(t===b ? at+65000 : at+3600000);
+    assert.equal(t.lines.length, 1);
+    t.forget(t===b ? at+65001 : at+3600001);
+    assert.equal(t.lines.length, 0, 'a minute after it was read, an hour at most');
+  }
   assert.equal(far.lines.length + old.lines.length, 0);
   assert.equal(v.carried.length, 2);
   for (const l of v.carried) assert.ok(!Buffer.from(l, 'base64').toString().includes('костру'));
@@ -86,4 +96,20 @@ test('the mirror in Russia meets the main site in one room, a stranger site gets
   assert.equal(at('3dstr.ru'), 'wss://shihans3d.com/room');
   assert.equal(at('shihans3d.com'), 'wss://shihans3d.com/room');
   assert.equal(at('example.com'), null);
+});
+
+test('a newcomer is told of once, by his name; who was here before or came straight back is no news', async (t) => {
+  t.mock.timers.enable({ apis:['setTimeout'] });
+  const net = { id:1, reach:60, peers:new Map([[2, { id:2, title:'Айгуль', row:[] }]]), post:() => true };
+  const talk = new Talk(net, (p) => p.title || 'Беркут');
+  net.onHello();
+  const come = (id, title) => { net.peers.set(id, { id, row:[] }); net.onJoined(id); net.peers.get(id).title = title; t.mock.timers.tick(1500); };
+  come(3, 'Ильдар');
+  assert.deepEqual(talk.news.map((l) => [l.who, l.came]), [['Ильдар', true]]);
+  come(4, 'Ильдар');
+  come(5, 'Айгуль');
+  assert.equal(talk.news.length, 1);
+  net.onJoined(9); // gone before he was named
+  t.mock.timers.tick(1500);
+  assert.equal(talk.news.length, 1);
 });

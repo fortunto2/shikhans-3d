@@ -67,3 +67,30 @@ test('called from a flight he comes in the air, from the ground on the ground', 
   assert.ok(at(flat, 50).aloft && at(flat, 50).y === 50);
   assert.ok(!at(flat, 1).aloft);
 });
+
+test('a stoop closes the wings and gathers speed, the speed lifts him again, and he never strikes the ground', () => {
+  const s = at(flat, 140);
+  run(s, 3, { drive: 1 });
+  run(s, 2.5, { drive: 1, lift: -1 });
+  assert.ok(s.stoop > .9 && s.speed > 38 && s.rise < -18, `${s.stoop} ${s.speed} ${s.rise}`);
+  const low = s.y, fast = s.speed;
+  run(s, 3, { drive: 1, lift: 1 });
+  assert.ok(s.stoop < .05 && s.y > low + 30 && s.speed < fast - 8, `${s.y - low} ${s.speed}`);
+  const deep = run(at(flat, 140), 3, { drive: 1 });
+  let hard = 0, last = deep.y;
+  run(deep, 25, { drive: 1, lift: -1 }, a => { if (a.y < 1) hard = Math.max(hard, (last - a.y) * 60); last = a.y; });
+  assert.ok(!deep.aloft && hard < 1.6, 'struck at ' + hard);
+});
+
+test('a glider gives back most of the height of a dive, and glides far', () => {
+  const glide = () => new Motion('glider', { x: 0, y: 150, z: 0, yaw: 0 }, flat);
+  const s = run(glide(), 2, {}), from = s.y;
+  run(s, 3, { lift: -1 });
+  const low = s.y;
+  assert.ok(s.speed > 18 && from - low > 12, `${s.speed} ${from - low}`);
+  let top = low;
+  run(s, 8, { lift: 1 }, a => { top = Math.max(top, a.y); });
+  assert.ok(top - low > .45 * (from - low), `back ${top - low} of ${from - low}`);
+  const far = run(glide(), 30, {});
+  assert.ok(150 - far.y < 32, 'sank ' + (150 - far.y));
+});

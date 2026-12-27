@@ -13,12 +13,13 @@ import { sup } from './sup.ts';
 import { glider } from './glider.ts';
 import { horse } from './horse.ts';
 import { winged } from './akbuzat/ride.ts';
+import { Loose, type Note } from './akbuzat/loose.ts';
 import * as THREE from 'three/webgpu';
 import type { Vec4 } from '../types.ts';
 import type { FlyControls } from '../controls.ts';
 import { bank, course } from '../river/course.ts';
 import { coverAt, heightAt, kindAt, roadDistance } from '../valley.ts';
-import { Motion, clamp, dismount, ease, type Land, type Mode, type Point } from './rules.ts';
+import { Motion, clamp, dismount, ease, type Input, type Land, type Mode, type Point } from './rules.ts';
 import { illuminate } from './light.ts';
 
 export interface Vehicle {
@@ -43,7 +44,7 @@ export function wet(x: number, z: number) {
   return b ? b.d <= 0 : kindAt(x,z) === 4 || coverAt(x,z,3) > 127;
 }
 
-interface Rig { state: Motion; vehicle: Vehicle; root: THREE.Group; before: () => void }
+export interface Rig { state: Motion; vehicle: Vehicle; root: THREE.Group; before: () => void }
 
 /** Which way to turn from a wall that pushes along (nx,nz): 1 or -1, the nearer way along it. */
 const aside = (yaw: number, nx: number, nz: number) => Math.cos(yaw)*nx-Math.sin(yaw)*nz > 0 ? -1 : 1;
@@ -53,22 +54,28 @@ const flank = { x: 0, z: 0 };
 export class Rides {
   onChange?: () => void;
   onShot?: () => void;
-  private c: FlyControls;
+  /** A voice or a splash at a place, for the sound. */
+  onCry?: (what: string, x: number, z: number) => void;
+  /** What Akbuzat has just done, for the line on the page. */
+  onNote?: (note: Note) => void;
+  readonly loose = new Loose(this);
+  readonly c: FlyControls;
   private clearSite?:ReturnType<typeof sites>['clear'];
   private show?:ReturnType<typeof buildShow>;
   private updateVillage: () => void;
-  private scene: THREE.Scene;
-  private land: Land;
+  readonly scene: THREE.Scene;
+  readonly land: Land;
   readonly cover: Vec4;
   // Keep one rig per visited mode. Rebuilding on each switch would leave more attributes
   // in the renderer upload tracker and compile materials again on a phone.
   private built = new Map<Mode,Rig>();
-  private current?: Rig;
+  current?: Rig;
   private frozen = false;
   private follow = false;
   private rolling = false;
   private parked?: Point;
   private cameraY = 0;
+  private seatY = 0;
 
   constructor(c: FlyControls, scene: THREE.Scene, cover: Vec4) {
     this.cover = cover;
@@ -116,7 +123,7 @@ export class Rides {
     c.settle();
     c.sight.set(0,0,0);
     const p = dismount(state,this.land,walk);
-    root.removeFromParent();
+    if (!this.loose.left(this.current,p)) root.removeFromParent();
     this.current = undefined;
     this.frozen = this.rolling = false;
     // The eye comes from behind the vehicle to the walker's head over most of a second; it was one cut (WALK1-MOMENTS, 26 Dec 2026).
@@ -128,6 +135,15 @@ export class Rides {
     c.jumped = false;
     this.onChange?.();
     return true;
+  }
+
+  /** The one of his kind that is built, or a new one, put into the state given. */
+  ready(mode: Mode, state: Motion): Rig {
+    const rig = this.built.get(mode);
+    if (!rig) return this.rig(mode,state);
+    Object.assign(rig.state,state);
+    rig.vehicle.reset?.();
+    return rig;
   }
 
   private rig(mode: Mode, state: Motion): Rig {
@@ -164,12 +180,13 @@ export class Rides {
     c.settle();
     const { x,y,z } = c.camera.position;
     const state = new Motion(mode,start ?? {x,y:y-c.eye,z,yaw:c.yaw},this.land);
-    let rig = this.built.get(mode);
-    if (!rig) rig = this.rig(mode,state);
-    else {
-      Object.assign(rig.state,state);
-      rig.vehicle.reset?.();
-    }
+    this.loose.forget(mode);
+    this.mount(this.ready(mode,state),x,z,!!start);
+  }
+
+  /** He sits on it now; the eye comes from (x,z), or jumps with him. */
+  mount(rig: Rig, x: number, z: number, jump = false) {
+    const c = this.c, state = rig.state;
     this.current = rig;
     rig.root.visible = true;
     this.scene.add(rig.root);
@@ -182,7 +199,7 @@ export class Rides {
     c.pitch = -.19;
     this.chase(0);
     // A preview or a trip to a distant river is a change of place. A local mount is continuous.
-    if (start || Math.hypot(x-state.x,z-state.z)>40) c.leap();
+    if (jump || Math.hypot(x-state.x,z-state.z)>40) c.leap();
     else c.mount(yaw,pitch);
     this.onChange?.();
   }
@@ -205,6 +222,7 @@ export class Rides {
   update(dt: number, preview = false) {
     this.updateVillage();
     if (this.show?.frame()) return true;
+    if (this.loose.frame(dt)) return true;
     if (this.parked) {
       if (this.follow) {
         const {x,y,z,yaw}=this.parked;
@@ -225,14 +243,26 @@ export class Rides {
     }
     const { state:s, vehicle, before } = this.current, c = this.c;
     const key = (code: string) => Number(c.keys.has(code));
-    const input = {
+    const input = (!preview && this.loose.lead(dt)) || {
       drive: preview || this.rolling ? 1 : clamp(key('KeyW')-key('KeyS')+c.analog.z),
       turn: clamp(key('KeyD')-key('KeyA')+c.analog.x),
       lift: clamp(key('Space')-key('ControlLeft')-key('ControlRight')+c.analog.y),
       fast: c.run || c.keys.has('ShiftLeft') || c.keys.has('ShiftRight'),
     };
+    if (!this.current) return true; // (Akbuzat has just thrown him)
     before();
     const yaw = s.yaw;
+    if (this.move(s,input,dt)) { this.leave(true); return true; }
+    if (this.rolling) { c.yaw=s.yaw; c.pitch=-.19; }
+    else c.yaw += s.yaw-yaw;
+    c.pitch = clamp(c.pitch,-1.2,.55);
+    vehicle.pose(dt);
+    this.chase(dt);
+    return true;
+  }
+
+  /** One frame of a vehicle over the land, round trunks, walls and rolls. True: it has come to rest and he may step off. */
+  move(s: Motion, input: Input, dt: number) {
     const n = Math.max(1,Math.ceil(dt*60));
     for (let i=0; i<n; ++i) {
       const { x, z } = s;
@@ -248,14 +278,9 @@ export class Rides {
           if (Math.hypot(s.x-x,s.z-z)<.4*s.speed*dt/n) s.yaw+=aside(s.yaw,s.x-px,s.z-pz)*1.6*dt/n;
         }
       }
-      if (s.stopped) { this.leave(true); return true; }
+      if (s.stopped) return true;
     }
-    if (this.rolling) { c.yaw=s.yaw; c.pitch=-.19; }
-    else c.yaw += s.yaw-yaw;
-    c.pitch = clamp(c.pitch,-1.2,.55);
-    vehicle.pose(dt);
-    this.chase(dt);
-    return true;
+    return false;
   }
 
   private chase(dt: number) {
@@ -276,6 +301,9 @@ export class Rides {
     const x = s.x+Math.sin(c.yaw)*distance+Math.cos(c.yaw)*side, z = s.z+Math.cos(c.yaw)*distance-Math.sin(c.yaw)*side;
     const floor = this.land.floor(x,z)+.8;
     const y = s.y+v.focus-Math.sin(c.pitch)*back;
+    // (in the air it falls and climbs with him: in a stoop he left the picture)
+    if (dt && s.manner === 'glider') this.cameraY += (s.y-this.seatY)*.85;
+    this.seatY = s.y;
     this.cameraY += (Math.max(floor,y)-this.cameraY)*(dt ? ease(8,dt) : 1);
     const eye = c.camera.position.set(x,Math.max(floor,this.cameraY),z);
     if (s.manner==='bike' || s.manner==='horse') {

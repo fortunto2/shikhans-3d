@@ -12,7 +12,13 @@ export function rideSounds(c: FlyControls, music: Music) {
   if (music.valley) {
     const engine = music.valley;
     engine.bind(listener(c, () => ({ year: yearNow, tide, depth: level() - c.camera.position.y })));
-    if (c.rides) c.rides.onShot = () => engine.event('shot', -c.yaw * 180 / Math.PI);
+    if (c.rides) {
+      c.rides.onShot = () => engine.event('shot', -c.yaw * 180 / Math.PI);
+      c.rides.onCry = (what,x,z) => {
+        const p = c.camera.position;
+        engine.event(what,Math.atan2(x-p.x,p.z-z)*180/Math.PI,Math.max(1,Math.hypot(x-p.x,z-p.z)));
+      };
+    }
     return (_dt: number) => engine.frame();
   }
   let ctx: AudioContext | undefined, bus: GainNode, noise: AudioBuffer;

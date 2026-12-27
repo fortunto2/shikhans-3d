@@ -82,6 +82,13 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
       if(flooding())hint((touch?T.guidanceTouch:T.guidance)[board.on?'sup':'swim'],4500);
       return;
     }
+    if (mode === 'akbuzat') { // (he is nobody's: the button calls him, one has to come near)
+      if (rides.state?.mode === mode) return;
+      const at = rides.loose.call(), [ahead, right, behind, left] = T.akbuzat.where;
+      if (at) hint(T.akbuzat.call(Math.round(at.far),Math.abs(at.right)<.6 ? ahead : Math.abs(at.right)>2.4 ? behind : at.right>0 ? right : left),12000);
+      else hint(T.akbuzat.none,4500);
+      return;
+    }
     rides.select(mode);
     hint((touch ? T.guidanceTouch : T.guidance)[mode], 4500);
   })) : [];
@@ -130,6 +137,7 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     buttons.forEach((b,i) => b.setAttribute('aria-pressed',String(board.on?modes[i]==='sup':rides?.state?.mode === modes[i])));
     sound.setAttribute('aria-pressed', String(music.on));
   };
+  if (rides) rides.onNote = (note) => hint(note === 'caught' ? `${T.akbuzat.caught} ${(touch ? T.guidanceTouch : T.guidance).akbuzat}` : T.akbuzat[note], note === 'caught' ? 9000 : 6000);
   if (rides) rides.onChange = () => {
     if (!rides.state) tip.classList.add('gone');
     show();
@@ -202,6 +210,7 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     tabs.set(key, b);
   }
   refresh();
+  addEventListener('hill-go', (e) => tabs.get((e as CustomEvent<HillKey>).detail)?.click()); // (pressed on the map, src/room/map.ts)
   if (!harness) {
     const ctx = context(document, navigator);
     const load = () => import('./agent/tools.ts').then(({createTools}) => createTools(controls, {
