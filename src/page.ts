@@ -202,6 +202,7 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     tabs.set(key, b);
   }
   refresh();
+  addEventListener('hill-go', (e) => tabs.get((e as CustomEvent<HillKey>).detail)?.click()); // (pressed on the map, src/room/map.ts)
   if (!harness) {
     const ctx = context(document, navigator);
     const load = () => import('./agent/tools.ts').then(({createTools}) => createTools(controls, {

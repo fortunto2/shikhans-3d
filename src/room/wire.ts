@@ -69,6 +69,7 @@ export class Valley {
   reach=0;
   land='';
   onHello?:()=>void;
+  onJoined?:(id:number)=>void;
   onSaid?:(from:number,sealed:string)=>void;
   private socket?:WebSocket;
   private retry=0;
@@ -119,7 +120,7 @@ export class Valley {
           this.land=String(talk.land??'');
           this.onHello?.();
         }
-      } else if(type==='joined') this.join(id,num);
+      } else if(type==='joined'){ this.join(id,num); this.onJoined?.(id); }
       else if(type==='who' && Array.isArray(num)) this.meet(id,num);
       else if(type==='said' && typeof num==='string') this.onSaid?.(id,num);
       else if(type==='left') this.peers.delete(id);

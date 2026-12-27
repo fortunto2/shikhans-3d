@@ -331,7 +331,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   if (music.valley) demo.sound = music.valley;
   const theme = createTheme(params, HARNESS, music);
   const waypoint = createWaypoint(params.get('waypoint') !== '1');
-  const compass = createCompass(waypoint.target, params.get('waypoint') !== '1');
+  const compass = createCompass(waypoint.target, HARNESS && params.get('waypoint') !== '1');
   const renderWorld = createFrame({
     chapter: !!chapter,
     brush: music.valley && foliage(forest, await growing, music.valley.event),

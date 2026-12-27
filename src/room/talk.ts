@@ -2,10 +2,13 @@ import { seal, type Seal } from './seal.ts';
 import { today, type Peer, type Valley } from './wire.ts';
 
 export interface Profile { name:string; flag:boolean }
-export interface Line { from:number; who:string; text:string }
+/** Something said, or that someone `came` into the valley. */
+export interface Line { from:number; who:string; text:string; at:number; came?:true }
 
 export const longest = 200, longestName = 24;
-const kept = 30, shown = 9000;
+const kept = 30, shown = 9000, hour = 3600000;
+/** A newcomer is told of once his name has come after him; who came back within ten minutes is no news. */
+const greet = 1500, again = 600000;
 /** At most five in ten seconds; the server counts the same. */
 const often = 5, span = 10000;
 
@@ -25,15 +28,22 @@ export class Talk {
   me = remembered();
   lines:Line[] = [];
   unread = 0;
+  /** What the window has not shown yet. */
+  news:Line[] = [];
   private seal?:Seal;
   private muted = new Set<number>();
   private times:number[] = [];
+  private met = new Map<string, number>();
   private net:Valley;
   private called:(p:Peer)=>string;
   constructor(net:Valley, called:(p:Peer)=>string) {
     this.net = net;
     this.called = called;
-    net.onHello = () => this.introduce();
+    net.onHello = () => {
+      for (const p of net.peers.values()) if (p.title) this.met.set(p.title, performance.now());
+      this.introduce();
+    };
+    net.onJoined = (id) => void setTimeout(() => this.greet(id), greet);
     net.onSaid = (from, sealed) => void this.hear(from, sealed);
     if (globalThis.crypto?.subtle) seal().then((s) => { this.seal = s; this.introduce(); }, () => { /* no talk, the rest works */ });
   }
@@ -63,8 +73,19 @@ export class Talk {
     this.times.push(now);
     const letters = await Promise.all(to.map(async (p) => [p.id, await this.seal!.close(p.key!, from, p.id, text)]));
     if (this.net.id!==from || !this.net.post(['say', letters])) return false; // (the connection was made anew meanwhile)
-    this.keep({ from, who:'', text });
+    this.keep({ from, who:'', text, at:now });
     return true;
+  }
+  private greet(id:number, now = performance.now()) {
+    const p = this.net.peers.get(id);
+    if (!p) return;
+    const last = p.title ? this.met.get(p.title) : undefined;
+    if (p.title) this.met.set(p.title, now);
+    if (last===undefined || now-last>again) this.keep({ from:id, who:this.called(p), text:'', at:now, came:true });
+  }
+  /** Nothing said stays longer than an hour. */
+  forget(now:number) {
+    if (this.lines.length && now-this.lines[0].at>hour) this.lines = this.lines.filter((l) => now-l.at<=hour);
   }
   mute(id:number) {
     this.muted.add(id);
@@ -79,8 +100,11 @@ export class Talk {
     try { text = tidy(await this.seal.open(p.key, from, own, sealed), longest); } catch { return; }
     if (!text || this.muted.has(from)) return;
     p.said = { text, until:performance.now()+shown };
-    this.keep({ from, who:this.called(p), text });
+    this.keep({ from, who:this.called(p), text, at:performance.now() });
     this.unread++;
   }
-  private keep(l:Line) { this.lines = [...this.lines, l].slice(-kept); }
+  private keep(l:Line) {
+    this.lines = [...this.lines, l].slice(-kept);
+    if (l.who) this.news = [...this.news, l].slice(-kept);
+  }
 }

@@ -64,7 +64,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
       setTimeout(kindle,9000); // (after the start's own shaders)
     }
     const now=performance.now(), gesture=actions.step(dt);
-    ui(now,enabled);
+    ui.step(now,enabled);
     if(!fake && net.self===undefined && !actions.seat && !actors.size && !fires.size && !near.size && !crowd?.body.count) return;
     const own=me(dt,gesture);
     if(actions.seat) own[4]=Math.atan2(Math.sin(actions.seat.yaw),Math.cos(actions.seat.yaw));
@@ -172,6 +172,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
    * the twelfth and the sea the thirteenth, with its level in the unused roll. (Left out, one stood in 2024 for them, walking on the spot.) */
   function away(dt:number){
     if(!ui) return;
+    ui.away();
     if(actions.seat) actions.stand();
     if(marked){hud.end(); audio.update(Infinity,0); near.clear(); marked=false;}
     if(fake || net.self===undefined) return;

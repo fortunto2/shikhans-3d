@@ -177,7 +177,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     litter.update(camera.position, camera.position.y - heightAt(camera.position.x, camera.position.z));
     camera.updateMatrixWorld();
     waypoint.update(camera);
-    compass.update(camera, controls.walking);
+    compass.update(camera);
     taa.jitter(camera, size.x, size.y); // (this frame's sub-pixel offset, before anything is culled or drawn)
     LEAF_GLOW.value = leafBounce();
     mipBias.value = taa.enabled ? res.mipBias() : 0; // (textures for the output's pixels: the TAA upscales)

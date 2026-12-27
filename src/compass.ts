@@ -1,13 +1,12 @@
 // The compass strip at the top of the screen (the user: "a compass on top like a HUD, with that waypoint too"): a
 // tape of headings (N / E / S / W, ticks every 15 degrees, numbers every 45) sliding under a fixed centre mark, and
 // the plaza's waypoint (src/waypoint.ts) on it at its bearing, pinned to the strip's end with an arrow when it's
-// outside the strip's 180 degrees. North is -z (yaw 0), east +x. Only while walking (the user: not when flying).
-// `#compass`, a menu switch; hidden under the harness unless ?waypoint=1 (and walking: ?walk=1).
+// outside the strip's 180 degrees. North is -z (yaw 0), east +x. On foot and in the air (Rustam, 2026-12-28).
+// `#compass`, styled in index.html; hidden under the harness unless ?waypoint=1.
 import { T } from './text.ts';
 import * as THREE from 'three/webgpu';
 
 const SPAN = 180; // degrees across the strip
-const LETTERS: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
 
 export function createCompass(target: THREE.Vector3, hidden: boolean) {
   const el = document.createElement('div');
@@ -16,8 +15,8 @@ export function createCompass(target: THREE.Vector3, hidden: boolean) {
   let ticks = '';
   for (let d = -360; d <= 720; d += 15) {
     const h = ((d % 360) + 360) % 360, pos = `left:${((d + 360) / 1080) * 100}%`;
-    if (h % 90 === 0) ticks += `<b class="cp__major" style="${pos}">${LETTERS[h]}</b>`;
-    else if (h % 45 === 0) ticks += `<b style="${pos}">${LETTERS[h]}</b>`;
+    if (h % 90 === 0) ticks += `<b class="cp__major" style="${pos}">${T.winds[h / 45]}</b>`;
+    else if (h % 45 === 0) ticks += `<b style="${pos}">${T.winds[h / 45]}</b>`;
     else ticks += `<i style="${pos}"></i>`;
   }
   el.innerHTML = `<div class="cp__tape">${ticks}</div><div class="cp__mid"></div><div class="cp__wp"><em></em><span></span></div>`;
@@ -29,10 +28,10 @@ export function createCompass(target: THREE.Vector3, hidden: boolean) {
   let lastText = '';
 
   return {
-    update(camera: THREE.PerspectiveCamera, walking: boolean): void {
-      el.classList.toggle('cp--fly', !walking);
-      if (!walking || el.classList.contains('hidden')) return;
-      const width = el.clientWidth, perDeg = width / SPAN;
+    update(camera: THREE.PerspectiveCamera): void {
+      const width = el.clientWidth; // (none while hidden)
+      if (!width) return;
+      const perDeg = width / SPAN;
       camera.getWorldDirection(dir);
       const heading = THREE.MathUtils.radToDeg(Math.atan2(dir.x, -dir.z));
       // (the tape is 1080 degrees wide: its own width in px is set here so the degrees stay matched to the strip)
