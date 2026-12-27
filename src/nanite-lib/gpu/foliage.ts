@@ -28,6 +28,13 @@ export const leafSide = (): Vec3 => vec3(1).add(vec3(.09, .045, .22).mul(near())
 /** The wax on a leaf: how much of the light it throws back as a glint (0 for the far ones). */
 export const leafWax = (): Float => near().mul(SHEEN);
 
+// Roll off only bright direct light on thin foliage. Keep the forward lobe
+// monotone (slope coefficient < 1 / knee), with one divisor for all channels.
+export function leafDivisor(green: Float, through: Float): Float {
+  const rim = through.sub(.75).mul(2).clamp(0, 1);
+  return green.sub(.16).max(0).mul(1.5).mul(rim).add(1);
+}
+
 interface Direct { lightDirection: Vec3; lightColor: Vec3; reflectedLight: { directDiffuse: Vec3 } }
 
 class FoliageLight extends THREE.PhongLightingModel {
@@ -50,7 +57,8 @@ class FoliageLight extends THREE.PhongLightingModel {
     // (all of it by how far the leaf is turned from the sun: without that a whole crown went one mustard yellow)
     const pass = clamp(nl.mul(-0.5).add(0.5), 0, 1).mul(into.pow(3).mul(0.7).add(into.pow(16).mul(0.45)).add(0.2)).mul(t);
     const lambert = BRDF_Lambert({ diffuseColor: diffuseColor.rgb }) as unknown as Vec3;
-    reflectedLight.directDiffuse.addAssign(lightColor.mul(lambert).mul(vec3(front).add(vec3(1.48, 1.42, 0.78).mul(pass))));
+    const lit = lightColor.mul(lambert).mul(vec3(front).add(vec3(1.48, 1.42, 0.78).mul(pass))).toVar();
+    reflectedLight.directDiffuse.addAssign(lit.div(leafDivisor(lit.g, t)));
     if (!this.wax) return;
     const half = lightDirection.add(this.toEye).normalize(), nh = clamp((normalView as unknown as Vec3).dot(half), 0, 1), graze = float(1).sub(clamp(this.toEye.dot(half), 0, 1)).pow(5);
     reflectedLight.directDiffuse.addAssign(lightColor.mul(nh.pow(22)).mul(graze.mul(0.96).add(0.04)).mul(clamp(nl, 0, 1)).mul(this.wax));

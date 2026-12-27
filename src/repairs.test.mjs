@@ -555,7 +555,7 @@ test('28 the theme goes on after a tab put away in its last seconds, and a repla
     made[0].currentTime = 98;
     document.hidden = true; heard.visibilitychange(); run(1);
     assert.ok(made[0].paused);
-    document.hidden = false; heard.visibilitychange(); run(60);
+    document.hidden = false; heard.visibilitychange(); run(165);
     assert.equal(made.length, 2, 'the next round');
     theme.play('battle');
     run(1);
@@ -678,7 +678,7 @@ test('35 the theme streams through one element that a touch has started, ends so
   assert.equal(ramps.at(-1), 0, 'its last seconds go down');
   el.paused = true; el.onended();
   now = 110; p.tick(ctx, node); assert.ok(el.paused, 'the valley alone');
-  now = 97 + 95; p.tick(ctx, node); await settle();
+  now = 97 + 200; p.tick(ctx, node); await settle();
   assert.ok(!el.paused && el.currentTime === 0 && ramps.at(-1) > 0, 'the second round');
   assert.equal(made.length, 1);
 });

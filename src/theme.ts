@@ -4,7 +4,7 @@
 import { versioned } from './grab.ts';
 import type { Music } from './music.ts';
 
-const STORE = 'toratau.theme', LEVEL = 0.42, FADE = 2.5, REST = 45; // (volume, s, s of the valley alone between two rounds)
+const STORE = 'toratau.theme', LEVEL = 0.42, FADE = 2.5, REST = 150; // (volume, s, s of the valley alone between two rounds)
 export interface Theme {
   on: boolean;
   play(name?: string): void;

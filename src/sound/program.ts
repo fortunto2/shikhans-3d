@@ -1,6 +1,6 @@
 import { versioned } from '../grab.ts';
 
-const LEVEL = .42, IN = 2.5, OUT = 3, REST = 45; // (s: of the valley alone between two rounds)
+const LEVEL = .42, IN = 2.5, OUT = 3, REST = 150; // (s: of the valley alone between two rounds)
 
 /**
  * The recorded pieces: streamed through one media element into the valley's bus. Decoded whole, the theme's 97 seconds held 37 MB for the whole
