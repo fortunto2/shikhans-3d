@@ -12,6 +12,7 @@ import { ufo } from './ufo.ts';
 import { sup } from './sup.ts';
 import { glider } from './glider.ts';
 import { horse } from './horse.ts';
+import { winged } from './akbuzat/ride.ts';
 import * as THREE from 'three/webgpu';
 import type { Vec4 } from '../types.ts';
 import type { FlyControls } from '../controls.ts';
@@ -34,7 +35,7 @@ export interface Vehicle {
   shoot?(camera: THREE.Camera, x: number, y: number): void;
 }
 export type Factory = (state: Motion, phone: boolean, salt?: number) => Vehicle;
-const factories: Record<Mode, Factory> = { bike, horse, glider, sup, ufo };
+const factories: Record<Mode, Factory> = { bike, horse, akbuzat: winged, glider, sup, ufo };
 export const modes = Object.keys(factories) as Mode[];
 
 export function wet(x: number, z: number) {
@@ -132,7 +133,7 @@ export class Rides {
   private rig(mode: Mode, state: Motion): Rig {
     const vehicle = factories[mode](state,this.c.touchMode,SALT);
     const root = new THREE.Group();
-    root.userData.airborne = mode === 'glider' || mode === 'ufo';
+    root.userData.airborne = mode === 'glider' || mode === 'ufo' || mode === 'akbuzat';
     root.add(vehicle.body,...(vehicle.extras ?? []));
     const rig = { state, vehicle, root, before: illuminate(root,this.cover) };
     this.built.set(mode,rig);
@@ -236,7 +237,7 @@ export class Rides {
     for (let i=0; i<n; ++i) {
       const { x, z } = s;
       s.step(dt/n,input);
-      if (s.mode==='bike' || s.mode==='horse') {
+      if (s.manner==='bike' || s.manner==='horse') {
         // (he brushes past a trunk and loses a little pace; a wall stops him)
         if (clearStems(s,.45,0)) s.speed*=.97;
         if (clearWalls(s,.75) || this.clearSite?.(s,.75)) s.speed=0;
@@ -261,7 +262,7 @@ export class Rides {
     if (!this.current) return;
     const {state:s,vehicle:v} = this.current, c = this.c;
     // Keep the wings and saucer rim inside a portrait viewport.
-    const span = s.mode === 'glider' ? 5.8 : s.mode === 'ufo' ? 3.8 : 0;
+    const span = s.mode === 'glider' ? 5.8 : s.mode === 'ufo' ? 3.8 : 3.6*s.spread;
     const back = Math.max(v.back,span/(Math.max(.3,c.camera.aspect)*Math.tan(c.baseFov*Math.PI/360)));
     const distance = back*Math.cos(c.pitch);
     // (less beside a tall window's middle: there the rider would leave the picture)
@@ -277,9 +278,9 @@ export class Rides {
     const y = s.y+v.focus-Math.sin(c.pitch)*back;
     this.cameraY += (Math.max(floor,y)-this.cameraY)*(dt ? ease(8,dt) : 1);
     const eye = c.camera.position.set(x,Math.max(floor,this.cameraY),z);
-    if (s.mode==='bike' || s.mode==='horse') {
+    if (s.manner==='bike' || s.manner==='horse') {
       clearStems(eye,clearance(c.camera.near,c.baseFov,c.camera.aspect),0);
       c.sight.set(s.x,s.y+v.focus,s.z).sub(eye).multiplyScalar(.85);
-    }
+    } else c.sight.set(0,0,0);
   }
 }

@@ -1,6 +1,6 @@
 import * as T from 'three/webgpu';
-import { atan, positionLocal, vec3, normalWorld, attribute, cameraProjectionMatrix, cameraViewMatrix, bool, modelWorldMatrix, mrt, positionGeometry, positionWorld, smoothstep, uniform, varying, vec2, vec4 } from 'three/tsl';
-import type { Float, Vec4 } from '../types.ts';
+import { atan, buffer, positionLocal, vec3, normalWorld, attribute, cameraProjectionMatrix, cameraViewMatrix, bool, modelWorldMatrix, mrt, positionGeometry, positionWorld, smoothstep, uniform, varying, vec2, vec4 } from 'three/tsl';
+import type { Float, Uint, Vec4 } from '../types.ts';
 import { dither } from '../nanite-lib/gpu/shading.ts';
 import { day, lightDirection } from '../sky/hours.ts';
 import { dropAt, viewerPos } from '../planet.ts';
@@ -10,6 +10,13 @@ const uncut = bool(true); // (one node for all, or every material builds its own
 /** What of a rider or a vehicle is drawn before the lens: nothing nearer than `gone` metres, all of it from `whole` on. On his way out of a
  * saddle or through a sail the picture crossed the inside of the helmet and the cloth (walk 4, 26 Dec 2026): they melt away instead. */
 export const beforeLens = (gone = .8, whole = 1.45): Float => smoothstep(gone,whole,positionWorld.sub(viewerPos).length());
+
+/** A vertex of a skinned mesh in the world under the matrices in `list`; two bones a vertex, as Akbuzat is bound. */
+function skinned(list: Float32Array, count: number) {
+  const all = buffer(list,'mat4',count) as unknown as { element(i: Uint): T.Node<'mat4'> }, joint = attribute<'uvec4'>('skinIndex','uvec4'), weight = attribute<'vec4'>('skinWeight','vec4');
+  const by = (i: 'x' | 'y'): Vec4 => all.element(joint[i]).mul(vec4(positionGeometry,1)).mul(weight[i]);
+  return by('x').add(by('y'));
+}
 
 // Save rigid transforms and, for the CPU-skinned meshes, the previous articulated positions.
 // Project both with today's camera: TAA handles camera movement separately.
@@ -50,11 +57,14 @@ export function illuminate(root: T.Group, cover: Vec4, gone?: number, whole?: nu
     const pos = o.geometry.getAttribute('position');
     const prev = o.userData.deform ? pos.clone() : undefined;
     if (prev) o.geometry.setAttribute('prior',prev);
-    const world = modelWorldMatrix.mul(vec4(positionGeometry,1));
-    const prior = old.mul(vec4(prev ? attribute<'vec3'>('prior','vec3') : positionGeometry,1));
+    // Bones on the card (Akbuzat): the material has moved positionLocal by them already; the last frame's matrices give where the feather was.
+    const bones = o instanceof T.SkinnedMesh ? o.skeleton : undefined, last = bones && new Float32Array(bones.boneMatrices!.length);
+    const here = bones ? positionLocal : positionGeometry;
+    const world = modelWorldMatrix.mul(vec4(here,1));
+    const prior = bones ? skinned(last!,bones.bones.length) : old.mul(vec4(prev ? attribute<'vec3'>('prior','vec3') : positionGeometry,1));
     const project = cameraProjectionMatrix.mul(cameraViewMatrix);
     const a = varying(project.mul(world)), b = varying(project.mul(prior));
-    mat.positionNode = positionGeometry.sub(vec4(0,dropAt(world.xyz),0,0).xyz);
+    mat.positionNode = here.sub(vec4(0,dropAt(world.xyz),0,0).xyz);
     // Use the same seeded crown-density texture as stones, attenuating only near-ground rigs.
     if (!root.userData.airborne) mat.aoNode = cover.r.min(1).mul(-.3).add(1);
     // The underside of the sail passes a fraction of direct sunlight through its weave.
@@ -68,6 +78,7 @@ export function illuminate(root: T.Group, cover: Vec4, gone?: number, whole?: nu
     o.material = mat;
     saves.push(() => {
       old.value.copy(o.matrixWorld);
+      if (bones) { bones.update(); last!.set(bones.boneMatrices!); }
       if (prev) { prev.array.set(pos.array); prev.needsUpdate = true; }
     });
   });

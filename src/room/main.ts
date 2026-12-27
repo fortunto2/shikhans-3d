@@ -131,7 +131,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
         hud.ping(p.id);
         audio.hello(Math.atan2(x-pos.x,pos.z-z)*180/Math.PI,d);
       } else if(d>54) near.delete(p.id);
-      hud.draw(p.id,called(p),p.said && p.said.until>now?p.said.text:'',x,y+(sitting?1.24:k===5?3:2.12),z,d);
+      hud.draw(p.id,called(p),p.said && p.said.until>now?p.said.text:'',x,y+(sitting?1.24:k===5||k===8?3:2.12),z,d);
       if(d>200 || !c.rides) continue;
       if(sitting) light(x-radius*Math.sin(r[4]),z-radius*Math.cos(r[4]));
       // Comes out of the crowd at 8 m, goes back at 10.5 and only after 3 s at rest: a visitor at the edge was built and thrown away in turn.

@@ -140,7 +140,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     leafSight.value.copy(c.chapter ? camera.position : controls.sight);
     followWind(camera.position.x, camera.position.z);
     sounds(dt);
-    const mode = controls.rides?.state?.mode;
+    const mode = controls.rides?.state?.manner;
     c.brush?.(dt, camera.position, demo.ready && music.on && (controls.walking || mode === 'bike' || mode === 'horse'));
     animals(dt);
     // stay above the ground

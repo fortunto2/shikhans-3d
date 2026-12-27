@@ -10,7 +10,7 @@ export const today = 7;
 const tau = Math.PI*2;
 const wrap = (n:number, p:number) => n - p*Math.floor(n/p);
 const period = (kind:number) => [3,5,7].includes(kind) ? 1 : tau;
-const modes = {glider:0,bike:2,sup:3,horse:5,ufo:6};
+const modes = {glider:0,bike:2,sup:3,horse:5,ufo:6,akbuzat:8};
 
 export function tracker(c:FlyControls) {
   let x=Infinity,z=Infinity,speed=0,phase=0;

@@ -76,24 +76,27 @@ export function listener(c: FlyControls, readTime?: () => TimeSound) {
   const query = new URLSearchParams(location.search);
   const override = ['spring', 'summer', 'autumn', 'winter'].indexOf(query.get('season') ?? '');
   let down = false;
-  const landed = () => c.rides?.state?.mode === 'glider' && c.rides.state.landed;
+  const landed = () => {
+    const s = c.rides?.state;
+    return !!s && (s.mode === 'glider' && s.landed || s.mode === 'akbuzat' && !s.aloft);
+  };
   function sample(s: Fields) {
     const { x, y, z } = c.camera.position;
     const ride = c.rides?.state;
     const height = Math.max(0, y - heightAt(x, z));
     // The chase camera may still be on the bank after the horse leaves it.
     down = landed();
-    const mount = down || ride?.mode === 'bike' || ride?.mode === 'horse' ? ride : undefined;
+    const mount = down || ride?.manner === 'bike' || ride?.manner === 'horse' ? ride : undefined;
     const onRoad = mount && roadDistance(mount.x, mount.z) <= 0;
     const ground = kindAt(mount?.x ?? x, mount?.z ?? z);
     s.x = x; s.z = z; s.height = height; s.altitude = y;
     s.yaw = degrees * c.yaw; s.pitch = degrees * c.pitch;
-    s.mode = modes[ride?.mode ?? (c.walking ? 'walk' : 'fly')];
+    s.mode = modes[ride?.manner ?? (c.walking ? 'walk' : 'fly')];
     s.speed = Math.abs(ride?.speed ?? c.velocity.length());
     s.turn = ride?.turn ?? 0;
     s.phase = ride?.phase ?? 0;
     s.power = ride?.power ?? 0;
-    s.contact = Number(ride?.mode === 'glider' ? down : !c.walking || y <= (c.groundAt?.(x, z) ?? y) + c.eye + .08);
+    s.contact = Number(ride?.manner === 'glider' ? down : !c.walking || y <= (c.groundAt?.(x, z) ?? y) + c.eye + .08);
     s.ground = onRoad ? 3 : ground === 1 || ground === 2 ? ground : 0;
     s.wet = Number(wet(mount?.x ?? x, mount?.z ?? z));
     s.hour = localHour.value;

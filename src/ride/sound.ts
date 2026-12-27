@@ -79,7 +79,7 @@ export function rideSounds(c: FlyControls, music: Music) {
 
   return (dt:number) => {
     if (!ctx || !music.on || document.hidden) return;
-    const s=c.rides?.state, mode=s?.mode ?? (c.walking?'walk':'fly');
+    const s=c.rides?.state, mode=s?.manner ?? (c.walking?'walk':'fly');
     const v=Math.abs(s?.speed ?? c.velocity.length()), t=ctx.currentTime;
     const air = mode==='glider' || mode==='fly';
     // The saucer has no motor sound. At speed only the slipstream is heard.

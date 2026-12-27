@@ -10,7 +10,7 @@ Use the normal WebGPU page at `/next/` without `?harness`. The page registers ei
 | `camera_fly` | `{keys}` flies a banked spline and resolves with `status` of `completed` or `stopped`. |
 | `film_record` | Same input and status as flight. Offers a silent canvas download and returns its suggested `file` name. |
 | `world_set` | Any of `year` (1949, 1962, 1975, 1984, 2012, 2016, 2022, 2024), decimal local `hour` (0–24), boolean `autumn`. Uses the page controls, including their URL and season preference updates. Allow three seconds for terrain and 2.5 seconds for foliage to settle. |
-| `ride_start` | `{mode}` selects bike, horse, glider, sup or ufo using the current position and the page's ride rules. |
+| `ride_start` | `{mode}` selects bike, horse, akbuzat, glider, sup or ufo using the current position and the page's ride rules. |
 | `ride_stop` | `{}` dismounts to walking. |
 
 ## Three shots in one take

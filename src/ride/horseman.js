@@ -1,17 +1,8 @@
 import {personParts} from './person.js'
-import {mount} from './mount.js'
-export function makeHorseman({T,env,phone=false,salt=0}){
-  const p=personParts(T,env,phone,'horse',salt)
-  const {group,cloth,V,bone,loft,oval,rod,batch,segment,joint,build,sides,mix,ease}=p
-  const {sin,cos,PI,max,min,abs,exp}=Math, tau=PI*2
-  const bay=0x995331,dun=0xb16b40,shade=0x703921,hair=0x291c1b,hoof=0x3c3430,
-    hide=0x48261e,oak=0x864729,gold=0xd6a55b,red=0x96382a,cream=0xffebbf,black=0x191921
-  function line(c,r,q=r,n=6){
-    const b=bone()
-    rod(c,[0,0,0],[0,1,0],r,q,n)
-    return b
-  }
-  const {body,neck,skull,ears,tail,steps,legs}=mount(T,p,phone,salt)
+import {mount,horseStride} from './mount.js'
+// The fox-tailed hat's cap and the boots, the same on either horse.
+export function dress({loft,oval,rod,bone,sides}){
+  const {sin,max}=Math,hair=0x291c1b,hide=0x48261e,gold=0xd6a55b
   function hat(){
     loft([[.047,.11,.127],[.113,.104,.119],[.19,.074,.087,0,.013],
       [.317,.019,.024,0,.041],[.348,.004,.004,0,.042,gold]],0x572d28,24)
@@ -31,6 +22,22 @@ export function makeHorseman({T,env,phone=false,salt=0}){
     for(const r of sides)rod(gold,[r*.07,-.092,-.091],[0,.083,-.091],.009)
     return b
   }
+  return {hat,boots}
+}
+
+export function makeHorseman({T,env,phone=false,salt=0}){
+  const p=personParts(T,env,phone,'horse',salt)
+  const {group,cloth,V,bone,loft,oval,rod,batch,segment,joint,build,sides,mix,ease}=p
+  const {sin,cos,PI,max,min,abs,exp}=Math, tau=PI*2
+  const bay=0x995331,dun=0xb16b40,shade=0x703921,hair=0x291c1b,hoof=0x3c3430,
+    hide=0x48261e,oak=0x864729,gold=0xd6a55b,red=0x96382a,cream=0xffebbf,black=0x191921
+  function line(c,r,q=r,n=6){
+    const b=bone()
+    rod(c,[0,0,0],[0,1,0],r,q,n)
+    return b
+  }
+  const {body,neck,skull,ears,tail,steps,legs}=mount(T,p,phone,salt)
+  const {hat,boots}=dress(p)
   const {torso,head,limbs}=build(()=>{
     loft([[.115,.18,.136],[.181,.163,.121]],hide,20,.8)
     oval(gold,0,.144,-.129,.04,.031,.01)
@@ -145,10 +152,10 @@ function animate(T,p,parts){
     }
     return out
   }
+  const {stride,strideSeconds}=horseStride(p,steps)
   let idle=0
   function update(dt,s){
     const {phase=0,gait=0,speed=0,turn=0,slope=0,lean=0,draw=0,aimYaw=0,aimPitch=0,loose=99,rear=0,t=0}=s
-    const k=min(3,Math.floor(gait)),f=gait-k,a=steps[k],b=steps[k+1],d=mix(a[4],b[4],f)
     const run=min(1,speed/12),move=min(1,gait),cycle=tau*phase
     idle=gait<.01?idle+dt:0
     const rest=ease((idle-5)/2),beat=mix(sin(cycle*2),-cos(cycle),ease(gait-2))
@@ -176,37 +183,7 @@ function animate(T,p,parts){
       h.rotation.set(-.11-.65*Number(i===0)-run*.81+.12*sin(cycle-i),0,.21*sin(2.8*t-i*.6)+.24*turn)
       tmp.set(0,-.287,0).applyQuaternion(h.quaternion).add(h.position)
     }
-    // Stride period is shared with the controller through strideSeconds().
-    const seconds=strideSeconds(gait,speed)
-    for(let i=0;i<4;i++){
-      const l=legs[i],{front,r,A,B,C,D,foot}=l
-      const u=(phase-mix(a[i],b[i],f)+2)%1,v=max(0,(u-d)/max(.0001,1-d))
-      const lift=sin(PI*v)**2*move,relax=i===2?rest:0,fold=front?rear:0
-      const fast=ease(gait-2)
-      const recovery=(1-d)*v*(1-v)*(1-2*v)
-      const travel=speed*seconds*(u<=d?u-d*.5:
-        d*(.5-ease(v))+recovery*(1-fast*ease(12*v*(1-v))))
-      foot.position.set(r*(.185+(front?-.047:.055)*fast),.001+lift*(.144+.146*run)+front*fast*.269*sin(PI*v)**.69+.082*relax+.45*fold,
-        (front?-.554:.55)+travel-.21*relax+.221*fold)
-      foot.position.y+=s.contact(foot.position.x,foot.position.z)
-      l.stance=u<d&&!relax&&!fold
-      foot.rotation.x=-.69*lift-.72*fold
-      A.set(r*.19,1.075+bounce,front?-.548:.518)
-      D.set(foot.position.x,foot.position.y+.167,foot.position.z+.054)
-      C.lerpVectors(D,A,.34)
-      C.z+=(front?-.026:.124)+(front?-.265:.116)*lift-.26*fold
-      C.y+=lift*.068
-      if(front){
-        const tuck=fast*sin(PI*v)**.85
-        C.z=mix(C.z,-.923-.26*ease(v),tuck)
-        C.y=mix(C.y,.523+bounce,tuck)
-      }
-      B.lerpVectors(A,C,.481)
-      B.z+=front?.123+.093*lift:-.181-.092*lift
-      segment(l.upper,A,B,1);segment(l.lower,B,C,1);segment(l.cannon,C,D,1)
-      tmp.set(0,.084,0).applyQuaternion(foot.quaternion).add(foot.position)
-      segment(l.pastern,D,tmp,1)
-    }
+    stride(legs,phase,gait,speed,run,move,bounce,rest,rear,s.contact)
     const release=loose>=0&&loose<.45?1-ease((loose-.12)/.33):0
     const ready=max(ease(draw*3),release),yaw=aimYaw*ready
     const rise=run*(.088+.05*beat)
@@ -273,10 +250,6 @@ function animate(T,p,parts){
     deform()
   }
   const pitch=new T.Quaternion()
-  function strideSeconds(gait,speed){
-    const k=min(3,Math.floor(gait)),duty=mix(steps[k][4],steps[k+1][4],gait-k)
-    return min(1.12-.151*gait,(1.31+.14*gait-.54*ease(gait-2))/max(.01,speed)/duty)
-  }
   return {group:rig,arrow,update,muzzle,strideSeconds}
 }
 

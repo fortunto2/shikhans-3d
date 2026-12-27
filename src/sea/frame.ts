@@ -171,7 +171,7 @@ export function pastFrame(c:FlyControls,draw:(s:T.Scene,camera:T.PerspectiveCame
     if(flooding()){
       if(!wet || (haste.on && !covered)){ // (or where a jump of the menu has just put one, before the swimmer is lifted off the bed)
         const s=c.rides?.state,q=s??p;
-        home={x:q.x,up:q.y-heightAt(q.x,q.z),z:q.z,yaw:s?.yaw??c.yaw,pitch:c.pitch,walking:c.walking || s?.mode==='bike' || s?.mode==='horse'};
+        home={x:q.x,up:q.y-heightAt(q.x,q.z),z:q.z,yaw:s?.yaw??c.yaw,pitch:c.pitch,walking:c.walking || s?.manner==='bike' || s?.manner==='horse'};
       }
       wet=true;
     }else if(wet){

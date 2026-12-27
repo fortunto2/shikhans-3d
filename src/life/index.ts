@@ -47,7 +47,7 @@ export function fauna(c:FrameContext) {
     const dt=min(delta,.08);
     time+=dt;
     const p=c.camera.position, yaw=c.controls.yaw, ride=c.controls.rides?.state;
-    const {x,y,z}=ride??p, mode=ride?.mode??'walk';
+    const {x,y,z}=ride??p, mode=ride?.manner??'walk';
     if(paired && yaw>=2*Math.PI){
       shadows.flush();
       for(const m of models.values())m.flush();

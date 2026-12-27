@@ -118,7 +118,7 @@ export function moveWithYear(c:FlyControls,dt:number) {
   const before=g?.(p.x,p.z)??-Infinity;
   const planted=c.walking && c.vy<=0 && Math.abs(p.y-before-c.eye)<.08;
   advanceYear(dt);
-  if(!g || !(planted || ride?.mode==='horse' || ride?.mode==='bike'))return;
+  if(!g || !(planted || ride?.manner==='horse' || ride?.manner==='bike'))return;
   const shift=g(p.x,p.z)-before;
   if(shift)c.liftEye(shift);
 }

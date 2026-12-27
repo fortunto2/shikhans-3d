@@ -11,7 +11,7 @@ real place in the browser: 21 km of valley, about four million trees and bushes 
 | ![A meadow at Toratau](docs/meadow.jpg) | ![In the wood at noon](docs/wood.jpg) |
 | ![Mist at six in the morning](docs/dawn.jpg) | ![Night with the real stars](docs/night.jpg) |
 
-Walk, cycle, ride a horse, glide, paddle down the river, or take the flying saucer. Hours of the day, real stars. Shakhtau,
+Walk, cycle, ride a horse, fly on the winged Akbuzat, glide, paddle down the river, or take the flying saucer. Hours of the day, real stars. Shakhtau,
 one of the four, was dug away for soda; move the year back and it stands again, in eight steps from 1949 to today.
 
 ## Run

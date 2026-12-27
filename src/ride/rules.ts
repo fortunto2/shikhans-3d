@@ -1,5 +1,6 @@
 import { fieldSpeed } from '../fields/riding.ts';
-export type Mode = 'bike' | 'horse' | 'glider' | 'sup' | 'ufo';
+import { fly } from './akbuzat/flight.ts';
+export type Mode = 'bike' | 'horse' | 'akbuzat' | 'glider' | 'sup' | 'ufo';
 export interface Point { x: number; y: number; z: number; yaw: number }
 export interface Input { drive: number; turn: number; lift: number; fast: boolean }
 export interface Reach { x: number; z: number; radius: number; level: number; dx: number; dz: number }
@@ -65,6 +66,10 @@ export class Motion implements Point {
   speed = 0; turn = 0; roll = 0; pitch = 0; time = 0; travel = 0; phase = 0; power = 0;
   landed = false;
   runout = 0;
+  /** Akbuzat (flight.ts): off the ground, climbing m/s, legs tucked 0..1, wings open 0..1. */
+  aloft = false; rise = 0; air = 0; spread = 0;
+  /** What he moves, collides and sounds like now: Akbuzat is a horse on the ground and a wing above it. */
+  get manner(): Exclude<Mode,'akbuzat'> { return this.mode !== 'akbuzat' ? this.mode : this.aloft ? 'glider' : 'horse'; }
   /** Down and run out: he may step off. */
   get stopped() { return this.runout >= 1.25; }
   constructor(mode: Mode, start: Point, land: Land) {
@@ -76,6 +81,11 @@ export class Motion implements Point {
     if (mode === 'glider') {
       this.y = Math.max(start.y, ground + 24);
       this.speed = 13;
+    } else if (mode === 'akbuzat' && start.y > ground + 6) { // (called by one who flies: he comes under him in the air)
+      this.y = start.y;
+      this.aloft = true;
+      this.air = this.spread = 1;
+      this.speed = 9;
     } else if (mode === 'ufo') this.y = Math.max(start.y, ground + 3);
     else if (mode === 'sup') {
       const q = nearest(this, land.river);
@@ -94,15 +104,15 @@ export class Motion implements Point {
     }
   }
 
-  private dry(x: number, z: number) {
+  dry(x: number, z: number) {
     const reach = this.mode === 'bike' ? .93 : .85;
     const u = Math.sin(this.yaw)*reach, v = Math.cos(this.yaw)*reach;
     return !this.land.wet(x,z) && !this.land.wet(x-u,z-v) && !this.land.wet(x+u,z+v);
   }
 
   private heave = 0; private fall = 1.08;
-  /** The lowest a glider may pass here; nothing where he may land. */
-  private least(x: number, z: number): number | undefined {
+  /** The lowest a wing may pass here; nothing where he may land. */
+  least(x: number, z: number): number | undefined {
     const { floor, tops, water } = this.land, crown = tops?.(x,z) ?? 0, level = water(x,z);
     return crown > 2 ? floor(x,z)+crown*1.2+2 : Number.isFinite(level) ? level+1.5 : undefined;
   }
@@ -119,6 +129,9 @@ export class Motion implements Point {
     }
     return Math.min(6,want);
   }
+
+  /** Dry level ground under him: he can stand here. */
+  firm() { return this.dry(this.x,this.z) && firm(this.land,this.x,this.z); }
 
   private veer = 0;
   /** How far the ground falls a metre ahead on the bearing `yaw`. */
@@ -179,7 +192,7 @@ export class Motion implements Point {
     this.yaw -= this.turn*rate*dt*steering;
     const u = -Math.sin(this.yaw), v = -Math.cos(this.yaw);
     const speed = (target: number, k: number) => this.speed += (target-this.speed)*ease(k,dt);
-    const bank = mode === 'glider' ? .63 : mode === 'ufo' ? .22 : mode === 'bike' ? Math.min(.42,this.speed*.055) : .04;
+    const bank = mode === 'glider' ? .63 : mode === 'ufo' ? .22 : mode === 'bike' ? Math.min(.42,this.speed*.055) : .04+.5*this.air;
     this.roll += (-this.turn*bank*steering-this.roll)*ease(4,dt);
     this.power += (Math.abs(drive)-this.power)*ease(6,dt);
     if (mode === 'sup') {
@@ -201,10 +214,12 @@ export class Motion implements Point {
       }
       return;
     }
-    if (mode === 'bike' || mode === 'horse') {
+    if (mode === 'akbuzat' && fly(this,dt,input)) return;
+    if (mode === 'bike' || mode === 'horse' || mode === 'akbuzat') {
+      const horse = mode !== 'bike', slope = this.pitch;
       const grade = (land.floor(x+u*2,z+v*2)-land.floor(x-u,z-v))/3;
-      const top = mode === 'horse' ? fast ? 12 : lift > 0 ? 5 : 2 : (fast ? 13 : 8)*(land.road(x,z)<=0 ? 1 : .74);
-      const target = Math.max(0,drive)*Math.max(.48,top*fieldSpeed(this,mode==='horse',dt,drive)/(1+Math.max(0,grade)*8));
+      const top = horse ? fast ? 12 : lift > 0 || mode === 'akbuzat' ? 5 : 2 : (fast ? 13 : 8)*(land.road(x,z)<=0 ? 1 : .74);
+      const target = Math.max(0,drive)*Math.max(.48,top*fieldSpeed(this,horse,dt,drive)/(1+Math.max(0,grade)*8));
       speed(target,drive<0 ? 6 : drive ? 1.3 : .95);
       // Before an edge he slows and turns to the side that falls less. He went down the river's cut bank like a fly on a wall and
       // stood there on his head, held by the water (walk 2, 26 Dec 2026). Uphill nothing stops him: he creeps.
@@ -225,6 +240,7 @@ export class Motion implements Point {
       this.travel += this.speed*dt;
       if (drive>0 && this.speed>.01) this.phase += dt*clamp(this.speed*1.1,2,10);
       this.ground();
+      if (mode === 'akbuzat') this.pitch = slope+(this.pitch-slope)*ease(9,dt); // (from the air onto a slope)
       return;
     }
     if (mode === 'glider' && this.landed) {

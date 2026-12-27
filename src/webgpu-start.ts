@@ -332,7 +332,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const theme = createTheme(params, HARNESS, music);
   const waypoint = createWaypoint(params.get('waypoint') !== '1');
   const compass = createCompass(waypoint.target, params.get('waypoint') !== '1');
-  const renderWorld = createFrame({
+  let renderWorld = createFrame({
     chapter: !!chapter,
     brush: music.valley && foliage(forest, await growing, music.valley.event),
     renderer, scene, camera, controls, touch, demo, auto, TREE_COUNT, terrain, forest, clouds, grass, stones, litter, lighting, waypoint, compass, music, res, size,
@@ -341,6 +341,14 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     prepare: (o) => Promise.resolve().then(() => pre.after(o)),
   });
 
+  const herdSize = Number(params.get('akbuzat'));
+  if (Number.isSafeInteger(herdSize) && herdSize > 0) {
+    const { akbuzats } = await import('./life/akbuzats.ts');
+    const herd = akbuzats(scene, camera, heightAt, herdSize, controls.yaw);
+    demo.akbuzat = { setHerd: herd.setHerd };
+    const world = renderWorld;
+    renderWorld = dt => { herd.frame(dt); world(dt); };
+  }
   let frame = renderWorld;
   const visitor = HARNESS ? Number(params.get('peoplevisitor')) : 0;
   const singleVisitor = [1, 2, 3, 5].includes(visitor);

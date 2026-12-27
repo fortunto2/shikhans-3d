@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { makeHorseman } from '../ride/horseman.js';
 import { bicycle, makeRider } from '../ride/rider.js';
+import { mounted } from '../ride/akbuzat/ride.ts';
 import { saucer } from '../ride/saucer.js';
 import { makeSup } from '../ride/board.js';
 import { wing } from '../ride/wing.js';
@@ -47,6 +48,18 @@ export function figure(kind:number, salt:number, cover:Vec4,phone=true) {
       root.updateMatrixWorld();
       rig.update(dt,{phase:r[8],gait:speed<.1?0:speed<2.6?1:speed<6?2:3,speed,turn:0,lean:r[6],t,loose:99,aimYaw:0,aimPitch:0,contact});
     };
+  } else if(kind===8){
+    const rig=mounted(phone,salt,heightAt,phone);
+    root.add(rig.body);
+    // The row tells where he is and how fast; that he flies is seen from his height.
+    let air=0,last=NaN,rise=0;
+    animate=(dt,r)=>{
+      const {x,y,z}=root.position, up=y-heightAt(x,z)>.6;
+      if(dt>0 && Number.isFinite(last)) rise+=((y-last)/dt-rise)*Math.min(1,3*dt);
+      last=y;
+      air=Math.max(0,Math.min(1,air+(up?dt:-dt)));
+      rig.update(dt,{speed:Math.abs(r[7]),air,spread:air,rise:up?rise:0,drive:Math.min(1,Math.abs(r[7])/17),roll:0,turn:0});
+    };
   } else if(kind===6){
     const rig=saucer(T,phone);
     rig.group.scale.setScalar(.72);
@@ -62,7 +75,7 @@ export function figure(kind:number, salt:number, cover:Vec4,phone=true) {
     root.add(rig.group);
     animate=rig.update;
   }
-  root.userData.airborne=kind===0||kind===6;
+  root.userData.airborne=kind===0||kind===6||kind===8;
   const before=illuminate(root,cover,.35,.7); // (people stand close to each other: only what touches the lens goes)
   return {root,kind,busy:0,pose(dt:number,r:Row,y:number,distance:number){
     // Keep the vehicle moving every frame, but skin its limbs only at
@@ -84,7 +97,7 @@ export function figure(kind:number, salt:number, cover:Vec4,phone=true) {
     root.userData.gesture=r[5];
     before();
     root.position.set(r[1],y,r[2]);
-    root.rotation.set([0,2,5,6].includes(kind)?r[5]:0,r[4],kind===1?0:r[6],'YXZ');
+    root.rotation.set([0,2,5,6,8].includes(kind)?r[5]:0,r[4],kind===1?0:r[6],'YXZ');
     if(time>=next || change){
       animate(elapsed,r,time);
       elapsed=0;
