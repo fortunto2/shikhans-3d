@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 import * as roads from './road/network.ts';
 import { traceStartup } from './start-trace.ts';
 import { guardPipelines } from './pipeline-guard.ts';
@@ -107,6 +108,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const { barkLayers, leafLayers, floorMaps, planting, growing, terrainReady, scene: sceneName } = o;
   const lim = adapter.limits;
   if (lim.maxStorageBuffersPerShaderStage < 10) throw new Error('GPU supports too few storage buffers per stage.');
+  const endRendererSetup = audit?.enter('renderer setup');
   const renderer = new THREE.WebGPURenderer({
     antialias: false, // (the scene renders into its own MSAA target, see sceneRT)
     reversedDepthBuffer: params.get('rdb') === '1', // (breaks the terrain/fog here; off)
@@ -121,6 +123,8 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
       maxSamplersPerShaderStage: Math.min(lim.maxSamplersPerShaderStage, 32),
     },
   });
+  endRendererSetup?.();
+  const endRendererInit = audit?.enter('renderer init');
   await renderer.init();
   const failPipeline = () => {
     if (demo.error) return;
@@ -129,6 +133,8 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     ui.fail(demo.error = 'WebGPU pipeline failed', T.failed);
   };
   guardPipelines(gpuBackend(renderer).device, failPipeline, () => nearGround.material = ground.floor = ground.simple);
+  endRendererInit?.();
+  const endLightingAndResources = audit?.enter('lighting and resources');
   const lost = (why: string): void => rescue(why, () => ui.fail(why, T.tooHeavy));
   const watched = watchDevice(gpuBackend(renderer).device, lost);
   allowGpuOnly(renderer);
@@ -139,6 +145,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   loadStone(renderer, SEED);
   // Bark is needed for the atlas. Close stone already fades in and can wait until reveal.
   let live = false;
+  const endForgeBark = audit?.begin('texture', 'forge bark');
   const bark = forgeBark(gpuBackend(renderer).device, BARK_LAYERS.map((k) => (k === 'stone' ? null : k)), BARK_SIZE, SEED);
   bark.catch(() => {}); // (surfaces where the forest takes it)
   const forgeMs: Record<string, number> = {}; // (for the counter)
@@ -182,20 +189,31 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const lighting = createLighting(scene, { harness: HARNESS });
   const { sky, sun, sunDir, fogNear, fogFar, follow, farShadowOn, makeFadeShadow } = lighting;
 
+  endLightingAndResources?.();
+  if (endForgeBark) bark.then(() => endForgeBark(), () => endForgeBark('failed'));
+  const endSkyUi = audit?.enter('sky UI');
   await ui.update(0.04, 'Raising hills, sky and sun');
+  endSkyUi?.();
   // drawn after the trees, the sky last: what the trees hide is then rejected by its depth before the floor's
   // shader (relief, litter) runs (created first, they were drawn first: over the canopy -0.5 ms, -0.2 elsewhere)
+  const endSkySetup = audit?.enter('sky setup');
   sky.renderOrder = 2;
   const clouds = createClouds();
   scene.add(clouds.group);
   clouds.group.traverse((o) => o.layers.set(PHASE2_LAYER)); // (transparent: drawn after both tree phases)
   clouds.group.visible = params.get('clouds') !== '0'; // (debug switch)
   pre.add(sky, clouds.group); // (the GPU is idle while the trees grow)
+  endSkySetup?.();
+  const endTerrainJoin = audit?.enter('terrain join');
   const terrain = await terrainReady;
+  endTerrainJoin?.();
   scene.add(terrain);
   terrain.traverse((o) => (o.renderOrder = 1));
   // the ground's shaders compile from here, the slowest (src/ground/setup.ts)
+  const endHorizonsJoin = audit?.enter('horizons join');
   ui.note(`Terrain horizons ${Math.round(await horizonReady)} ms`);
+  endHorizonsJoin?.();
+  const endGroundSetup = audit?.enter('ground setup');
   const ground = setupGround(terrain, floorMaps, forestRadius(TREE_COUNT), (far) => asReceivedShadow(makeFadeShadow(far)), lighting.skyColour, gpuBackend(renderer).device.limits.maxSampledTexturesPerShaderStage);
   const { cover: density, litter, near: nearGround, floor: floorMat } = ground;
   // the rock that stands out of the hill (src/ground/stones.ts), shown once its shader is compiled
@@ -210,12 +228,16 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   terrainForAltitude(terrain, 0, true); // restore both for warmup
 
 
+  endGroundSetup?.();
+  const endForest = audit?.enter('forest');
   const built = await buildForest({
     harness: HARNESS,
     renderer, scene, camera, ui, demo, params, TREE_COUNT, terrainSize, barkTypes, leafTypes, t0, plantedMs, barkLayers, bark, leafLayers, planting, growing,
     samples, terrain, ground, lighting, shadowsOn: () => shadowsOn, pre,
   });
+  endForest?.();
   const { forest, grass, instances, buildMs, covered } = built;
+  const endSceneAndFrameSetup = audit?.enter('scene and frame setup');
   let { passes } = built;
 
   // camera + controls
@@ -461,6 +483,8 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
 
   // Compile everything before revealing (src/warmup.ts): the compiles started ahead, the compute passes, then each
   // group drawn and each GPU stage run once (what wasn't compiled ahead compiles there).
+  endSceneAndFrameSetup?.();
+  const endPreparePasses = audit?.enter('prepare passes');
   const tc = performance.now();
   fitToWindow();
   follow(camera, heightAt(camera.position.x, camera.position.z), demo.shadowShift);
@@ -485,14 +509,27 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     taa.reset = true;
     taa.frame = 0;
   });
+  endPreparePasses?.();
+  const endDensityAndCoverageJoin = audit?.enter('density and coverage join');
   await covered;
+  endDensityAndCoverageJoin?.();
+  const endCompileUi = audit?.enter('compile UI');
   await ui.update(0.84, 'Compiling shaders', false);
+  endCompileUi?.();
+  const endPrecompileJoin = audit?.enter('precompile join');
   const slowest = await pre.done();
+  endPrecompileJoin?.();
   if (pre.on) ui.note(`Compiled the materials and ${passes} compute passes in parallel (slowest: ${slowest}), waited (${Math.round(performance.now() - tc)} ms)`);
   const byName = (prefix: string): THREE.Object3D[] => forest.group.children.filter((o) => o.name.startsWith(prefix));
   // (compiled ahead, one draw of everything compiles the shadow-map versions and one frame the full-screen passes;
   // else a group and a stage at a time, so the bar moves between the compiles)
+  if (audit && params.get('traceDelay') === '1') {
+    const end = audit.enter('planted timer');
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    end();
+  }
   const all = [terrain, sky, clouds.group, ...forest.group.children];
+  const endWarmup = audit?.enter('warmup');
   await warmUp(ui, {
     renderer, scene, camera, target: sceneRT, mrt: sceneMRT, sun, shadowsOn, all,
     stages: pre.on ? stages.slice(-1) : stages,
@@ -505,11 +542,14 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
       ['clouds', [clouds.group]],
     ],
   });
+  endWarmup?.();
   ui.note(`First frame ready (${Math.round(performance.now() - tc)} ms)`);
+  audit?.finish({ made: shelf.made, kept: shelf.found });
   finishTrace?.();
   if (demo.error) return;
   await ui.reveal();
   if (demo.error) return;
+  if (audit) Object.assign(window, { __revealedAt: performance.now() });
   // (once the first seconds' uploads are through; what walking, the litter and the views still read stays)
   const freeSoon = (last = false): void => { if (freeCopies) setTimeout(() => (demo.freedMB = Number(demo.freedMB ?? 0) + Math.round(freeCopies([instances.packed ?? instances.a, instances.b, HILL.h, WIDE.h, FAR.h, DETAIL.d, COVER.d, ROAD.d, riverMap, roads.index, roads.data], last))), 4000); };
   freeSoon();

@@ -1,3 +1,4 @@
+import { audit } from '../startup-audit.ts';
 // Downloads and decodes a model file (decode.ts) off the main thread: Lucy's meshopt decode and rebuilt normals took
 // ~0.5 s of the main thread while loading (~1.5 s at a phone's speed). Its header is posted as soon as it has
 // arrived (the forest sizes its buffers by it and doesn't wait for the ~5 MB download), then its coarse copy as soon
@@ -26,11 +27,16 @@ self.onmessage = async (e: MessageEvent<{ url: string; height: number }>) => {
       }
       if (got >= coarseAt) {
         coarseAt = Infinity;
+        const endCoarseModel = audit?.begin('decode', 'coarse model');
         const c = await decodeCoarse(concat(parts, got), e.data.height);
+        endCoarseModel?.();
         if (c) send(c, (coarse) => ({ coarse }));
       }
     }
-    send(await decodeModel(concat(parts, got), e.data.height), (m) => m);
+    const end = audit?.begin('decode','model');
+    const model = await decodeModel(concat(parts, got), e.data.height);
+    end?.();
+    send(model, (m) => m);
   } catch (err) {
     post({ error: String(err instanceof Error ? err.message : err) });
   }

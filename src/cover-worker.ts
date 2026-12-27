@@ -1,3 +1,4 @@
+import './nanite-lib/startup-audit.ts';
 // The canopy cover map (cover.ts) off the main thread.
 import { coverPixels, type CoverJob } from './cover.ts';
 

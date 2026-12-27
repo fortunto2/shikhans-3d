@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 import {active as dated} from './years/index.ts';
 import {centre} from './survey.ts';
 import { riding } from './fields/tracks.ts';
@@ -155,7 +156,12 @@ function range(x: number, z: number, s: number, key: number): [number, number] {
 }
 
 export async function createTerrain(_size: number): Promise<THREE.Group> {
+  if (audit) for (const [name, p] of [['ground',groundReady],['stone',stoneReady],['fields',fieldsReady]] as const) {
+    const end = audit.begin('dependency', name);
+    Promise.resolve(p).then(() => end(), () => end('failed'));
+  }
   await Promise.all([groundReady, stoneReady, fieldsReady]);
+  const endTerrain = audit?.begin('geometry', 'terrain');
   const group = new THREE.Group(), geo = patch(), attr = geo.getAttribute('tile') as THREE.InstancedBufferAttribute, list = attr.array as Float32Array;
   const mesh = (name: string): THREE.Mesh => {
     const m = new THREE.Mesh(geo, terrainMaterial());
@@ -210,6 +216,7 @@ export async function createTerrain(_size: number): Promise<THREE.Group> {
     geo.instanceCount = n;
     group.userData.patches = n;
   };
+  endTerrain?.();
   return group;
 }
 

@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 import { falls, fellAt, tooHeavy } from './phone-guard.ts'; // (first: it may ask for a lighter start)
 import { touch } from './crew.ts';
 import './lean-three.ts';
@@ -25,6 +26,7 @@ declare global {
   }
 }
 
+audit?.modulesDone();
 const params = new URLSearchParams(location.search);
 const HARNESS = params.has('harness');
 const TREE_COUNT = Number(params.get('trees') ?? (touch ? 600000 : 1600000));
@@ -61,8 +63,12 @@ function beginLoading() {
   // (bark: the forge makes it on the card, src/forge/bark.ts; only the models' marble comes from here)
   const barkLayers = BARK_LAYERS.map((t) => (t === 'stone' ? loadLayer(t, BARK_SIZE) : Promise.resolve(NO_PIXELS)));
   const leaves = LEAF_KINDS.map((kind) => growLeaves(kind, 1024, SEED, quiet)), leafLayers = leaves.map((l) => l.layer);
+  const planted = audit?.begin('jobs','plant forest');
   const planting = plantForest(TREE_COUNT).then((p) => ((plantedMs = performance.now() - t0), p));
+  if (planted) planting.then(() => planted?.(), () => planted?.('failed'));
+  const grown = audit?.begin('jobs','grow trees');
   const growing = buildAllTrees(ui, (leaf) => leaves[leafTypes.indexOf(leaf)].mask);
+  if (grown) growing.then(() => grown?.(), () => grown?.('failed'));
   // (the floor may come after the first frame: on a phone it waits for the trees, so that their memory is not needed at once)
   const floorMaps = loadFloorMaps(touch ? growing.catch(() => null) : quiet);
   const terrainReady = createTerrain(terrainSize);
@@ -74,9 +80,15 @@ function beginLoading() {
 }
 
 async function start(adapterReady: Promise<GPUAdapter | null>) {
+  const launch = audit?.enter('launch workers');
   const loading = beginLoading();
+  launch?.();
+  const endAdapterUi = audit?.enter('adapter UI');
   await ui.update(0.02, 'Waking the GPU');
+  endAdapterUi?.();
+  const endAdapterJoin = audit?.enter('adapter join');
   const adapter = await adapterReady;
+  endAdapterJoin?.();
   if (!adapter) return webgl('');
   await startWebGPU({ adapter, ui, demo, params, harness: HARNESS, trees: TREE_COUNT, terrainSize, barkTypes: [...BARK_LAYERS], leafTypes, t0, plantedMs: () => plantedMs, scene, ...loading });
 }

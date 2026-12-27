@@ -1,3 +1,4 @@
+import '../nanite-lib/startup-audit.ts';
 // Builds the forest floor's maps (floor-maps.ts) or one kind's fallen-leaf layer (floor-leaves.ts) off the main
 // thread, so the loading screen stays live: a crew of workers (crew.ts; one worker for all five took ~5 s).
 import { forestFloor } from './floor-maps.ts';

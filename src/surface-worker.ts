@@ -1,12 +1,18 @@
 import { plantZones } from './plant-zones.ts';
+import { audit } from './nanite-lib/startup-audit.ts';
 import { grab } from './grab.ts';
 
 // The page reuses its compressed road and cover downloads. Decode them
 // here so the UI never has to copy or pack a 4096-square texture.
 interface Job { salt: number; url: string; root: string; size: number; road: ArrayBuffer; cover: ArrayBuffer }
 export interface Surface { atlas: Uint8Array<ArrayBuffer>; near: Uint8Array<ArrayBuffer> }
-const unpack = async (b: ArrayBuffer) => new Uint8Array(await new Response(
+const unpack = async (b: ArrayBuffer) => {
+  const end = audit?.begin('decode','surface gzip');
+  const bytes = new Uint8Array(await new Response(
   new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  end?.();
+  return bytes;
+};
 
 async function masks(root: string, cover: ArrayBuffer) {
   const [bytes, d] = await Promise.all([grab(root + 'surface.bin').then(r => r.arrayBuffer()).then(unpack), unpack(cover)]);

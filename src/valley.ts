@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 import {local,screeAt,paint,waterShare,strength,woodland,corridor} from './years/skin.ts';
 import { active, inPatch, onGrid, yearFrame, moving } from './years/index.ts';
 import { roadLine } from './road/clearance.ts';
@@ -12,7 +13,12 @@ import { HILLS, hill as place, HILL_KEY, setHill, type HillKey } from './hill.ts
 /** Where the hill's files are. */
 export const LAND = HILL_KEY === 'toratau' ? './valley/' : `./valley/${HILL_KEY}/`;
 const load = (f: string): Promise<ArrayBuffer> => grab(LAND + f).then((r) => r.arrayBuffer());
-export const unpack = (b: ArrayBuffer): Promise<ArrayBuffer> => new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+export const unpack = (b: ArrayBuffer): Promise<ArrayBuffer> => {
+  const end = audit?.begin('decode', 'gzip ' + b.byteLength);
+  const p = new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  if (end) p.then(() => end(), () => end('failed'));
+  return p;
+};
 export const HALF = 6400; // m: the known land's half side
 export let HILL_HALF = place.half; // (a worker learns it with its files)
 export const FAR_HALF = 40000; // m: the coarse country beyond
@@ -50,7 +56,9 @@ function pageFiles(): Promise<ArrayBuffer[]> {
   const banks = grab('./valley/banks.bin').then(r => r.arrayBuffer()).then(unpack);
   const river = Promise.all([grids[0], grab('./valley/course.json').then(r => r.arrayBuffer())]).then(([relief, bytes]) => {
     const wide = stripGrid(relief);
+    const endRiver = audit?.begin('parse', 'river');
     makeCourse(bytes, (x, z) => wideAt(wide, x, z));
+    endRiver?.();
     return banks;
   });
   if (!place.carved) grids.push(Promise.resolve(new ArrayBuffer(0)));
@@ -111,12 +119,14 @@ export const valleyReady: Promise<void> = full.then(([w, p, c, r, f, d, river, c
     if (country.byteLength !== 1121 * 1561 * 2) throw new Error('Bad country grid');
     middle.h = new Uint16Array(country);
   }
+  const endValleyGrids = audit?.begin('parse', 'valley grids');
   receive(river);
   Object.assign(WIDE, stripGrid(w));
   Object.assign(HILL, grid(p, HILL_HALF));
   Object.assign(FAR, grid(f, FAR_HALF, -20));
   DETAIL.d = new Int8Array(d);
   COVER.d = new Uint8Array(c);
+  endValleyGrids?.();
   ROAD.d = new Uint8Array(r);
 });
 

@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 import { floorPictures } from './ground/floor.ts';
 import { touch } from './crew.ts';
 import { prepareAtlas } from './squeeze/atlas.ts';
@@ -88,24 +89,38 @@ export async function buildForest(o: ForestSetup) {
   const { sun, sunDir, fogNear, fogFar, fogColour, skyCapture, cubeCam, makeFadeShadow, treeFarShadow, farShadowOn } = o.lighting;
   // The colour survey is static. The near map and terrain normals are
   // streamed later via queue.writeTexture and must keep their formats.
+  const endCountryTexture = audit?.enter('country texture');
   if (!gpuTexture(renderer, countryPicture) && stack(renderer, countryPicture)) ui.note('Squeezed country');
+  endCountryTexture?.();
+  const endTreesJoin = audit?.enter('trees join');
   const trees = await growing;
+  endTreesJoin?.();
   const buildMs = performance.now() - t0;
+  const endPicturesUi = audit?.enter('pictures UI');
   await ui.update(0.77, 'Pressing leaves and bark into texture arrays');
+  endPicturesUi?.();
 
   ui.note('Trees: grown');
   const compress = format(gpuBackend(renderer).device);
   const wood: LayerData[] | undefined = compress ? [] : undefined;
   const leaves: LayerData[] | undefined = compress ? [] : undefined;
+  const endPictureArrays = audit?.enter('picture arrays');
   const [barkTex, leafTex] = await Promise.all([arrayTexture(barkLayers, BARK_SIZE, wood), arrayTexture(leafLayers, 1024, leaves)]);
+  endPictureArrays?.();
+  const endLeafUpload = audit?.enter('leaf upload');
   barkTex.colorSpace = leafTex.colorSpace = THREE.SRGBColorSpace;
   leafTex.wrapS = leafTex.wrapT = THREE.ClampToEdgeWrapping;
   if (stack(renderer, leafTex, { layers: leaves, cutout: true })) ui.note('Squeezed leaves ' + gpuTexture(renderer, leafTex).format);
   ui.note('Pictures: laid');
+  endLeafUpload?.();
+  const endBarkJoin = audit?.enter('bark join');
   const forged = await bark;
+  endBarkJoin?.();
+  const endBarkUpload = audit?.enter('bark upload');
   if (!stack(renderer, barkTex, { layers: wood, forged: { texture: forged.texture, skip: BARK_LAYERS.indexOf('stone') } })) {
     await layBark(renderer, barkTex, forged.texture);
   }
+  endBarkUpload?.();
   if (params.has('squeezecheck')) {
     const values = await scores();
     if (values.length > leafTypes.length + barkTypes.length) ui.note('PSNR country ' + values.shift());
@@ -114,18 +129,25 @@ export async function buildForest(o: ForestSetup) {
   }
   ui.note(`Bark: forged in ${forged.ms} ms, ${forged.compiled} of them compiling`);
 
+  const endPlantingUi = audit?.enter('planting UI');
   await ui.update(0.8, `Scattering ${TREE_COUNT.toLocaleString()} trees`);
+  endPlantingUi?.();
   let ts = performance.now();
   const lap = (label: string): void => {
     ui.note(`${label} (${Math.round(performance.now() - ts)} ms)`);
     ts = performance.now();
   };
+  const endPlantingJoin = audit?.enter('planting join');
   const instances = await planting;
+  endPlantingJoin?.();
   lap(`Planted ${((instances.packed ?? instances.a).length / 4).toLocaleString()} trees and bushes in workers, done ${Math.round(plantedMs())} ms in; waited`);
+  const endDensityLaunch = audit?.enter('density launch');
   const densityReady = forestDensity(instances, density); // (in a worker, while the forest is built)
   canopy.at = (p) => canopyNode(density, p, 0).r.min(1);
   const barkIndex = VARIANTS.map((v) => barkTypes.indexOf(v.bark));
   const leafIndex = VARIANTS.map((v) => leafTypes.indexOf(v.leaf));
+  endDensityLaunch?.();
+  const endForestBuffers = audit?.enter('forest buffers');
   const forest = new NaniteForest(renderer, trees, instances, {
     bark: barkTex,
     leaf: leafTex,
@@ -134,6 +156,8 @@ export async function buildForest(o: ForestSetup) {
     alphaToCoverage: samples > 1 && params.get('a2c') !== '0',
     leafDither: samples === 1 && LEAF_DITHER,
   });
+  endForestBuffers?.();
+  const endForestPasses = audit?.enter('forest passes');
   lap('Forest buffers and passes');
   // (Lucy, whenever she's downloaded: her coarse copy first, unless she's in already, then the whole of her)
   for (const t of trees) {
@@ -206,10 +230,14 @@ export async function buildForest(o: ForestSetup) {
   pre.add(impostorMesh, splatMesh, impostorShadow);
   const sp = forest.splats;
   if (SOFTWARE && !aerial) passes += pre.addComputes(() => [sp.args, sp.depthPass, sp.idPass].forEach((p) => p && renderer.compute(p)));
+  endForestPasses?.();
+  const endLitter = audit?.enter('litter');
   lap('Software rasterizer');
   // Windowed forests already have a neighbourhood indexer. Mark the
   // initial population as changed so its first low frame builds local buckets.
   if (!instances.window) litter.plant(instances);
+  endLitter?.();
+  const endGrass = audit?.enter('grass');
   lap('Litter map');
   // grass around the viewer (src/grass.ts)
   const grass = createGrass({
@@ -222,12 +250,18 @@ export async function buildForest(o: ForestSetup) {
   demo.grass = grass;
   if (!pre.on) scene.add(grass.group);
   scene.add(forest.group);
+  endGrass?.();
   lap('Grass');
 
+  const endAtlasUi = audit?.enter('atlas UI');
   await ui.update(0.82, 'Baking far-field impostors and the sky');
+  endAtlasUi?.();
+  const endSkyCapture = audit?.enter('sky capture');
   pre.apart(() => cubeCam.update(renderer, skyCapture));
+  endSkyCapture?.();
   const bakePx = Number(params.get('bakepx') ?? forest.u.impostorPx.value);
   const tb = performance.now();
+  const endAtlasBake = audit?.enter('atlas bake');
   pre.apart(() => bakeImpostors(renderer, atlas, trees, {
     bark: barkTex,
     leaf: leafTex,
@@ -235,12 +269,15 @@ export async function buildForest(o: ForestSetup) {
     leafLayers: leafIndex,
     leafAlpha: makeLeafAlpha(leafTex, attribute('uv', 'vec2')),
   }, forest.look, bakePx));
+  endAtlasBake?.();
   const bakeMs = performance.now() - tb;
   if (instances.packed) {
     for (const t of trees) if (!t.later) t.low = lowLeaves(t); // (what a walker brushes against)
     releaseBaked(trees);
   }
+  const endCoverage = audit?.begin('atlas','coverage total');
   const coverage = impostorCoverage(renderer, atlas, IMPOSTOR_CUT);
+  if (endCoverage) coverage.then(() => endCoverage(), () => endCoverage("failed"));
   for (const t of [atlas.renderTarget, atlas.normalsTarget]) endDrawing(renderer, t);
   finishAtlas();
   // (?impcovside= / ?impcovtop=: a factor per variant instead of VARIANTS' impCov, to calibrate)

@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 // The world is made once. Leaves, trees and the litter under them grow in workers from their orders alone, the same at every visit, and that
 // held a phone's start for some ten seconds. What a worker has made stays on the device (Cache Storage) under the worker's own file name, which
 // is a print of its code, and a print of its orders: a new version of either is another name, made anew once. No storage: made at every visit.
@@ -43,12 +44,17 @@ export async function kept<T>(job: unknown, make: () => T | Promise<T>): Promise
     url = `${self.location.origin}/made/${worker}/${Array.from(print.subarray(0, 12), (b) => b.toString(16).padStart(2, '0')).join('')}`;
     const found = await caches.match(url, { cacheName: SHELF });
     if (found) {
-      const value = unpack(await found.arrayBuffer()) as T;
+      const bytes = await found.arrayBuffer();
+      const end = audit?.begin('parse','cached object');
+      const value = unpack(bytes) as T;
+      end?.();
       tell({ kept: url });
       return value;
     }
   } catch { /* (a private window, a damaged entry: made again, and the entry written over) */ }
+  const endCacheMiss = audit?.begin('jobs', 'cache miss');
   const value = await make();
+  endCacheMiss?.();
   if (url) try { tell({ kept: url, blob: new Blob(pack(value)) }); } catch { /* (no room for the copy) */ }
   return value;
 }

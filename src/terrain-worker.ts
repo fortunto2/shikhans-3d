@@ -1,3 +1,4 @@
+import { audit } from './nanite-lib/startup-audit.ts';
 import { reference } from './sky/solar.ts';
 import { bakeHorizons } from './sky/horizon-bake.ts';
 // Bakes one square of the relief finer than it was measured (valley.ts heightAt: smooth between the points), with its
@@ -77,11 +78,15 @@ const run = async (e: MessageEvent<FineJob | BakeJob | { n: number; spans: numbe
   await valleyReady;
   if ('spans' in e.data) {
     const start = performance.now();
+    const endHorizons = audit?.begin('geometry', 'horizons');
     const pixels = bakeHorizons(e.data.n, e.data.spans);
+    endHorizons?.();
     (self as unknown as Worker).postMessage({ pixels, ms: performance.now() - start }, [pixels.buffer]);
     return;
   }
+  const endLandMesh = audit?.begin('geometry', 'land mesh');
   const { h, normal } = bake(e.data);
+  endLandMesh?.();
   // This one-shot worker is finished with its survey. Pass ownership on.
   const strip = e.data.returnStrip ? WIDE.h : undefined;
   const buffers: Transferable[] = [h.buffer, normal.buffer];
