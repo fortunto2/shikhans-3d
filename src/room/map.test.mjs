@@ -4,7 +4,7 @@ import test from 'node:test';
 globalThis.location = { search:'' };
 Object.defineProperty(globalThis, 'navigator', { value:{ languages:['ru'], userAgent:'' }, configurable:true });
 globalThis.fetch = () => new Promise(() => {});
-globalThis.document = globalThis.window = { addEventListener(){} };
+globalThis.document = globalThis.window = { addEventListener(){}, documentElement:{}, querySelectorAll:() => [], querySelector:() => null, getElementById:() => null };
 const { place, middle, radius } = await import('./map.ts');
 const { HILLS } = await import('../hill.ts');
 
