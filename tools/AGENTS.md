@@ -126,3 +126,6 @@ Headless Chrome doesn't present its frames: the page's own loop runs at a flat 6
 queues behind the desktop's compositor (on a weak integrated card presenting a 4K window alone costs some 3 ms). Judge fps,
 frame pacing and input lag (`?gpuqueue=`) in a visible window; use headless runs for GPU costs and A/Bs. The first author's
 remote test PC and its scripts are not part of this repository.
+
+`node tools/talk-check.mjs http://localhost:PORT/`: three visitors in one room (names, countries, the talk of those near, nothing readable on the wire).
+It needs the site's server beside the build, `vite dev` has no room.

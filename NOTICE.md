@@ -13,6 +13,7 @@
 | Parts of the people's movement | `public/hold/people.bin` | samples derived from the [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu), created with funding from NSF EIA-0196217 |
 | The sound engine | `public/sound/valley.wasm` | built from SuperDuper DSP by the author; the binary is here, its source is not |
 | Voices of the chapter | `src/hold/generated/voice/` | made with ElevenLabs for this project |
+| Flags on Windows | `src/room/flags.woff2` | from [Twemoji](https://github.com/jdecked/twemoji) © Twitter, Inc and other contributors, CC BY 4.0, packed by [country-flag-emoji-polyfill](https://github.com/talkjs/country-flag-emoji-polyfill), MIT |
 | Stars | `public/sky/bsc5.bin` | Yale Bright Star Catalogue, 5th edition (Hoffleit, Warren), public |
 
 Everything else, the survey of Toratau from the author's own drone, the reconstruction of Shakhtau, the generators and

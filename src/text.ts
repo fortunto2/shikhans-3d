@@ -44,6 +44,9 @@ const RU_TEXT = {
   people:'Люди', valley:'В долине: ', seen:'Вас видят как ', here:' рядом. ', join:'. Нажмите на имя, чтобы встать в пяти метрах лицом к лицу.',
   offline:'Вы вне сети', wave:'Помахать · G', waving:'Вы машете рукой', onFoot:'Помахать можно пешком', sit:'Сесть у костра · C', up:'Встать · C',
   fires:'Сесть у другого костра', alone:'Гулять без других', together:'Снова видеть других',
+  myName:'Как вас называть', myLand:'Показывать страну ', say:'Сказать · Enter', send:'Отправить', you:'Вы', mute:'Больше не слышать', fresh:'новых ',
+  hear:'Рядом, вас услышат: ', nobody:'Рядом никого. Подойдите к кому-нибудь, чтобы поговорить', slower:'Слишком часто. Подождите несколько секунд.',
+  sealed:(m:number)=>'Слышно в '+m+' метрах. Слова шифруются в вашем браузере, сервер передаёт их и не хранит.',
   camps:['Вершина Торатау','Озеро','Излучина Белой','Подножие Юрактау','Опушка','Край карьера'],
   numbers: {
     copyTitle: "Нажмите, чтобы скопировать отчёт за 15 секунд",
@@ -175,6 +178,9 @@ export const EN_TEXT: typeof RU_TEXT = {
   people:'People', valley:'In the valley: ', seen:'They see you as ', here:' is here. ', join:'. Tap a name to meet face to face, five metres apart.',
   offline:'You are offline', wave:'Wave · G', waving:'You wave', onFoot:'Walk to wave', sit:'Sit by a fire · C', up:'Stand up · C',
   fires:'Choose a fire', alone:'Be here alone', together:'See others again',
+  myName:'Your name', myLand:'Show my country ', say:'Say · Enter', send:'Send', you:'You', mute:'Stop hearing', fresh:'new ',
+  hear:'Near you, will hear: ', nobody:'Nobody is near. Walk up to someone to talk', slower:'Too often. Wait a few seconds.',
+  sealed:(m:number)=>'Heard within '+m+' metres. Words are encrypted in your browser; the server passes them on and keeps none.',
   camps:['Toratau summit','Lake','Belaya bend','Foot of Yuraktau','Woodland edge','Quarry rim'],
   numbers: {
     copyTitle: "Click to copy a 15-second performance report",

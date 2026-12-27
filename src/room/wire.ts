@@ -33,7 +33,16 @@ export function tracker(c:FlyControls) {
   };
 }
 
-export interface Peer { id:number; name:number; row:Row; queue:{at:number;row:Row}[] }
+export interface Peer { id:number; name:number; row:Row; queue:{at:number;row:Row}[];
+  /** What he chose to be called and his country, when he shows it; the key his letters are sealed with (src/room/talk.ts). */
+  title?:string; land?:string; key?:string; said?:{text:string;until:number} }
+
+/** One room for both sites: the mirror in Russia serves files only, its visitors meet the rest on the main one. */
+export function address(at:{hostname:string;host:string;protocol:string}){
+  if(at.hostname==='3dstr.ru') return 'wss://shihans3d.com/room';
+  if(!['shihans3d.com','localhost'].includes(at.hostname)) return null;
+  return (at.protocol==='https:'?'wss':'ws')+'://'+at.host+'/room';
+}
 export function sample(p:Peer,now:number) {
   const q=p.queue, t=now-240;
   while(q.length>1 && q[1].at<=t) q.shift();
@@ -54,7 +63,13 @@ export function sample(p:Peer,now:number) {
 export class Valley {
   peers=new Map<number,Peer>();
   self?:number;
-  private id?:number;
+  id?:number;
+  own?:Row;
+  /** Metres within which one is heard, and one's own country: the server says both. No reach: it knows nothing of talk yet, and would shut out who tries. */
+  reach=0;
+  land='';
+  onHello?:()=>void;
+  onSaid?:(from:number,sealed:string)=>void;
   private socket?:WebSocket;
   private retry=0;
   private delay=1000;
@@ -70,19 +85,21 @@ export class Valley {
     this.socket?.close();
     this.socket=undefined;
     this.id=this.self=undefined;
+    this.reach=0;
     this.peers.clear();
   }
   connect(on:boolean){
     this.enabled=on;
     if(!on || document.hidden) return this.close();
-    if(this.socket || !['shihans3d.com','localhost'].includes(location.hostname)) return;
+    const url=address(location);
+    if(this.socket || !url) return;
     const retry=()=>{
       this.close();
       this.retry=window.setTimeout(()=>this.connect(this.enabled),this.delay);
       this.delay=Math.min(60000,this.delay*2);
     };
     let ws:WebSocket;
-    try { ws=this.socket=new WebSocket((location.protocol==='https:'?'wss':'ws')+'://'+location.host+'/room'); }
+    try { ws=this.socket=new WebSocket(url); }
     catch { retry(); return; }
     ws.onclose=()=>{ if(this.socket===ws) retry(); };
     ws.onmessage=e=>{
@@ -90,11 +107,21 @@ export class Valley {
       let msg:unknown;
       try { msg=JSON.parse(e.data); } catch { return; }
       if(!Array.isArray(msg)) return;
-      const [type,id,num,rows]=msg;
+      const [type,id,num,rows,talk]=msg;
       if(type==='hello' && Number.isInteger(id) && Number.isInteger(num) && Array.isArray(rows)){
         this.id=id; this.self=num; this.delay=1000; this.last=-Infinity;
-        for(const [key,name,a] of rows) this.join(key,name,a);
+        for(const [key,name,a,who] of rows){
+          this.join(key,name,a);
+          if(Array.isArray(who)) this.meet(key,who);
+        }
+        if(Number.isFinite(talk?.reach)){
+          this.reach=talk.reach;
+          this.land=String(talk.land??'');
+          this.onHello?.();
+        }
       } else if(type==='joined') this.join(id,num);
+      else if(type==='who' && Array.isArray(num)) this.meet(id,num);
+      else if(type==='said' && typeof num==='string') this.onSaid?.(id,num);
       else if(type==='left') this.peers.delete(id);
       else if(type==='batch' && Array.isArray(id)) for(const [key,a] of id) this.push(key,a);
     };
@@ -104,6 +131,15 @@ export class Valley {
     this.peers.set(id,{id,name,row:[1,0,0,0,0,0,0,0,0,-1],queue:[]});
     // A burst of joins must still respect the same outbound pacing.
     if(a) this.push(id,a);
+  }
+  private meet(id:number,[title,land,key]:unknown[]){
+    const p=this.peers.get(id);
+    if(p) Object.assign(p,{title:String(title??''),land:String(land??''),key:String(key??'')});
+  }
+  post(msg:unknown[]){
+    if(this.id===undefined || this.socket?.readyState!==1) return false;
+    this.socket.send(JSON.stringify(msg));
+    return true;
   }
   private push(id:number,a:unknown){
     const p=this.peers.get(id);
@@ -117,6 +153,7 @@ export class Valley {
     if(p.queue.length>5) p.queue.shift();
   }
   send(row:Row,now:number){
+    this.own=row;
     const ws=this.socket;
     if(this.id===undefined || ws?.readyState!==1 || ws.bufferedAmount>1024 ||
       now-this.last<(this.peers.size?200:5000)) return;

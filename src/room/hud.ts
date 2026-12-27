@@ -1,6 +1,7 @@
 import { Vector3, type PerspectiveCamera } from 'three/webgpu';
 import { dropAtCPU } from '../planet.ts';
 import { put } from '../menu.ts';
+import { face } from './flag.ts';
 
 
 export function marks(camera:PerspectiveCamera){
@@ -15,7 +16,7 @@ export function marks(camera:PerspectiveCamera){
   let arrowVisible=false;
   return {
     ping(id:number){target=id;until=performance.now()+4000;},
-    draw(id:number,name:string,x:number,y:number,z:number,d:number){
+    draw(id:number,name:string,said:string,x:number,y:number,z:number,d:number){
       const eye=camera.position;
       v.set(x,y-dropAtCPU(x,z,eye.x,eye.z),z).applyMatrix4(camera.matrixWorldInverse);
       if(target===id && performance.now()<until){
@@ -34,7 +35,7 @@ export function marks(camera:PerspectiveCamera){
       if(Math.abs(v.x)>1 || Math.abs(v.y)>1) return;
       const left=(1+v.x)*innerWidth/2, top=(1-v.y)*innerHeight/2;
       const far=d>200;
-      if(!far && (d>110 || taken.some(p=>Math.abs(p.x-left)<88 && Math.abs(p.y-top)<24))) return;
+      if(!far && !said && (d>110 || taken.some(p=>Math.abs(p.x-left)<88 && Math.abs(p.y-top)<24))) return;
       if(!far) taken.push({x:left,y:top});
       let el=labels.get(id);
       if(!el){
@@ -42,13 +43,15 @@ export function marks(camera:PerspectiveCamera){
         labels.set(id,el);
       }
       seen.add(id);
-      const key=[Math.round(left),Math.round(top),far?'':name,Math.round(d)].join('/');
+      const key=[Math.round(left),Math.round(top),far?'':name,said,Math.round(d)].join('/');
       if(el.dataset.mark===key) return;
       el.dataset.mark=key;
-      if(el.textContent!==(far?'':name)) el.textContent=far?'':name;
+      const text=far?'':said?name+'\n'+said:name;
+      if(el.textContent!==text) el.textContent=text;
       el.style.cssText='position:absolute;transform:translate(-50%,-100%);left:'+Math.round(left)+'px;top:'+Math.round(top)+'px;'+
         (far?'width:2px;height:96px;background:linear-gradient(transparent,#ffe6a7);box-shadow:0 0 7px #ffde8b':
-        'white-space:nowrap;color:#fff5dc;text-shadow:0 1px 3px #111,0 0 6px #111;font:600 13px system-ui;opacity:'+Math.min(1,(110-d)/80));
+        'white-space:'+(said?'pre-wrap;overflow-wrap:anywhere;width:max-content;max-width:240px;padding:6px 10px;border-radius:10px;background:var(--panel)':'nowrap')+
+        ';text-align:center;color:#fff5dc;text-shadow:0 1px 3px #111,0 0 6px #111;font:600 13px '+face+';opacity:'+(said?1:Math.min(1,(110-d)/80)));
     },
     end(){
       for(const [id,label] of labels) if(!seen.has(id)){label.remove();labels.delete(id);}

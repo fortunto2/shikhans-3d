@@ -1,0 +1,86 @@
+import { seal, type Seal } from './seal.ts';
+import { today, type Peer, type Valley } from './wire.ts';
+
+export interface Profile { name:string; flag:boolean }
+export interface Line { from:number; who:string; text:string }
+
+export const longest = 200, longestName = 24;
+const kept = 30, shown = 9000;
+/** At most five in ten seconds; the server counts the same. */
+const often = 5, span = 10000;
+
+/** One line, without marks that turn the writing around or pile up over it. */
+export const tidy = (s:string, most:number) => Array.from(s.normalize('NFC').replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ')
+  .replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ').trim()).slice(0, most).join('');
+
+export function remembered():Profile {
+  try {
+    const p = JSON.parse(localStorage.getItem('me') ?? '{}');
+    return { name:tidy(String(p.name ?? ''), longestName), flag:p.flag!==false };
+  } catch { return { name:'', flag:true }; }
+}
+
+/** Who one is for the others, and the talk of those who stand near. Nothing said outlives the page. */
+export class Talk {
+  me = remembered();
+  lines:Line[] = [];
+  unread = 0;
+  private seal?:Seal;
+  private muted = new Set<number>();
+  private times:number[] = [];
+  private net:Valley;
+  private called:(p:Peer)=>string;
+  constructor(net:Valley, called:(p:Peer)=>string) {
+    this.net = net;
+    this.called = called;
+    net.onHello = () => this.introduce();
+    net.onSaid = (from, sealed) => void this.hear(from, sealed);
+    if (globalThis.crypto?.subtle) seal().then((s) => { this.seal = s; this.introduce(); }, () => { /* no talk, the rest works */ });
+  }
+  get ready() { return !!this.seal && this.net.reach>0; }
+  introduce() {
+    if (this.ready) this.net.post(['me', this.me.name, this.me.flag, this.seal!.key]);
+  }
+  rename(p:Profile) {
+    const next = { name:tidy(p.name, longestName), flag:p.flag };
+    if (next.name===this.me.name && next.flag===this.me.flag) return;
+    this.me = next;
+    try { localStorage.setItem('me', JSON.stringify(this.me)); } catch { /* session only */ }
+    this.introduce();
+  }
+  /** The whole group around: everybody who would hear. */
+  near():Peer[] {
+    const own = this.net.own;
+    if (!this.ready || own?.[9]!==today) return [];
+    const far = (p:Peer) => Math.hypot(p.row[1]-own[1], p.row[2]-own[2], p.row[3]-own[3]);
+    return [...this.net.peers.values()].filter((p) => p.key && p.row[9]===today && !this.muted.has(p.id) && far(p)<=this.net.reach);
+  }
+  /** False when nobody is near or it is too often: the words stay in the field. */
+  async say(raw:string, now = performance.now()):Promise<boolean> {
+    const text = tidy(raw, longest), to = this.near(), from = this.net.id;
+    this.times = this.times.filter((t) => now-t<span);
+    if (!text || !to.length || from===undefined || this.times.length>=often) return false;
+    this.times.push(now);
+    const letters = await Promise.all(to.map(async (p) => [p.id, await this.seal!.close(p.key!, from, p.id, text)]));
+    if (this.net.id!==from || !this.net.post(['say', letters])) return false; // (the connection was made anew meanwhile)
+    this.keep({ from, who:'', text });
+    return true;
+  }
+  mute(id:number) {
+    this.muted.add(id);
+    this.lines = this.lines.filter((l) => l.from!==id);
+    const p = this.net.peers.get(id);
+    if (p) p.said = undefined;
+  }
+  private async hear(from:number, sealed:string) {
+    const p = this.net.peers.get(from), own = this.net.id;
+    if (!p?.key || !this.seal || own===undefined || this.muted.has(from)) return;
+    let text:string;
+    try { text = tidy(await this.seal.open(p.key, from, own, sealed), longest); } catch { return; }
+    if (!text || this.muted.has(from)) return;
+    p.said = { text, until:performance.now()+shown };
+    this.keep({ from, who:this.called(p), text });
+    this.unread++;
+  }
+  private keep(l:Line) { this.lines = [...this.lines, l].slice(-kept); }
+}

@@ -1,0 +1,68 @@
+// Three visitors in one room: names, countries, a talk of those near. Beside the site's own server with this build in it:
+// node tools/talk-check.mjs http://localhost:PORT/
+import assert from 'node:assert/strict';
+import { mkdir } from 'node:fs/promises';
+import { chromium } from 'playwright-core';
+
+const base = process.argv[2], out = 'tools/out/talk';
+assert(base, 'Usage: node tools/talk-check.mjs URL');
+await mkdir(out, { recursive:true });
+const start = Date.now(), log = (...a) => console.log(((Date.now()-start)/1000).toFixed(1)+'s', ...a);
+const browser = await chromium.launch({ channel:'chrome', headless:true, args:['--enable-gpu','--ignore-gpu-blocklist','--enable-unsafe-webgpu','--mute-audio'] });
+const errors = [], frames = [];
+async function until(what, probe, ms = 20000) {
+  for (const end = Date.now()+ms; !(await probe()); await new Promise((r) => setTimeout(r, 150))) if (Date.now()>end) throw Error('Timed out: '+what);
+}
+async function visitor(name, x, options) {
+  const context = await browser.newContext(options), page = await context.newPage();
+  page.on('pageerror', (e) => errors.push(name+': '+e.message));
+  page.on('websocket', (ws) => ws.on('framesent', (f) => frames.push(String(f.payload))));
+  await page.goto(base+'?hill=toratau&lang=ru&tier=2');
+  await until(name+' is ready', () => page.evaluate(() => !!window.__demo?.ready), 120000);
+  await page.evaluate((x) => window.__demo.setView({ x, z:900, agl:1.7, yaw:0, pitch:0 }), x);
+  await page.click('#b_room');
+  const field = page.getByLabel('Как вас называть');
+  await field.fill(name);
+  await field.blur();
+  log(name, 'is in the valley');
+  return page;
+}
+const said = (page) => page.locator('.said > div').allInnerTexts();
+try {
+  const phone = { viewport:{ width:390, height:844 }, hasTouch:true, isMobile:true };
+  const desk = { viewport:{ width:1100, height:760 } };
+  const a = await visitor('Айгуль', 0, desk), b = await visitor('Ильдар', 6, phone), c = await visitor('Далёкий', 300, { viewport:{ width:600, height:400 } });
+  await until('they see each other', async () => /Ильдар/.test(await a.locator('#p_room').innerText()) && /Айгуль/.test(await b.locator('#p_room').innerText()));
+  await until('one near is counted', async () => /услышат: 1$/m.test(await a.locator('#p_room').innerText()));
+  log('a list:', (await a.locator('#p_room .row').first().innerText()).replace(/\n/g, ', '));
+  const at = () => a.evaluate(() => ({ ...window.__demo.controls.camera.position }));
+  const before = await at();
+  const words = a.getByRole('textbox', { name:'Сказать' });
+  await words.pressSequentially('Сәләм! wasd cgb идём к костру?', { delay:15 });
+  await words.press('Enter');
+  await until('the near one hears', async () => (await said(b)).some((s) => s.includes('костру')));
+  const after = await at();
+  assert.ok(Math.hypot(before.x-after.x, before.z-after.z)<.01, 'typing walks nobody');
+  await b.getByRole('textbox', { name:'Сказать' }).fill('Иду!');
+  await b.getByRole('button', { name:'Отправить' }).click();
+  await until('the answer', async () => (await said(a)).some((s) => s.includes('Иду!')));
+  assert.equal((await said(c)).length, 0, 'the far one hears nothing');
+  assert.ok(frames.some((f) => f.startsWith('["say"')) && !frames.some((f) => /костру|Иду/.test(f)), 'no words on the wire');
+  await a.screenshot({ path:out+'/desk-panel.png' });
+  await b.screenshot({ path:out+'/phone-panel.png' });
+  await a.getByRole('button', { name:/Ильдар ·/ }).click(); // face to face, the panel closes
+  await b.getByRole('textbox', { name:'Сказать' }).fill('Я здесь, у тропы');
+  await b.getByRole('button', { name:'Отправить' }).click();
+  await until('unread on the button', async () => /новых/.test(await a.locator('#b_room').innerText()));
+  const over = a.locator('div[data-mark]', { hasText:'Я здесь, у тропы' });
+  await until('the words over his head', () => over.isVisible());
+  await a.waitForTimeout(400);
+  await a.screenshot({ path:out+'/desk-bubble.png' });
+  await a.reload();
+  await until('back', () => a.evaluate(() => !!window.__demo?.ready), 120000);
+  await a.click('#b_room');
+  assert.equal(await a.getByLabel('Как вас называть').inputValue(), 'Айгуль', 'the name is remembered');
+  assert.equal((await said(a)).length, 0, 'the talk is not');
+  assert.deepEqual(errors, []);
+  log('GOOD');
+} finally { await browser.close(); }

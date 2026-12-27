@@ -13,7 +13,9 @@ import { hearth } from './fire.ts';
 import { camp,radius } from './camp.ts';
 import { panel } from './panel.ts';
 import { marks } from './hud.ts';
-import { names } from './names.ts';
+import { called } from './names.ts';
+import { flags } from './flag.ts';
+import { Talk } from './talk.ts';
 import { reef,tide,yearNow } from '../years/index.ts';
 
 const rooms=new WeakMap<FlyControls,{mount(menu:Menu):void}>();
@@ -21,7 +23,7 @@ export function bindRoom(c:FlyControls,menu:Menu){ rooms.get(c)?.mount(menu); }
 
 export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object3D)=>Promise<void>) {
   const q=new URLSearchParams(location.search), harness=q.has('harness');
-  const net=new Valley(), me=tracker(c), actors=new Map<number,ReturnType<typeof figure>>();
+  const net=new Valley(), talk=new Talk(net,called), me=tracker(c), actors=new Map<number,ReturnType<typeof figure>>();
   const fake=q.get('room')==='fake' ? rehearsal(c,net.peers,q.get('crowd')==='10'?10:3,harness) : null;
   const fires=new Map<string,ReturnType<typeof hearth>>();
   // (fires that burnt out are lit again elsewhere; the first one's shaders are built in the background, src/warmup.ts)
@@ -34,6 +36,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
     first.update(0,c.camera);
     void prepare(first.root).then(()=>{cold.push(first);ready=true;});
   }
+  flags();
   const near=new Set<number>(), hud=marks(c.camera), audio=sounds(music);
   let crowd:ReturnType<typeof resting>|undefined;
   let shot=0,marked=false;
@@ -51,7 +54,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
   }
   function mount(menu:Menu){
     actions=camp(c,net.peers);
-    ui=panel(c,menu,net,actions,toggle);
+    ui=panel(c,menu,net,talk,actions,toggle);
   }
   function frame(dt:number){
     if(!ui) return;
@@ -128,7 +131,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
         hud.ping(p.id);
         audio.hello(Math.atan2(x-pos.x,pos.z-z)*180/Math.PI,d);
       } else if(d>54) near.delete(p.id);
-      hud.draw(p.id,names[p.name],x,y+(sitting?1.24:k===5?3:2.12),z,d);
+      hud.draw(p.id,called(p),p.said && p.said.until>now?p.said.text:'',x,y+(sitting?1.24:k===5?3:2.12),z,d);
       if(d>200 || !c.rides) continue;
       if(sitting) light(x-radius*Math.sin(r[4]),z-radius*Math.cos(r[4]));
       // Comes out of the crowd at 8 m, goes back at 10.5 and only after 3 s at rest: a visitor at the edge was built and thrown away in turn.
