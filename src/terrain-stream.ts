@@ -36,7 +36,7 @@ export function followFine(renderer: THREE.WebGPURenderer, n: number, heights: T
     yield* write(normals, data.normals);
     yield* write(kinds, data.kinds);
     const { x, z } = centre(data.key), h = HILLS[data.key];
-    installHorizons(data.horizons);
+    installHorizons(data.horizons, data.key === 'toratau');
     installFine(data.key, data.grid, data.detail);
     fine.value.set(x, z, h.half, h.kindStep);
     active = data.key;

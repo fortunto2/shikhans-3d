@@ -2,7 +2,7 @@
 // demo's own materials: the dither, the mip bias).
 import {
   uniformArray, uint, float, vec2, vec3, select, max, mix, hash, length, dot, clamp, dFdx, dFdy, log2, fract,
-  screenCoordinate, exp2, uniform, fwidth, smoothstep,
+  screenCoordinate, exp2, uniform, fwidth, smoothstep, cameraPosition,
 } from 'three/tsl';
 import * as THREE from 'three/webgpu';
 import type { Float, Uint, Vec2, Vec3 } from '../types.ts';
@@ -63,6 +63,20 @@ export const unfold = (n: Vec3, face: Vec3, toEye: Vec3): Vec3 => {
 // (the edge lies round 0.5, not all above it: past ~100 m, where a leaf is a pixel, lone trees stood as bare sticks)
 export const a2cDither = (a: Float): Float => select(smoothstep(float(0.5).sub(fwidth(a).mul(0.3).clamp(1e-4, 0.2)), fwidth(a).mul(0.6).max(1e-4).add(0.5), a).greaterThan(ditherAlt(screenCoordinate.xy)), float(1), float(0));
 
+/** From the eye to what it must not lose behind leaves, m (a rider followed from behind); 0 without one. */
+export const leafSight = uniform(new THREE.Vector3());
+
+/**
+ * How much of a leaf is left near the eye, and along `leafSight`: none at 0.75 m, all from 0.95 m on (`?nearleaf=0`: always all). Walking into a bush, three
+ * leaves the size of a door filled the screen; now the ones in front of the face go and the bush behind them stays.
+ * Worked out per vertex and carried by the cross-fade's share, so it costs no varying.
+ */
+export const nearEye = (world: Vec3): Float => {
+  if (params.get('nearleaf') === '0') return float(1);
+  const from = world.sub(cameraPosition), along = clamp(dot(from, leafSight).div(max(dot(leafSight, leafSight), 1e-6)), 0, 1);
+  return smoothstep(0.75, 0.95, from.sub(leafSight.mul(along)).length());
+};
+
 /** Screen-space dither in [0, 1) (interleaved gradient noise): a fixed pattern, so a cross-fade doesn't shimmer. */
 // (`ditherShift` moves the pattern every frame under temporal anti-aliasing, which then averages the dithered leaf
 // edges and cross-fades into smooth ones instead of a fixed speckle; the demo's src/taa.ts)
@@ -88,12 +102,9 @@ export const ditherAlt = (xy: Vec2): Float => ditherAt(vec2(xy.y, xy.x).add(vec2
 // keep in sync with TYPE_IDS in tools/harness/typematch.ts): ten hues 36 degrees apart, told apart by hue (debug 4
 // draws them without fog or tone mapping, against the sky: the demo's src/type-masks.ts).
 export const TYPE_IDS: number[][] = Array.from({ length: 20 }, (_, i) => { const h = (i * 360) / 20, f = (n: number) => Math.max(0, Math.min(1, Math.abs(((h / 60 + n) % 6) - 3) - 1)); return [f(0), f(4), f(2)]; });
-export const typeId = (type: Index): Vec3 => {
-  const col = (i: number): Vec3 => vec3(TYPE_IDS[i][0], TYPE_IDS[i][1], TYPE_IDS[i][2]);
-  let c = col(TYPE_IDS.length - 1);
-  for (let i = TYPE_IDS.length - 2; i >= 0; i--) c = select(uint(type).mod(TYPE_IDS.length).equal(i), col(i), c);
-  return c;
-};
+// A palette lookup keeps the type mask out of the hot shader's ALU.
+const typeColours = uniformArray<'vec3'>(TYPE_IDS.map(([r, g, b]) => new THREE.Vector3(r, g, b)), 'vec3');
+export const typeId = (type: Index): Vec3 => typeColours.element(uint(type).mod(TYPE_IDS.length));
 
 // Each tree switches to its impostor at its own size, spread geometrically over [1 / SPREAD, SPREAD] x impostorPx
 // (`?impspread=`, 1 = all at once). With one threshold the switch is a line across the forest at a fixed distance

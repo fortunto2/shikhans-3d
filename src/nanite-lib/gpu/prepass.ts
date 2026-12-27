@@ -12,12 +12,13 @@ import { clusterId, patchShare } from './sprig-list.ts';
 // always / never. The two passes' depths match to the bit: a depth-equal second pass with the alpha test draws the
 // same image and costs the same (zoomed, the second pass's cost is its vertices); without the alpha test ~0.5% of the
 // crowns' pixels came out different, scattered single pixels, which TAA averaged into crowns ~1.5/255 brighter.
+import { gpuBackend } from '../three-gaps.ts';
 import * as THREE from 'three/webgpu';
 import { Fn, storage, instanceIndex, vertexIndex, uint, float, vec3, vec4, select, varying, texture } from 'three/tsl';
 import { LIST_CAP, STATS, minU } from './constants.ts';
 import type { NaniteRenderer } from './renderer.ts';
 import type { CullSet, View } from './types.ts';
-import { makeLeafAlpha, a2cDither, dither, mipBias } from './shading.ts';
+import { makeLeafAlpha, a2cDither, dither, mipBias, nearEye } from './shading.ts';
 
 const params = new URLSearchParams(location.search);
 const MODE = params.get('leafpre') ?? 'auto';
@@ -45,6 +46,7 @@ export class LeafPrepass {
    */
   onAt = PREPASS_ON;
   offAt = PREPASS_OFF;
+  private deferred = false;
   private readonly passes: Passes[] = [];
   private lastRead = -Infinity;
   private reading = false;
@@ -52,6 +54,12 @@ export class LeafPrepass {
   private readonly nanite: NaniteRenderer;
 
   constructor(nanite: NaniteRenderer) {
+    // On Apple tile GPUs the second geometry pass costs more than the
+    // hidden fragments at forest density. Auto quality can still trial it.
+    if (!params.has('leafpredensity') && gpuBackend(nanite.renderer).device.adapterInfo?.vendor === 'apple') {
+      this.onAt = 4;
+      this.offAt = 3.5;
+    }
     this.nanite = nanite;
   }
 
@@ -69,7 +77,7 @@ export class LeafPrepass {
       const inst = entry.x, c = clusterId(entry.y);
       const m = nanite._meta(c);
       const vx = nanite._vertex(inst, c, uint(0), true, nanite.idx.element(m.x).add(minU(vertexIndex, m.y.mul(2).sub(1))));
-      vPre.assign(vec4(vx.uv, textures.leafLayerOf(vx.type), nanite._geometryShare(inst, view).sub(patchShare(entry.y))));
+      vPre.assign(vec4(vx.uv, textures.leafLayerOf(vx.type), nanite._geometryShare(inst, view).sub(patchShare(entry.y)).mul(nearEye(vx.world))));
       return select(vertexIndex.div(2).lessThan(m.y), vx.world, vec3(0));
     })();
     const vUv = vPre.xy, vLayer = vPre.z, vFade = vPre.w;
@@ -98,8 +106,24 @@ export class LeafPrepass {
     return [pre, after];
   }
 
+  /** Until the first density sample, auto draws only the plain leaves.
+   * Keep doing that while the optional pipelines compile after reveal. */
+  deferAuto(): THREE.Mesh[] {
+    if (this.mode !== 'auto' || this.onAt <= 0) return [];
+    this.deferred = true;
+    return this.passes.flatMap(({ pre, after }) => {
+      pre.visible = after.visible = false;
+      return [pre, after];
+    });
+  }
+
+  resumeAuto(): void {
+    this.deferred = false;
+  }
+
   /** Picks the passes for this frame (`pixels`: the scene's); in `auto`, reads the leaf counters back now and then. */
   update(pixels: number): void {
+    if (this.deferred && this.mode === 'auto') return;
     if (this.mode === 'auto' && !this.reading && performance.now() - this.lastRead > READ_MS) {
       this.lastRead = performance.now();
       this.reading = true;

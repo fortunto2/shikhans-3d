@@ -30,11 +30,11 @@ jobs:
       - name: Build (no Visual C++ package needed on the other computer)
         shell: bash
         env: { RUSTFLAGS: -C target-feature=+crt-static }
-        run: cargo build --release --manifest-path desktop/Cargo.toml && mkdir out && cp desktop/target/release/shikhans.exe out/Shikhans-3D-Windows.exe
+        run: cargo build --release --manifest-path desktop/Cargo.toml && mkdir out && cp desktop/target/release/shihans.exe out/Shihans-3D-Windows.exe
       - name: Start it, wait for the page to speak from the browser's window, close the window, wait for the end
         shell: pwsh
         run: |
-          $p = Start-Process out/Shikhans-3D-Windows.exe -PassThru
+          $p = Start-Process out/Shihans-3D-Windows.exe -PassThru
           $b = $null
           foreach ($i in 1..60) { Start-Sleep 1; $b = Get-CimInstance Win32_Process -Filter "ParentProcessId = $($p.Id)" | Select-Object -First 1; if ($b) { break } }
           if (-not $b) { throw 'no browser was started' }
@@ -62,8 +62,8 @@ jobs:
       - run: cargo test --release --manifest-path desktop/Cargo.toml
       - run: |
           for t in aarch64 x86_64; do cargo build --release --manifest-path desktop/Cargo.toml --target $t-apple-darwin; done
-          mkdir out; T=desktop/target; bash desktop/mac/bundle.sh $T/aarch64-apple-darwin/release/shikhans $T/x86_64-apple-darwin/release/shikhans out
-          "out/Shikhans 3D.app/Contents/MacOS/shikhans" --serve & sleep 3
+          mkdir out; T=desktop/target; bash desktop/mac/bundle.sh $T/aarch64-apple-darwin/release/shihans $T/x86_64-apple-darwin/release/shihans out
+          "out/Shihans 3D.app/Contents/MacOS/shihans" --serve & sleep 3
           curl -sf http://127.0.0.1:47710/ | grep -q "/alive" && curl -sf -r 0-9 http://127.0.0.1:47710/audio/theme.m4a | wc -c | grep -q 10
       - uses: actions/upload-artifact@v7
         with: { name: macos, path: out/*.zip }
@@ -79,6 +79,6 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { path: files, merge-multiple: true }
       - run: |
-          cd files; sha256sum Shikhans-* | tee SHA256.txt; cd ..  # (the page's own folder is among the downloads)
-          gh release create "$GITHUB_REF_NAME" files/Shikhans-* files/SHA256.txt --title "Shikhans 3D $GITHUB_REF_NAME" --notes-file desktop/NOTES.md
+          cd files; sha256sum Shihans-* | tee SHA256.txt; cd ..  # (the page's own folder is among the downloads)
+          gh release create "$GITHUB_REF_NAME" files/Shihans-* files/SHA256.txt --title "Shihans 3D $GITHUB_REF_NAME" --notes-file desktop/NOTES.md
         env: { GH_TOKEN: '${{ github.token }}' }

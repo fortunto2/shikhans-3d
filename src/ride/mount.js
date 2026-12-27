@@ -1,4 +1,4 @@
-export function mount(T,p,phone,salt){
+export function mount(T,p,phone,salt,tack=true){
   const {group,cloth,V,bone,loft,oval,rod,batch,segment,joint,build,sides,mix,ease}=p
   const {sin,cos,PI,max,min,abs,exp}=Math, tau=PI*2
   const bay=[0x90502e,0x714231,0x9c6540,0x522f23][salt%4],hair=0x291c1b,hoof=0x3c3430,
@@ -31,7 +31,7 @@ export function mount(T,p,phone,salt){
     coat.set(bay).lerp(belly,.65*ease((1.04-h)*3))
       .lerp(stripe,.88*ease((h-1.28)*10)*ease(1-abs(p.pos[i])/.049)).multiplyScalar(1+dapples).toArray(p.col,i)
   }
-  for(const r of sides){
+  if(tack)for(const r of sides){
     // Felt with a woven stepped border.
     const x=.372*r
     loft([[.913,.012,.39,x,0,red],[.932,.017,.4,x,0,gold],[.95,.018,.403,x,0,red],
@@ -45,8 +45,8 @@ export function mount(T,p,phone,salt){
     rod(hide,[r*.407,1.03,-.12],[r*.372,.79,-.114],.019)
     oval(oak,r*.161,1.383,0,.103,.057,.32,14)
   }
-  oval(hide,0,1.408,0,.226,.062,.31,18)
-  for(const z of [-.243,.259])oval(oak,0,1.46,z,.221,.103,.048,16)
+  if(tack)oval(hide,0,1.408,0,.226,.062,.31,18)
+  if(tack)for(const z of [-.243,.259])oval(oak,0,1.46,z,.221,.103,.048,16)
   const neck=bone()
   loft([[-.31,.177,.237],[0,.251,.32],[.21,.204,.292,0,-.087],[.381,.167,.237,0,-.18],
     [.538,.124,.177,0,-.28],[.61,.073,.103,0,-.321]],bay,24)
@@ -70,6 +70,7 @@ export function mount(T,p,phone,salt){
     oval(0x170e0b,r*.14,-.043,-.172,.026,.025,.035)
     oval(cream,r*.162,-.038,-.18,.005,.006,.005,8)
     oval(0x211715,r*.081,-.431,-.357,.02,.027,.028)
+    if(!tack)continue
     // Rivets and a small brass cheek disc pick up the changing sun.
     oval(gold,r*.164,-.187,-.116,.01,.037,.035,16)
     oval(hide,r*.173,-.187,-.116,.005,.024,.024,12)
@@ -81,7 +82,7 @@ export function mount(T,p,phone,salt){
   }
   loft([[-.349,.013,.005,0,-.375],[-.288,.024,.006,0,-.345],
     [-.178,.019,.007,0,-.316],[-.122,.041,.011,0,-.304],[-.078,.017,.01,0,-.292]],0xebd7bc,12)
-  rod(hide,[-.087,-.277,-.333],[.087,-.277,-.333],.015)
+  if(tack)rod(hide,[-.087,-.277,-.333],[.087,-.277,-.333],.015)
   rod(hair,[0,.123,-.116],[-.042,-.087,-.29],.067,.009)
   const ears=sides.map(r=>{
     const b=bone()

@@ -1,18 +1,11 @@
 import type { FlyControls } from '../controls.ts';
-import { hill,HILLS,type HillKey } from '../hill.ts';
+import { sites } from './sites.ts';
 import { wet } from '../ride/controller.ts';
 import { heightAt } from '../valley.ts';
 import { localHour } from '../sky/hours.ts';
 import type { Peer } from './wire.ts';
 import { today } from './wire.ts';
 
-function site(key:HillKey,u:number,v:number,degrees:number){
-  return {x:u+HILLS[key].at[0]-hill.at[0],z:v+HILLS[key].at[1]-hill.at[1],yaw:degrees*Math.PI/180};
-}
-export const sites=[
-  site('toratau',-85,-18,113),site('shakhtau',-15,380,1),site('toratau',-2455,-145,92),
-  site('yuraktau',-1064,-116,-107),site('toratau',1450,1140,55),site('shakhtau',455,-134,106),
-];
 export const radius=2.4;
 type Seat=typeof sites[number];
 export function camp(c:FlyControls,people:Map<number,Peer>){
@@ -20,7 +13,7 @@ export function camp(c:FlyControls,people:Map<number,Peer>){
   // The grass here reaches chest height in summer. Look over it from a
   // raised seat while the shared pose stays anchored to the ground.
   const seatEye=1.31;
-  const clock=document.querySelector<HTMLInputElement>('#clock input')!;
+  const clock=document.querySelector<HTMLInputElement>('#l_hour input')!;
   const occupied=(x:number,z:number)=>Array.from(people.values()).some(({row:r})=>
     r[9]===today && Math.hypot(r[1]-x,r[2]-z)<1.25);
   function stand(){
@@ -31,6 +24,7 @@ export function camp(c:FlyControls,people:Map<number,Peer>){
   function arrive(x:number,z:number,yaw:number,pitch:number){
     stand();
     c.rides?.leave(true);
+    c.leap();
     c.camera.position.set(x,heightAt(x,z)+c.eye,z);
     c.velocity.set(0,0,0);
     c.vy=c.lift=c.held=0;

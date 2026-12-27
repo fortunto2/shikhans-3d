@@ -94,26 +94,31 @@ export class Precompile {
     this.jobs.push(job.then(() => (t.end = performance.now())));
   }
 
+  private late = 0;
   /** A compile started by `after` is in flight: draw frames through `apart`. */
-  pending = false;
+  get pending(): boolean {
+    return this.late > 0;
+  }
 
   /**
    * Compiles `objects` after the load, while frames are drawn (through `apart` while `pending`); resolves when
-   * they're compiled. (A compile reads the renderer's target as it goes, between frames.)
+   * they're compiled. (A compile reads the renderer's target as it goes, between frames: the last of several calls
+   * to finish gives it back.)
    */
   async after(...objects: THREE.Object3D[]): Promise<void> {
     if (!this.on) return;
     const from = this.jobs.length;
-    this.pending = true;
+    this.late++;
     this.hold();
     this.add(...objects);
     try {
       await Promise.all(this.jobs.slice(from));
     } finally {
-      this.pending = false;
-      this.held = false;
-      this.renderer.setRenderTarget(null);
-      this.renderer.setMRT(null);
+      if (--this.late === 0) {
+        this.held = false;
+        this.renderer.setRenderTarget(null);
+        this.renderer.setMRT(null);
+      }
     }
   }
 

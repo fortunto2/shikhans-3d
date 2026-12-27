@@ -17,27 +17,42 @@ export function compete(out: number[], cfg: PlantConfig, x0: number, z0: number,
   const young: Partial<Record<number, number>> = {
     [names['Birch Old']]: names['Birch Young'],
     [names['Oak Stand']]: names['Oak Sapling'],
-    [names['Lime Small']]: names['Lime Young'],
+    // Shade-tolerant bird cherry fills gaps under mature lime. The
+    // compact atlas keeps the smaller lime instead.
+    [names['Lime Small']]: names['Bird Cherry'],
     [names['Maple Norway']]: names['Maple Young'],
     [names['Aspen Tall']]: names['Aspen Young'],
   };
+  // The compact stand has fewer neighbours. Give its surviving crowns
+  // room to spread, without adding instances or changing the seed stream.
+  const growth = names['Bird Cherry'] == null ? 1.12 : 1;
   for (let i = 0; i < out.length; i += 8) {
     const x = out[i], z = out[i + 2], k = cell(i), h = high[i / 8];
-    let shade = 0;
+    let shade = 0, contact = 0;
     for (let dz = -1; dz <= 1; dz++) {
       for (let dx = -1; dx <= 1; dx++) {
         for (let j = heads[k + dx + dz * n] ?? -1; j >= 0; j = next[j / 8]) {
           const tall = high[j / 8];
-          if (tall <= h) continue;
+          if (j === i || tall <= h - 5) continue;
           const d2 = (x - out[j]) ** 2 + (z - out[j + 2]) ** 2;
-          shade = Math.max(shade, 1 - d2 / Math.min(64, tall * tall * .061));
+          contact = Math.max(contact, (1 - d2 / 64) * Math.min(1, (tall - h + 5) * .14));
+          if (tall <= h) continue;
+          shade = Math.max(shade, 1 - d2 / Math.min(64, tall * tall * .096));
         }
       }
     }
     const edge = Math.min(x - x0, z - z0, x0 + size - x, z0 + size - z);
     shade *= .65 + .35 * Math.min(1, edge / 5);
+    // The horizontal basis shortens up to 2% under neighbouring crowns.
+    // openSky reads its length to shade the shoulders, without a new attribute.
+    const width = 1 - .02 * contact * Math.min(1, edge / 5);
+    out[i + 4] *= width;
+    out[i + 5] *= width;
     const type = out[i + 6], chance = roll();
-    let target = h * (1 - .47 * shade);
+    // Suppressed trees retreat into an understorey. Occasional dominant
+    // trees gain one extra storey where the crown has room for it.
+    let target = h * (1 - .64 * shade);
+    if (h > 11 && shade < .12 && chance > .81) target += 4 + 3 * (chance - .81) / .19;
     if (type === names['Lime Small'] && shade > .26) target *= .68;
     let id = type;
     // Short, sunlit recruits in gaps, without introducing new candidates.
@@ -47,13 +62,15 @@ export function compete(out: number[], cfg: PlantConfig, x0: number, z0: number,
     if (target < 10) id = young[type] ?? type;
     if (!shade && type === names['Oak Stand'] && chance > .77) {
       id = names['Oak Open'];
-      target = Math.min(19, h * 1.12);
+      target = Math.min(19, target * 1.12);
     }
-    if (chance < 1 / 80) {
+    // Keep broken leaders below the canopy. Above it the intervening
+    // foliage hides their trunks and leaves bare poles hanging in the sky.
+    if (chance < 1 / 210) {
       id = names['Snag'];
-      target = h * .82;
+      target = Math.min(9, h * .64);
     }
     out[i + 6] = id;
-    out[i + 3] = Math.max(.19, Math.min(1.5, target / cfg.heights[id]));
+    out[i + 3] = Math.max(.19, Math.min(1.5, target * growth / cfg.heights[id]));
   }
 }

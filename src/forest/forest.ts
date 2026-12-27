@@ -13,14 +13,16 @@ export class NaniteForest extends NaniteRenderer {
   readonly windOf: UniformArrayNode<'float'>;
   readonly treeCount: number; // (of instanceCount: then the bushes, then statueCount models)
   readonly statueCount: number;
+  readonly bushCount: number; // (what is left are the crowns of far woods: far-wood.ts)
 
   constructor(renderer: THREE.WebGPURenderer, trees: BuiltTree[], instances: TreeInstances, textures: NaniteTextures) {
     const { wind, windOf } = forestWind(trees.map((t) => isModel(t.variant)));
-    const n = instances.a.length / 4;
-    super(renderer, trees, { a: instances.a, b: instances.b, firstModel: n - instances.statues }, textures, forestLook(wind, windOf, textures));
+    const n = (instances.packed ?? instances.a).length / 4;
+    super(renderer, trees, { packed: instances.packed, a: instances.a, b: instances.b, firstModel: n - instances.statues, wide: instances.wide }, textures, forestLook(wind, windOf, textures));
     this.u.wind = wind;
     this.windOf = windOf;
     this.treeCount = instances.trees;
     this.statueCount = instances.statues;
+    this.bushCount = (instances.wide ?? n - instances.statues) - instances.trees;
   }
 }

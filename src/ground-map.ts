@@ -1,3 +1,8 @@
+import { datedGround, moreWood, quarryColour, pastRoad } from './years/pigment.ts';
+import { yearFrame } from './years/index.ts';
+import { yearUploads } from './years/upload.ts';
+import { sink } from './built/sink.ts';
+import { release } from './free-memory.ts';
 import { NORTH, SOUTH } from './survey.ts';
 import { extent, followBands } from './land-window.ts';
 import { fine, weight, followFine } from './terrain-stream.ts';
@@ -14,8 +19,9 @@ import { SUN_DIR } from './sun.ts';
 import type { Surface } from './surface-worker.ts';
 import type { Baked, BakeJob } from './terrain-worker.ts';
 import { workerError } from './worker-error.ts';
+import { touch } from './crew.ts';
 
-const phone = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1';
+const phone = touch;
 /** Points a side of each nested square (one size: their normals are layers of one texture, a shader has 16 samplers). */
 const N = phone ? 1201 : 2401;
 const SQUARES = [HILL_HALF, HALF, FAR_HALF].map((half) => ({ half, n: N, step: (half * 2) / (N - 1), dz: ((half === HALF ? STRIP_HALF : half) * 2) / (N - 1) }));
@@ -46,6 +52,7 @@ export const groundReady: Promise<void> = Promise.all(
       w.terminate();
       heights[i].image = { data: e.data.h, width: n, height: n };
       (normals.image.data as unknown as Uint8Array).set(e.data.normal, i * N * N * 4);
+      release(e.data.normal);
       heights[i].needsUpdate = normals.needsUpdate = true;
       resolve();
     };
@@ -81,7 +88,7 @@ export const reliefNode = Fn(([p]: [Vec2]) => {
     .ElseIf(stripEdge(p).lessThan(HALF - 40), () => { y.assign(heightIn(1, p)); })
     .ElseIf(stripEdge(p).lessThan(HALF), () => { y.assign(mix(heightIn(1, p), heightIn(2, p), smoothstep(HALF - 40, HALF, stripEdge(p)))); })
     .Else(() => { y.assign(heightIn(2, p)); });
-  return y;
+  return sink(worldPoint(p),y);
 }) as unknown as (p: Vec2) => Float;
 
 // The terrain workers provide unmodified relief. Apply the same profile as valley.heightAt
@@ -92,12 +99,16 @@ export const heightNode = Fn(([p]: [Vec2]) => {
   return y;
 }) as unknown as (p: Vec2) => Float;
 
+const softenRibs = !phone && new URLSearchParams(location.search).get('scree') !== '0';
 /** Normal and shade at `p` from the finest square there, eased into the next at its edge; `level`: a mip level where there are no derivatives (compute). */
 const facing = (p: Vec2, level?: number): Vec4 => Fn(() => {
   const e = reach(p.sub(fine.xy)).sub(fine.z).toVar(), dx = level === undefined ? p.dFdx().toVar() : null, dy = level === undefined ? p.dFdy().toVar() : null;
   const at = (i: number): Vec4 => {
     const { n, step, dz } = SQUARES[i], size = i === 0 ? vec2(fine.z.mul(2 * n / (n - 1))) : vec2(n * step, n * dz), t = texture(normals, (i === 0 ? p.sub(fine.xy) : i === 1 ? stripPoint(p) : worldPoint(p)).div(size).add(0.5)).depth(int(i));
-    return (dx && dy ? t.grad(dx.div(size), dy.div(size)) : t.level(float(level ?? 0))) as unknown as Vec4;
+    // Filter the carved metre grid across adjacent ledges in distant
+    // fragments. Explicit samples used for placement keep their true scale.
+    const span = softenRibs && i === 0 ? size.div(fine.z.equal(1200).select(float(2.1), float(1))) : size;
+    return (dx && dy ? t.grad(dx.div(span), dy.div(span)) : t.level(float(level ?? 0))) as unknown as Vec4;
   };
   const v = vec4(0.5, 1, 0.5, 0).toVar();
   If(e.lessThan(-60).and(weight.equal(1)), () => { v.assign(at(0)); })
@@ -131,7 +142,9 @@ const picture = (f: string, space: THREE.ColorSpace = THREE.SRGBColorSpace) => {
 };
 const NEAR = phone ? 2048 : 4096;
 const COUNTRY = phone ? 1024 : 2048;
-const near = linear(new THREE.DataTexture(null, NEAR, NEAR), THREE.RepeatWrapping), far = linear(new THREE.DataTexture(null, COUNTRY, COUNTRY));
+const near = linear(new THREE.DataTexture(null, NEAR, NEAR), THREE.RepeatWrapping);
+export const countryPicture = linear(new THREE.DataTexture(null, COUNTRY, COUNTRY));
+const far = countryPicture;
 // No oblique multi-tap filtering for the 39 m parcel map.
 far.anisotropy = 1;
 far.colorSpace = THREE.SRGBColorSpace;
@@ -216,7 +229,7 @@ export function canopyNode(cover: { texture: THREE.Texture; extent: number }, p:
   const t = texture(cover.texture, p.div(cover.extent * 2).add(0.5));
   const known = smoothstep(HALF - 5, HALF - 60, windowEdge(p));
   const shade = smoothstep(20 / 255, 110 / 255, mid(p, 0, level).r).mul(smoothstep(HALF - 5, HALF - 400, stripEdge(p)));
-  return mix(vec4(shade, 0, 0, 0), vec4(level === undefined ? t : t.level(float(level))), known);
+  return moreWood(what,p,mix(vec4(shade, 0, 0, 0), vec4(level === undefined ? t : t.level(float(level))), known));
 }
 /** What the ground is at `p`: canopy height / 25.5 m, rock, water, scree (0..1 each, soft over 10 m). */
 export function groundNode(p: Vec2, level?: number, planting = true): Vec4 {
@@ -234,7 +247,11 @@ export function groundNode(p: Vec2, level?: number, planting = true): Vec4 {
     return v;
   })();
   const water = g.z.max(wet);
-  return vec4(g.x, mix(g.y, h.x, on), planting ? riverMask(p, water) : water, mix(g.w, h.y, on)) as unknown as Vec4;
+  const result=datedGround(what,p,vec4(g.x,mix(g.y,h.x,on),water,mix(g.w,h.y,on)));
+  return planting ? vec4(result.xy,riverMask(p,result.z),result.w) : result;
+}
+export function paintYear(p:Vec2,slope:Float,dist:Float,colour:Vec3,paved:Float,g:Vec4,lean:Vec3,tone:Vec3) {
+  quarryColour(what,p,slope,dist,colour,paved,g,lean,tone);
 }
 const kind = picture('kind.jpg', THREE.NoColorSpace), kinds = kind.texture;
 /** The hill to the metre: bare rock, scree and blocks, how open to the sky (0: deep in a crack). */
@@ -246,11 +263,15 @@ export const openness = (p: Vec2): Float => mix(float(1), hillKind(p).z, smooths
 /** Metres past the nearest road's edge (below 0: on it; 27.8 = that or more). */
 export function roadDistanceNode(p: Vec2, level?: number): Float {
   const s = texture(near, p.add(HALF).div(HALF * 2)), d = (level === undefined ? s : s.level(float(level))).w.mul(255).sub(32).div(8);
-  return mix(float(27.8), d, smoothstep(HALF - 2, HALF - 20, windowEdge(p)));
+  return pastRoad(what,p,mix(float(27.8), d, smoothstep(HALF - 2, HALF - 20, windowEdge(p))));
 }
 
+export let uploadYears: (()=>void) | undefined;
 export function followLand(renderer: THREE.WebGPURenderer, canopy: THREE.Texture) {
   renderer.initTexture(kinds);
+  if(uploadYears)yearFrame.delete(uploadYears);
+  uploadYears=yearUploads(renderer,N,heights,normals,what);
+  yearFrame.add(uploadYears);
   followFine(renderer, N, heights[0], normals, kinds, phone ? 1201 : 1 + 2 * hill.half / hill.kindStep);
   followBands(renderer, near, what, canopy);
 }

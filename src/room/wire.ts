@@ -75,7 +75,7 @@ export class Valley {
   connect(on:boolean){
     this.enabled=on;
     if(!on || document.hidden) return this.close();
-    if(this.socket || !['shikhans.rustman.org','localhost'].includes(location.hostname)) return;
+    if(this.socket || !['shihans3d.com','localhost'].includes(location.hostname)) return;
     const retry=()=>{
       this.close();
       this.retry=window.setTimeout(()=>this.connect(this.enabled),this.delay);

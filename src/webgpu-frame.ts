@@ -1,8 +1,11 @@
 import { createBugs } from './life/bugs.ts';
 import { fauna } from './life/index.ts';
 import { room } from './room/main.ts';
-import { canopy } from './light/film.ts';
-import { cycle } from './sky/hours.ts';
+import { canopy, glare, lee } from './light/film.ts';
+import { Lee } from './light/lee.ts';
+import { followWind } from './wind/shelter.ts';
+import { updateWind } from './wind/field.ts';
+import { cycle, day, localHour, sunPath } from './sky/hours.ts';
 import { airTime } from './sky/mist.ts';
 // The WebGPU mode's frame (src/webgpu-start.ts): the camera kept over the world, what follows it (clouds, grass,
 // litter, the overlays, fog, the shadow map), the culling, then the scene in two phases (the trees visible last frame,
@@ -12,7 +15,8 @@ import type { mrt } from 'three/tsl';
 import { heightAt, terrainForAltitude } from './terrain.ts';
 import { coverAt } from './valley.ts';
 import { PHASE2_LAYER } from './nanite-lib/index.ts';
-import { mipBias } from './nanite-lib/index.ts';
+import { partLimbs } from './forest/stems.ts';
+import { leafSight, mipBias } from './nanite-lib/index.ts';
 import { viewerPos, detailPos, detailShift } from './planet.ts';
 import { MAX_ALTITUDE, forestRadius } from './placement.ts';
 import type { NaniteForest } from './forest/forest.ts';
@@ -42,6 +46,8 @@ const SW_ALTITUDE = Number(params.get('swalt') ?? SPLAT_ALTITUDE);
 const OCC_ALTITUDE = Number(params.get('occalt') ?? 150);
 
 export interface FrameContext {
+  chapter?: boolean; // Scripted camera replaces walking and multiplayer input.
+  brush?: (dt: number, p: THREE.Vector3, active: boolean) => void;
   renderer: THREE.WebGPURenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
@@ -70,6 +76,8 @@ export interface FrameContext {
   typeMasks: (on: boolean) => void;
   fitToWindow: () => void;
   shadowsOn: () => boolean;
+  /** Builds the shaders of something that comes in later, between frames. */
+  prepare: (o: THREE.Object3D) => Promise<void>;
 }
 
 /** How far the eye opens in the wood's shade. */
@@ -80,9 +88,11 @@ export function createFrame(c: FrameContext): (dt: number) => void {
   const { renderer, scene, camera, controls, touch, demo, TREE_COUNT, terrain, forest, clouds, grass, stones, litter, waypoint, compass, music, res, size, sceneRT, sceneMRT, taa, rays, output, typeMasks, fitToWindow, shadowsOn } = c;
   const { sun, fogNear, fogFar, follow, fitShadowMap, shadowFarOnly } = c.lighting;
   // Refresh the fog and reflection capture only when the slider actually moves.
+  const ahead = new THREE.Vector3();
   const capturedSun = c.lighting.sunDir.clone();
+  const lees = new Lee();
   let time = 0;
-  const together = room(controls,scene,music).frame;
+  const together = c.chapter ? null : room(controls, scene, music, c.prepare).frame;
   const sounds = rideSounds(controls,music);
   const bugs = createBugs(c);
   const animals = fauna(c);
@@ -90,13 +100,26 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     fitToWindow();
     time += dt;
     airTime.value = time;
+    updateWind(time, localHour.value, forest.u.wind.value);
     // Slide the sun-space pattern with the same gust frequencies as the canopy.
     const sway = forest.u.wind.value * THREE.MathUtils.smoothstep(c.lighting.sunDir.y, 0.32, 0.75);
     fleckDrift.value.set(0.12 * Math.sin(1.1*time) + 0.04 * Math.sin(2.97*time), 0.05 * Math.cos(1.1*time)).multiplyScalar(sway);
     touch?.update();
-    controls.update(dt);
-    if (demo.ready) together(dt);
+    if (together) {
+      controls.update(dt);
+      if (demo.ready) together(dt);
+      partLimbs(camera.position,controls.eye,controls.walking);
+      controls.follow(dt);
+    }
+    if (controls.cut) {
+      controls.cut = false;
+      taa.reset = true;
+    }
+    leafSight.value.copy(c.chapter ? camera.position : controls.sight);
+    followWind(camera.position.x, camera.position.z);
     sounds(dt);
+    const mode = controls.rides?.state?.mode;
+    c.brush?.(dt, camera.position, demo.ready && music.on && (controls.walking || mode === 'bike' || mode === 'horse'));
     animals(dt);
     // stay above the ground
     const gy = heightAt(camera.position.x, camera.position.z) + 0.6;
@@ -116,8 +139,15 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     for (const [i, j] of [[0, 0], [9, 0], [-9, 0], [0, 9], [0, -9]]) shade += Math.min(1, coverAt(cx + i, cz + j, 0) / 9) / 5;
     shade *= Math.max(0, 1 - Math.max(0, camera.position.y - gy - 8) / 10);
     canopy.value += (shade - canopy.value) * (demo.ready ? 1 - Math.exp(-dt) : 1);
+    // (and in the shade of a hill, for as long as one is near its ground)
+    const hidden = lees.update(camera.position, camera.getWorldDirection(ahead), sunPath.value, heightAt) * (1 - THREE.MathUtils.smoothstep(camera.position.y - gy, 60, 220)) * day.value;
+    lee.value += (hidden - lee.value) * (demo.ready ? 1 - Math.exp(-dt * 0.9) : 1);
     const want = (0.98 + EYE * shade * shade) * cycle.exposure;
     renderer.toneMappingExposure += (want - renderer.toneMappingExposure) * (demo.ready ? 1 - Math.exp(-dt * (want > renderer.toneMappingExposure ? 0.85 : 1.45)) : 1);
+    // A low sun in the frame: a phone held upright is half sky, a wide window a third.
+    const facing = THREE.MathUtils.smoothstep(camera.getWorldDirection(ahead).dot(sunPath.value), 0.1, 0.85), low = 1 - THREE.MathUtils.smoothstep(sunPath.value.y, 0.25, 0.5);
+    const held = facing * low * day.value * THREE.MathUtils.clamp(1.35 - 0.55 * camera.aspect, 0.4, 1);
+    glare.value += (held - glare.value) * (demo.ready ? 1 - Math.exp(-dt * 1.45) : 1);
     grass.update(camera);
     bugs(time, camera.position.y - gy);
     stones.update(camera.position);
@@ -141,7 +171,7 @@ export function createFrame(c: FrameContext): (dt: number) => void {
     fogFar.value = Math.min(90000, 38000 + altitude * 14); // (the hills stand 5 to 21 km apart and see each other on a clear evening)
     fogNear.value = Math.min(9000, 150 + altitude * 1.5);
     typeMasks(forest.u.debug.value === 4); // (debug 4: src/type-masks.ts)
-    forest.u.maxDist.value = 14000;
+    forest.u.maxDist.value = 26000; // (the far woods: the last hill stands 21 km from the first)
 
     fitShadowMap(size.x * size.y); // (before follow: it snaps the map to its texels)
     follow(camera, gy, demo.shadowShift);

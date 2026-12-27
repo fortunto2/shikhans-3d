@@ -15,7 +15,7 @@ export interface Hill {
 }
 export const HILLS = {
   toratau: { half: 1200, kindStep: 1, carved: true, at: [0, 0], top: { x: 0, z: 0 }, spawn: { x: -1450, z: 620, yaw: -66 }, river: { x: -5400, z: -6600, w: 640, h: 2048 } },
-  shakhtau: { half: 1600, kindStep: 2, carved: false, at: [-1027.1, -10586.9], top: { x: 0, z: 0 }, spawn: { x: 4, z: 356, yaw: 1 }, river: { x: -6200, z: -6600, w: 1300, h: 2640 } },
+  shakhtau: { half: 1600, kindStep: 2, carved: false, at: [-1027.1, -10586.9], top: { x: 0, z: 0 }, spawn: { x: -350, z: 325, yaw: 0 }, river: { x: -6200, z: -6600, w: 1300, h: 2640 } },
   kushtau: { half: 2200, kindStep: 2, carved: false, at: [-929.9, -15329.7], top: { x: -78, z: 2 }, spawn: { x: -540, z: 1100, yaw: -38 }, river: { x: -6400, z: -6600, w: 1380, h: 2640 } },
   yuraktau: { half: 1200, kindStep: 2, carved: false, at: [-120.3, -20819.3], top: { x: -2, z: -12 }, spawn: { x: -1064, z: -116, yaw: -107 }, river: { x: -2800, z: -2900, w: 512, h: 1900 } },
 } satisfies Record<string, Hill>;

@@ -38,11 +38,11 @@ function standRank(x: number, z: number): number {
 /** Peak colour by stand and species. A cool stand turns first, with stragglers in every crown group. */
 export function autumnAt(x: number, z: number, jitter: number, name = ''): number {
   const r = standRank(x, z) + (jitter - 0.5) * 0.42;
-  if (name === 'Oak Stand' || name === 'Oak Open') return r < 0.61 ? 0 : 1.26 + jitter * 0.22;
-  if (name === 'Aspen Tall') return r < 0.32 ? 0 : 1.1 + Math.min(0.65, (r - 0.32) * 0.84);
-  if (name === 'Maple Norway') return r < 0.38 ? 0 : r > 0.77 ? 1.95 : 1.15 + jitter * 0.26;
+  if (name === 'Oak Stand' || name === 'Oak Open') return r < 0.42 ? 0 : 1.26 + jitter * 0.22;
+  if (name === 'Aspen Tall') return r < 0.1 ? 0 : 1.1 + Math.min(0.65, (r - 0.1) * 0.66);
+  if (name === 'Maple Norway') return r < 0.2 ? 0 : r > 0.77 ? 1.95 : 1.15 + jitter * 0.26;
   const late = name === 'Willow River' || name === 'Bush Willow' || name === 'Bush Hazel';
-  if (r < (late ? 0.52 : 0.3)) return 0;
+  if (r < (late ? 0.36 : 0.12)) return 0;
   return Math.min(1.12, 0.45 + 0.7 * r + 0.18 * jitter);
 }
 

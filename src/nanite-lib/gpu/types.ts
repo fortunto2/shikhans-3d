@@ -53,7 +53,6 @@ export type TypeInfo = ReturnType<UniformArrayNode<'vec4'>['element']>;
 /** One cull -> draw chain of a view (see _buildSet). */
 export interface CullSet {
   base: number; // its slice of the view's counters
-  itemsAttr: THREE.StorageBufferAttribute;
   dispatchAttr: THREE.IndirectStorageBufferAttribute;
   listAttr: THREE.StorageBufferAttribute; // the bark list, then the leaf list
   ctr: Counters;
@@ -175,9 +174,11 @@ export interface NaniteType extends DagResult {
  * the vertical axis; `user` is the application's, read by its hooks). From `firstModel` on they're never impostors.
  */
 export interface NaniteInstances {
+  packed?: Uint32Array; // optional compact plant records, see plant-record.ts
   a: Float32Array;
   b: Float32Array;
   firstModel?: number;
+  wide?: number; // from this instance on sparse ones, whose runs may be wider (chunks.ts)
 }
 
 /** Per-frame counters read back for the HUD and the harness (NaniteRenderer.readStats). */

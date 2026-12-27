@@ -1,0 +1,214 @@
+body.hold :is(#ui,#top,#tip,#corner,#hud,#card,#b_menu){display:none!important}
+body.hold:not(.is-ready) #hold{visibility:hidden}
+#hold{--cream:#ffefcf;--light:#f4d298;--gold:#d99d51;--lead:#1c211d;--glass:rgba(18,24,23,.84);--edge:#e8ca8d59;position:fixed;inset:0;z-index:7;isolation:isolate;user-select:none;color:var(--cream);font:15px/1.4 system-ui,sans-serif;--pad:clamp(15px,3vw,46px);--ground:max(17px,env(safe-area-inset-bottom))}
+#hold *{box-sizing:border-box}
+#hold [hidden],#hold :empty:is(#choices,#hint,#toast,#vitals,#hotbar,#callout,#marker,#task:has(#goal:empty)){display:none!important}
+#hold button,#hold input{font:inherit;cursor:pointer;border:1px solid var(--edge);background:var(--glass);color:inherit;min-height:44px;border-radius:4px;padding:10px 15px;display:inline-flex;align-items:center;justify-content:center;gap:9px;transition:background-color .18s,border-color .18s,color .18s}
+#hold svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.65;flex:none;pointer-events:none;vertical-align:middle}
+#hold button:disabled{cursor:default;color:#aeaa99;border-color:#d5c49f22}
+#hold button.primary{color:#251b13;background:var(--light);border-color:#ffdfa6}
+#hold button:hover:not(:disabled),#hold button:focus-visible{border-color:#e8c586;color:white;background:#79422d}
+#hold button:active:not(:disabled){background:#ad623b}
+#hold button.small{height:44px;width:44px;padding:0}
+#hold h1,#hold h2,#hold h3,#hold p{margin:0}
+#hold h1,#hold h2{font:normal clamp(60px,10.2vw,145px)/1.1 Georgia,serif;letter-spacing:-.045em}
+#hold h2{font-size:clamp(26px,4.8vw,48px)}
+#hold h3,#hold .edition,#hold #chapter,#hold .ending small{font-size:12px;text-transform:uppercase;letter-spacing:.19em;font-weight:650;color:var(--light)}
+#hold #skyhand,#hold #gameHud,#hold #screen,#hold #cut{position:absolute;inset:0}
+#hold #skyhand,#hold #gameHud{touch-action:none}
+#hold #gameHud{pointer-events:none;background:linear-gradient(#0b121a66,transparent 20%,transparent 71%,#080f1455)}
+#hold #gameHud :is(button,#stick){pointer-events:auto}
+#hold #screen{overflow:auto;display:flex;align-items:safe center;justify-content:safe center;overscroll-behavior:contain;background:#08131169;backdrop-filter:blur(5px)}
+#hold #screen.teller{justify-content:flex-start;backdrop-filter:none;background:linear-gradient(90deg,#081310ed,#081310b8 46%,#08131017)}
+#hold .teller section{width:min(36em,100%);margin:var(--ground) max(6vw,env(safe-area-inset-left));font:clamp(17px,min(2.6vw,4vh),28px)/1.38 Georgia,serif;text-shadow:0 1px 4px #111}
+#hold .teller p{margin:.48em 0;text-wrap:pretty}
+#hold .teller button{margin-top:.4em;font:15px system-ui}
+@media(max-aspect-ratio:1/1){#hold #screen.teller{background:linear-gradient(#08131044,#081310ce 27%,#081310b8)}}
+#hold #screen.title{background:none;backdrop-filter:none;justify-content:stretch}
+#hold .opening h1{font-size:clamp(26px,7vw,78px);max-width:88vw;text-wrap:balance}
+#hold .opening{width:100%;min-height:100%;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:clamp(20px,4.6vh,76px);padding:6vh 6vw;background:linear-gradient(90deg,#101916f5,#151a17b3 33%,transparent 72%),linear-gradient(transparent 62%,#0e121666)}
+#hold .edition{display:flex;align-items:center;gap:14px}
+#hold .edition svg{width:30px;height:30px}
+#hold .lead p{font:clamp(17px,1.64vw,23px)/1.46 Georgia,serif;color:#e5decc}
+#hold .knot{display:flex;align-items:center;gap:8px;width:100%;max-width:340px;margin:10px 0 18px;color:var(--gold)}
+#hold .knot svg{width:12px;height:12px}
+#hold .knot i{flex:1;height:1px;background:linear-gradient(90deg,#cb9c58,transparent)}
+#hold .knot i:first-child{transform:scaleX(-1)}
+#hold .opening nav{display:grid;gap:8px;width:min(366px,88vw)}
+#hold .opening nav button{justify-content:space-between;font-weight:500;font-size:16px;min-height:51px;padding:12px 18px}
+#hold .opening nav span{opacity:.84;font-size:13px}
+#hold .opening footer{display:flex;gap:22px}
+#hold .opening footer a.watch{display:inline-flex;align-items:center;pointer-events:auto;color:var(--gold);text-decoration:none}
+#hold .opening footer a.watch,#hold .opening footer button{background:none;padding:6px 0;border:0;border-bottom:1px solid var(--edge);border-radius:0;font-size:14px}
+#hold .opening footer button:hover{color:var(--gold)}
+#hold article{position:relative;width:min(680px,95%);margin:auto;padding:clamp(20px,4vw,44px);background:linear-gradient(155deg,#252b26fa,#111919fc);border:1px solid var(--edge);border-top:3px solid var(--gold);border-radius:4px;box-shadow:0 25px 95px #060b09aa}
+#hold .heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
+#hold article p{margin:14px 0;line-height:1.55;color:#ebdfcb}
+#hold article a{color:#efd6a0;text-underline-offset:4px}
+#hold article h3{margin:24px 0 14px}
+#hold article>button{margin:4px 7px 4px 0}
+#hold article img{margin:18px 0 0;width:100%;max-height:36vh;object-fit:cover}
+#hold article label{display:grid;gap:6px;margin-bottom:16px}
+#hold article input{cursor:text;user-select:text;width:100%}
+#hold .pockets,#hold .useful{display:flex;gap:8px;flex-wrap:wrap;margin:13px 0}
+#hold .pockets>div{display:flex;align-items:center;gap:7px;font-size:13px;flex:auto}
+#hold .pockets svg,#hold .recipes svg,#hold .useful svg{color:var(--light)}
+#hold .recipes{display:grid;gap:6px}
+#hold .recipes button{justify-content:flex-start;text-align:left;padding:9px 13px;gap:16px}
+#hold .recipes small{display:block;font-size:13px;line-height:1.55}
+#hold .recipes em{margin-left:auto;font-style:normal;font-size:13px;color:var(--gold)}
+#hold .recipes .low{color:#ef9e83}
+#hold header{display:flex;justify-content:space-between;align-items:center;inset:max(18px,env(safe-area-inset-top)) var(--pad) auto;position:absolute}
+#hold #tools,#hold #choices,#hold #hands,#hold #hotbar{display:flex;align-items:center;gap:7px}
+#hold #hour,#hold #task,#hold #vitals,#hold #hint,#hold #callout,#hold #toast,#hold #subtitle{background:var(--glass);border:1px solid var(--edge);padding:10px 16px;border-radius:4px}
+#hold #hour{font-variant-numeric:tabular-nums;letter-spacing:.035em}
+#hold #task{position:absolute;top:calc(max(18px,env(safe-area-inset-top)) + 57px);left:var(--pad);max-width:min(390px,68%);border-left:3px solid var(--gold)}
+#hold #chapter{font-size:10px}
+#hold #goal{font-size:16px;line-height:1.35;margin:3px 0}
+#hold #track{height:3px;background:#fff2;margin:10px 0 2px}
+#hold #track i{height:100%;display:block;background:var(--light);transform-origin:left}
+#hold #marker{position:absolute;transform:translate(-50%,-100%);text-shadow:0 2px 3px black;text-align:center;white-space:nowrap;font-size:13px;color:#ffdf99}
+#hold #marker span{display:block;background:#152021cc;border-radius:3px;padding:3px 8px}
+#hold #marker svg{filter:drop-shadow(0 1px 3px #221108);margin-top:5px;fill:#2716078a}
+#hold #reticle{display:none;position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border:2px solid white;width:30px;height:30px;border-radius:50%;box-shadow:0 0 3px black}
+#hold.aiming #reticle{display:block}
+#hold #reticle:after{content:'';background:white;border-radius:50%;width:4px;height:4px;position:absolute;left:11px;top:11px}
+#hold :is(#hint,#callout,#toast,#choices,#subtitle,#hotbar,#keys){position:absolute;left:50%;transform:translateX(-50%);text-align:center}
+#hold #subtitle{bottom:calc(var(--ground) + 122px);width:max-content;max-width:min(620px,80vw);font:clamp(18px,1.66vw,23px)/1.38 Georgia,serif;display:block;border-color:transparent;background:#0c1517e0}
+#hold #subtitle b{color:var(--light);display:block;font:600 12px/1.7 system-ui;letter-spacing:.08em}
+#hold #choices,#hold #hotbar{bottom:calc(var(--ground) + 38px);width:max-content;max-width:65vw;justify-content:center;flex-wrap:wrap}
+#hold #hint{bottom:calc(var(--ground) + 44px);max-width:55vw;width:max-content}
+#hold #keys{bottom:var(--ground);color:#fff;font-size:12px;text-shadow:0 1px 4px black;width:75%;pointer-events:none}
+#hold #toast{top:24%;max-width:80%;width:max-content;pointer-events:none;z-index:6;background:#512c1af2}
+#hold #callout{top:29%;font-size:clamp(16px,2.3vw,27px);font-weight:600;border-color:var(--light)}
+#hold #hands{position:absolute;right:var(--pad);bottom:calc(var(--ground) + 16px)}
+#hold #hands button{border-radius:50%;width:54px;height:54px;padding:0}
+#hold #hands .main{width:78px;height:78px;border-color:var(--light);box-shadow:inset 0 0 0 4px #261f1766;background:conic-gradient(#ae6f36 var(--held,0%),#16211fe3 0)}
+#hold #hands .main svg{width:33px;height:33px}
+#hold #hands button:active{color:#ffce7e;transform:scale(.94)}
+#hold #stick{display:none;position:absolute;left:var(--pad);bottom:var(--ground);border-radius:50%;height:104px;width:104px;border:1px solid #ffebbea6;background:#14252670;place-items:center}
+#hold #stick i{display:block;border-radius:50%;width:44px;height:44px;background:#ffedcaa1;box-shadow:0 4px 14px #1a1c1466}
+#hold #vitals{position:absolute;top:80px;right:var(--pad);min-width:155px}
+#hold #vitals div{display:flex;gap:8px;font-size:13px;align-items:center;justify-content:space-between}
+#hold #vitals meter{width:70px}
+#hold #cut{background:#111a17;opacity:0;pointer-events:none;transition:opacity .45s}
+#hold #cut.on{opacity:1;transition:opacity .16s}
+@media(pointer:coarse),(max-width:740px){
+ #hold #stick{display:grid}
+ #hold #keys{display:none}
+ #hold #hands{bottom:var(--ground)}
+ #hold #hands button{width:48px;height:48px}
+ #hold #hands .main{width:68px;height:68px}
+ #hold #hands button[data-id="run"]{position:absolute;bottom:77px;right:0}
+ #hold #choices,#hold #hotbar,#hold #hint{bottom:calc(var(--ground) + 120px);max-width:calc(100vw - 60px);font-size:13px}
+ #hold #choices button,#hold #hotbar button{padding:7px 9px;font-size:13px}
+ #hold #subtitle{bottom:calc(var(--ground) + 188px);font-size:16px;padding:7px 12px;max-width:90%}
+ #hold #task{max-width:64%;padding:7px 10px}
+ #hold #goal{font-size:14px}
+ #hold #vitals{min-width:85px;padding:6px 8px}
+ #hold #vitals div{display:grid;gap:1px;font-size:11px}
+ #hold #hour{font-size:12px}
+}
+@media(max-width:640px) and (orientation:portrait){
+ #hold .opening{padding:5vh 6vw 2vh;justify-content:flex-end;gap:17px;background:linear-gradient(0deg,#101813,#151a17c7 44%,transparent 78%)}
+ #hold .edition{position:absolute;top:22px;left:6vw;text-shadow:0 2px 4px #000;background:#18221d99;border-radius:4px;padding:3px 10px}
+ #hold .lead p{font-size:16px;text-shadow:0 1px 3px #000}
+ #hold .knot{margin:3px 0 8px}
+ #hold .opening nav button{min-height:46px;padding:8px 14px;font-size:15px}
+ #hold .opening nav span{font-size:12px}
+ #hold .recipes em{display:none}
+ #hold #callout{width:max-content;max-width:80vw}
+}
+@media(max-height:570px){
+ #hold .opening{gap:9px;padding:4vh 5vw}
+ #hold .opening h1{font-size:clamp(26px,5vw,44px)}
+ #hold .opening nav{grid-template-columns:1fr 1fr;width:58vw;gap:5px}
+ #hold .opening nav button{padding:6px 10px;min-height:42px;font-size:14px}
+ #hold .opening nav span,#hold .knot,#hold .edition{display:none}
+ #hold .lead p{font-size:14px}
+ #hold #subtitle{bottom:84px;max-width:58vw}
+ #hold:has(:is(#choices,#hotbar,#hint):not(:empty,[hidden])) #keys{display:none}
+ #hold #choices,#hold #hotbar,#hold #hint{bottom:8px;max-width:54vw}
+ #hold #callout{top:44%}
+ #hold #task{top:62px;max-width:45%}
+ #hold #tools button{min-height:38px;height:38px}
+ #hold #hands button[data-id="run"]{display:none}
+}
+#hold .recipes .effect,#hold .tip{color:#e8cf99;font:400 12px/1.4 system-ui;margin:4px 0 0}
+#hold .bag .heading{position:sticky;top:-1px;z-index:1;background:#1c231f}
+#hold .kin,#hold .duties,#hold .asks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:9px 0}
+#hold .kin button{flex-direction:column;gap:2px}
+#hold :is(.asks,.duties,.kin) button{padding:7px 4px;line-height:1.25}
+#hold .kin span,#hold .council small{font-size:12px;opacity:.87}
+#hold .council blockquote{margin:19px 0;padding-left:17px;border-left:2px solid var(--gold);font:19px/1.4 Georgia,serif}
+#hold .council small{display:block;font-family:system-ui,sans-serif;margin-top:6px;color:var(--light)}
+#hold .council p.tip{font-size:13px;line-height:1.4}
+@media(max-width:500px){#hold :is(.asks,.duties,.kin) button{font-size:13px}#hold .duties{grid-template-columns:1fr 1fr}}
+@media(max-height:510px){#hold .council article{padding:14px 20px}#hold .council .heading{margin:0}#hold .council blockquote{margin:12px 0;font-size:16px}}
+#hold .kin b{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#hold .council .heading{position:sticky;top:-1px;background:#22271f;z-index:1}
+#hold .opening footer{flex-wrap:wrap;gap:4px clamp(12px,3vw,22px)}
+#hold.formation #gameHud{display:none}
+#hold .stances{list-style:none;padding:0;margin:14px 0}
+#hold .stances li{padding:7px 0;border-bottom:1px solid var(--edge)}
+#hold .stances li b{color:var(--light)}
+#hold #companies{pointer-events:none;position:absolute;inset:0;touch-action:none;z-index:2}
+#hold #companies button{pointer-events:auto}
+#hold .combat-top,#hold .orders-field{position:absolute;display:flex;align-items:center;gap:10px;left:50%;transform:translateX(-50%);max-width:98%}
+#hold .combat-top{top:max(12px,env(safe-area-inset-top));width:min(585px,95vw)}
+#hold .combat-side,#hold .battle-time,#hold #field-note{background:var(--glass);border-radius:7px;padding:8px 13px;line-height:1.35}
+#hold .combat-side{min-width:0;flex:1;display:grid;gap:2px;text-align:center;border-top:3px solid #c66b3f}
+#hold .combat-side.blue{border-color:#6dcaea}
+#hold .combat-side meter{width:100%;height:10px}
+#hold .combat-side.red meter::-webkit-meter-optimum-value{background:#ca6743}
+#hold .combat-side.blue meter::-webkit-meter-optimum-value{background:#64b9d1}
+#hold .battle-time{font-variant-numeric:tabular-nums;font-size:19px}
+#hold .orders-field{bottom:max(16px,env(safe-area-inset-bottom));flex-direction:column;align-items:center;width:98%}
+#hold #field-note{text-align:center;max-width:92%;font-size:14px}
+#hold .orders-field>div{display:flex;gap:7px}
+#hold .orders-field button{min-height:48px}
+@media(max-width:600px),(max-height:480px){
+ #hold .combat-top{gap:5px;top:max(6px,env(safe-area-inset-top));width:min(440px,97vw)}
+ #hold .combat-side,#hold .battle-time{padding:4px 6px;font-size:12px;line-height:1.18}
+ #hold .combat-side b{font-size:11px}
+ #hold .orders-field{gap:6px;bottom:max(10px,env(safe-area-inset-bottom))}
+ #hold #field-note{padding:5px 7px;font-size:12px}
+ #hold .orders-field>div{gap:4px}
+ #hold .orders-field button{font-size:12px;padding:6px 8px;min-height:44px}
+}
+
+#hold .keepsake button{margin:4px 7px 4px 0}
+@media (min-width:560px) and (max-height:540px) {
+  #hold article.keepsake{width:min(840px,98%);padding:15px 20px;display:grid;grid-template-columns:40% 1fr;gap:20px;align-items:center}
+  #hold .keepsake h2{font-size:30px}
+  #hold .keepsake h3{margin:0 0 10px}
+  #hold .keepsake img{margin:9px 0 0;max-height:42vh}
+  #hold .keepsake p{margin:10px 0;font-size:14px;line-height:1.32}
+  #hold .keepsake button{font-size:14px;min-height:44px;padding:7px 12px}
+}
+
+#hold #choices button small{display:block;font:500 12px/1.3 system-ui;margin-top:2px}
+#hold #choices button:disabled{background:#383a39;color:#cdcccc;border-color:#b1b4b64d}
+
+#hold #choices button:has(small){flex-direction:column;gap:1px;min-width:116px;font-variant-numeric:tabular-nums}
+@media(max-height:570px){#hold #choices button:has(small){max-width:16vw;min-width:0;padding:6px 8px}}
+
+#hold.decision :is(#hands,#stick,#keys){display:none}
+#hold.decision #choices{width:min(92vw,790px);max-width:92vw;align-items:stretch;bottom:var(--ground)}
+#hold.decision #choices button:has(small){min-width:0;max-width:none;flex:1;max-width:270px}
+#hold.decision #choices small{font-size:clamp(12px,1.25vw,15px);line-height:1.24}
+#hold.decision #task{max-width:min(66%,570px)}
+@media(max-height:570px){
+ #hold.decision #task{top:9px;left:19%;max-width:62%;padding:6px 10px}
+ #hold.decision #goal{font-size:13px;line-height:1.22}
+ #hold.decision #choices{bottom:6px}
+ #hold.decision #choices button:has(small){padding:4px 6px}
+}
+@media(max-width:550px) and (orientation:portrait){
+ #hold.decision #task{max-width:90%}
+ #hold.decision #choices:has(button:nth-child(3)){flex-direction:column}
+ #hold.decision #choices:has(button:nth-child(3)) button:has(small){max-width:none;padding:6px}
+}
+
+#hold.decision #callout{top:15%;left:auto;right:var(--pad);transform:none;font-size:14px}
+@media(max-width:780px),(max-height:560px){#hold.decision #callout{top:50%;font-size:12px;max-width:26vw}}

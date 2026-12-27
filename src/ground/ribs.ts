@@ -1,8 +1,7 @@
 // Follow the broad survey gradient to a common contour. A coarse polar
 // field keeps the metre-scale carved shelves from turning a run sideways.
 // Store the angular correction, so interpolation across north is continuous.
-import { HILL_KEY } from '../hill.ts';
-import { HILL } from '../valley.ts';
+import { DETAIL, HILL } from '../valley.ts';
 
 export const sectors = 64, rings = 17, step = 32;
 const tau = 2 * Math.PI;
@@ -34,9 +33,10 @@ export function flowField() {
 }
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
+/** Coordinates relative to Toratau, including when reached from another hill. */
 export function ribAt(x: number, z: number, salt: number) {
   const r = Math.hypot(x, z);
-  if (HILL_KEY !== 'toratau' || r >= 544) return 1;
+  if (!DETAIL.d.length || r >= rings * step) return 1;
   const f = flowField(), angle = Math.atan2(z, x), u = (angle / tau + 1) * sectors;
   const v = Math.max(0, r / step - 1), i = Math.floor(u), j = Math.floor(v);
   const sample = (c: 'x' | 'y') => {

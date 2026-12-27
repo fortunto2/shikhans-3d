@@ -20,6 +20,9 @@ export const floatBits = (f: Parameters<typeof floatBitsToUint>[0], impl: typeof
 export const gpuBackend = (r: THREE.WebGPURenderer) =>
   r.backend as unknown as { device: GPUDevice; trackTimestamp: boolean; isWebGPUBackend?: boolean };
 
+/** Fills a texture's mip levels from its first one, now (the renderer does it by itself only after a render into it). */
+export const fillMipmaps = (r: THREE.WebGPURenderer, t: THREE.Texture): void => (r.backend as unknown as { generateMipmaps(t: THREE.Texture): void }).generateMipmaps(t);
+
 /** The card's texture behind one of three's (after initTexture). */
 export const gpuTexture = (r: THREE.WebGPURenderer, t: THREE.Texture): GPUTexture => (r.backend as unknown as { get(t: THREE.Texture): { texture: GPUTexture } }).get(t).texture;
 

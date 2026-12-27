@@ -1,3 +1,5 @@
+import { identity } from './heads.ts';
+import { SEED } from '../seed.ts';
 import * as T from 'three/webgpu';
 import { type Look, looks, Person } from './pose.ts';
 import { limit, stride, wardrobe } from './gpu.ts';
@@ -30,13 +32,27 @@ export async function createPeople(scene: T.Object3D, height: Ground) {
     frames++;
     for (const { g } of groups) g.instanceCount = 0;
     for (const [i, p] of people.entries()) {
-      const distance = Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
-      if (distance <= 27) bounds.center.set(p.x, height(p.x, p.z) + 1, p.z);
-      const far = distance > 27 || !frustum.intersectsSphere(bounds);
-      const { g, actor, dye } = groups[p.id + (far ? 7 : 0)];
-      const colour = dyes[i];
-      dye.setXYZ(g.instanceCount, colour.r, colour.g, colour.b);
-      actor.setX(g.instanceCount++, i);
+      // Avoid a terrain lookup for the far crowd. Inside the cylinder,
+      // use true eye distance so an overhead pass fades like a walk.
+      let distance = Math.hypot(camera.position.x - p.x, camera.position.z - p.z);
+      if (distance < 30) {
+        bounds.center.set(p.x, height(p.x, p.z) + p.k, p.z);
+        distance = bounds.center.distanceTo(camera.position);
+      }
+      const far = distance >= 30 || !frustum.intersectsSphere(bounds);
+      const level = far ? 2 : distance >= 9 ? 1 : 0;
+      const blend = level === 2
+        ? 0
+        : level === 1
+        ? T.MathUtils.smoothstep(distance, 24, 30)
+        : T.MathUtils.smoothstep(distance, 5, 9);
+      for (let j = 0; j <= (blend > 0 ? 1 : 0); j++) {
+        const { g, actor, dye, identity: shape } = groups[p.id + (level + j) * looks.length];
+        const colour = dyes[i], slot = g.instanceCount++;
+        dye.setXYZ(slot, colour.r, colour.g, colour.b);
+        shape.array.set(identity(SEED, i), slot * 4);
+        actor.setXYZ(slot, i, blend, j);
+      }
       elapsed[i] += dt;
       const interval = far ? 12 : distance > 8 ? 3 : 1;
       if (
@@ -48,9 +64,9 @@ export async function createPeople(scene: T.Object3D, height: Ground) {
       elapsed[i] = 0;
       for (const [j, m] of p.matrices.entries()) m.toArray(palette.array, (stride * i + j) * 16);
     }
-    for (const { actor, mesh, g, dye } of groups) {
+    for (const { actor, mesh, g, dye, identity: shape } of groups) {
       mesh.visible = g.instanceCount !== 0;
-      actor.needsUpdate = dye.needsUpdate = true;
+      shape.needsUpdate = actor.needsUpdate = dye.needsUpdate = true;
     }
     palette.needsUpdate = true;
   }

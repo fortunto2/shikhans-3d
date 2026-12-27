@@ -1,5 +1,7 @@
 // A few workers that take jobs in turn. A worker per job was simpler, but Safari keeps a stopped worker's WebAssembly memory
 // for as long as the page lives: thirteen of them held 690 MB on a phone.
+import { collect } from './kept.ts';
+
 export const touch = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1';
 /** How many of the page's workers may do one kind of work at once (`most` on a desktop, 3 on a phone). */
 export const hands = (most: number): number => Math.max(1, Math.min(touch ? 3 : most, (navigator.hardwareConcurrency || 4) - 1));
@@ -22,6 +24,7 @@ export class Crew {
     let w = this.idle.pop();
     if (!w && this.hired < this.size) {
       w = this.hire();
+      collect(w);
       this.hired++;
     }
     w ??= await new Promise<Worker>((resolve, reject) => this.queue.push({ resolve, reject }));

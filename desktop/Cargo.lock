@@ -72,7 +72,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "shikhans-desktop"
+name = "shihans-desktop"
 version = "1.0.0"
 dependencies = [
  "winresource",

@@ -1,12 +1,19 @@
 import * as T from 'three/webgpu';
-import { atan, positionLocal, vec3, normalWorld, attribute, cameraProjectionMatrix, cameraViewMatrix, modelWorldMatrix, mrt, positionGeometry, uniform, varying, vec2, vec4 } from 'three/tsl';
-import type { Vec4 } from '../types.ts';
+import { atan, positionLocal, vec3, normalWorld, attribute, cameraProjectionMatrix, cameraViewMatrix, bool, modelWorldMatrix, mrt, positionGeometry, positionWorld, smoothstep, uniform, varying, vec2, vec4 } from 'three/tsl';
+import type { Float, Vec4 } from '../types.ts';
+import { dither } from '../nanite-lib/gpu/shading.ts';
 import { day, lightDirection } from '../sky/hours.ts';
-import { dropAt } from '../planet.ts';
+import { dropAt, viewerPos } from '../planet.ts';
+
+const uncut = bool(true); // (one node for all, or every material builds its own shadow shader)
+
+/** What of a rider or a vehicle is drawn before the lens: nothing nearer than `gone` metres, all of it from `whole` on. On his way out of a
+ * saddle or through a sail the picture crossed the inside of the helmet and the cloth (walk 4, 26 Dec 2026): they melt away instead. */
+export const beforeLens = (gone = .8, whole = 1.45): Float => smoothstep(gone,whole,positionWorld.sub(viewerPos).length());
 
 // Save rigid transforms and, for the CPU-skinned meshes, the previous articulated positions.
 // Project both with today's camera: TAA handles camera movement separately.
-export function illuminate(root: T.Group, cover: Vec4) {
+export function illuminate(root: T.Group, cover: Vec4, gone?: number, whole?: number) {
   const saves: (()=>void)[] = [];
   root.updateMatrixWorld(true);
   root.traverse(o => {
@@ -55,6 +62,8 @@ export function illuminate(root: T.Group, cover: Vec4) {
       const back = normalWorld.dot(lightDirection).negate().max(0);
       mat.emissiveNode = attribute<'vec3'>('color','vec3').mul(attribute<'float'>('fabric','float')).mul(back).mul(day).mul(.48);
     }
+    mat.maskNode = dither().lessThan(beforeLens(gone,whole));
+    mat.maskShadowNode = uncut; // (his shadow stays whole)
     mat.mrtNode = mrt({ wind: vec4(a.xy.div(a.w).sub(b.xy.div(b.w)).mul(vec2(.5,-.5)),0,1) });
     o.material = mat;
     saves.push(() => {

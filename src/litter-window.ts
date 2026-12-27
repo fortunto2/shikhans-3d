@@ -1,3 +1,4 @@
+import { readPlant } from './nanite-lib/gpu/plant-record.ts';
 import { sampling } from './valley-flight.ts';
 import type { NaniteForest } from './forest/forest.ts';
 import type { createLitterMap } from './ground/litter-map.ts';
@@ -42,12 +43,16 @@ export function followLitter(forest: NaniteForest, litter: ReturnType<typeof cre
       let offset = 0;
       for (const i of selected) {
         const start = chunks.start[i] * 4, end = start + chunks.size[i] * 4;
-        a.set(instA.subarray(start, end), offset);
-        b.set(instB.subarray(start, end), offset);
+        if (forest.packed) {
+          for (let j = start; j < end; j += 4) readPlant(forest.packed, j, a, offset+j-start, b, offset+j-start);
+        } else {
+          a.set(instA.subarray(start, end), offset);
+          b.set(instB.subarray(start, end), offset);
+        }
         offset += end - start;
       }
       const radius = (Math.max(Math.abs(x), Math.abs(z)) + 512) / 1.4;
-      litter.plant({ ...original, a, b, radius });
+      litter.plant({ ...original, packed: undefined, a, b, radius });
       // Give bucket creation and the first slice of painting separate frames.
       return;
     }

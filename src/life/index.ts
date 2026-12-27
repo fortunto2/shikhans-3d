@@ -1,3 +1,4 @@
+import { MathUtils } from 'three/webgpu';
 import { sample } from './cost.ts';
 import { contact } from './contact.ts';
 import { colony, whistle } from './colony.ts';
@@ -9,6 +10,7 @@ import { load, type Batch } from './render.ts';
 import { actor, type Animal, residents, neighbourhood, cos, sin, hypot, min } from './habitat.ts';
 import { mammal, soar, type Moment } from './motion.ts';
 import { localHour } from '../sky/hours.ts';
+import { herd } from '../sound/herd.ts';
 
 const params=new URLSearchParams(location.search);
 const previews=params.get('life')?.split(',')??[];
@@ -22,6 +24,8 @@ export function fauna(c:FrameContext) {
   let preview=previews[0]||null, take=0;
   const profile=params.has('harness')&&params.has('lifecost')?sample():null;
   const call=preview==='0'?()=>{}:whistle(c.music);
+  const horses=c.music.valley && herd(c.music.valley);
+  const coverage={body:1,shadow:1};
   let shadows:ReturnType<typeof contact>;
   const models = new Map<string,Batch>(), nearby=neighbourhood();
   let started=false, time=0, still=0, lastX=Infinity,lastZ=Infinity,lastY=Infinity;
@@ -33,8 +37,8 @@ export function fauna(c:FrameContext) {
       // first live animation frame. Schedule only after the reveal.
       started=true;
       setTimeout(()=>{
-        load(c.scene,models);
-        shadows=contact(c.scene);
+        load(c.scene,models,coverage);
+        shadows=contact(c.scene,coverage);
         fixed=[...residents(),...special()];
       },0);
     }
@@ -64,14 +68,23 @@ export function fauna(c:FrameContext) {
     function visit(list:Animal[]){
       for(let i=0;i<list.length;i++){
         const a=list[i], k=a.kind, m=models.get(k);
-        if(k==='raft'||k==='bear'||k==='fossil'){secret(a,models,ctx,hypot(x-a.x,z-a.z));continue;}
+        const d=hypot(a.x-x,a.z-z);
+        const limit=k==='raft'?150:k==='fossil'||k==='bear'?80:k==='eagle'||k==='kite'?1100:115;
+        coverage.body=preview?1:1-MathUtils.smoothstep(d,.8*limit,limit);
+        if(k==='raft'||k==='bear'||k==='fossil'){secret(a,models,ctx,d);continue;}
         if(!m)continue;
         // Retain the foal and at least one drinking adult on the lowest tier.
         if(!preview && (c.auto.tier??0)>=5 && k!=='squirrel'&&k!=='fox' && (k==='horse'?i%2===0:i%2===1))continue;
-        const d=hypot(a.x-x,a.z-z);
         if(k==='eagle'||k==='kite'){
-          if(preview||(ctx.hour>5&&ctx.hour<22&&d<1100))soar(a,m,ctx);
-        }else if(preview || (d<115 && Math.abs(y-heightAt(a.x,a.z))<110)) {
+          if(preview||(ctx.hour>5&&ctx.hour<22&&d<limit))soar(a,m,ctx);
+        }else if(preview || d<limit) {
+          if(!preview) {
+            const altitude=Math.abs(y-heightAt(a.x,a.z));
+            if(altitude>=110) continue;
+            coverage.body*=1-MathUtils.smoothstep(altitude,88,110);
+            if(k==='wolf')coverage.body*=MathUtils.smoothstep(d,60,72);
+          }
+          coverage.shadow=coverage.body*(1-MathUtils.smoothstep(d,18,24));
           if(k==='squirrel')colony(a,models,ctx,d,call);
           else if(k==='duck'||k==='heron'){
             const h=bank(a.x,a.z)?.level??heightAt(a.x,a.z);
@@ -79,12 +92,16 @@ export function fauna(c:FrameContext) {
             m.put(a.x+(glide?.63*sin(time*.45+a.phase):0),h+(glide?.012*sin(time*2+a.phase):0),
               a.z+(glide?1.3*cos(time*.45+a.phase):0),glide?time*.45+a.phase-Math.PI/2:a.yaw,
               0,0,1,0,1,.5+.5*sin(time*1.47+a.phase));
-          }else mammal(a,m,ctx,d);
+          }else {
+            mammal(a,m,ctx,d);
+            if(k==='horse' && d<34)horses?.visit(a,p,heightAt(a.x,a.z));
+          }
         }
       }
     }
     if(preview)visit(test);
     else {visit(fixed);visit(nearby(x,z));}
+    horses?.finish(p,dt);
     shadows.flush();
     for (const m of models.values()) m.flush();
     profile?.(start);

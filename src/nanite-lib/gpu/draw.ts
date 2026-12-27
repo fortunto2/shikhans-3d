@@ -18,7 +18,7 @@ import type { ClusterVertex, CullSet, View } from './types.ts';
 import { setEmissive } from '../three-gaps.ts';
 import { FoliageMaterial, leafThin, leafWax, leafSide, sprayNormal } from './foliage.ts';
 import { LEAF_GLOW } from './shading.ts';
-import { makeLeafAlpha, a2cDither, dither, typeId, switchPx, mipBias, unfold, FOLD_FIX } from './shading.ts';
+import { makeLeafAlpha, a2cDither, dither, nearEye, typeId, switchPx, mipBias, unfold, FOLD_FIX } from './shading.ts';
 
 /**
  * The leaf draws' index buffer, shared by every leaf cluster: a cluster's cards are quads from its first vertex
@@ -143,14 +143,17 @@ export const drawMethods = {
       // (and the share of the sky it sees, in the layer's fraction: a varying fewer)
       const layer0 = kind === 0 ? float(textures.barkLayerOf(type)).add(this.unfoldOf.element(type).mul(UNFOLD)) : textures.leafLayerOf(type);
       const layer = shadowOnly ? layer0 : float(layer0).add(vx.open.sub(0.5).mul(0.8));
-      let fade: Float = float(1), tint: Float = float(1), value: Float = float(0), debug: Vec3 = vec3(0);
+      let fade: Float = float(1), near: Float = float(1), tint: Float = float(1), value: Float = float(0), debug: Vec3 = vec3(0);
       let back: Vec3 = vec3(0); // (last frame's position minus this one's: the wind's offset)
       if (!shadowOnly) {
         fade = this._geometryShare(inst, view);
         if (kind && this.look.sprigs) fade = fade.sub(patchShare(entry.y));
+        near = kind === 1 ? nearEye(vx.world) : near;
         tint = this.look.tint(inst, this._a(inst), this._b(inst));
         value = kind === 0 ? (this.look.solidValue?.(inst, this._b(inst), type) ?? float(0)) : this.look.cardValue(inst, this._b(inst));
-        debug = this._debugColour(inst, c, type);
+        const colour = vec3(0).toVar();
+        If(u.debug.greaterThan(0), () => { colour.assign(this._debugColour(inst, c, type)); });
+        debug = colour;
         const viewProj = cameraProjectionMatrix.mul(cameraViewMatrix);
         if (motionOut) {
           if (PACK) back = vx.prevWorld.sub(vx.world);
@@ -163,12 +166,13 @@ export const drawMethods = {
       }
       if (PACK) {
         vA.assign(vec4(vx.uv, back.xy));
-        vB.assign(vec4(layer, fade, tint, value));
+        // (a spray shows where the dither is past the share, the leaves where it is under it)
+        vB.assign(vec4(layer, patches ? mix(float(1), fade, near) : fade.mul(near), tint, value));
         if (!shadowOnly) vC.assign(vec4(debug, back.z));
       } else {
         uUv.assign(vx.uv);
         uLayer.assign(layer);
-        uFade.assign(fade);
+        uFade.assign(patches ? mix(float(1), fade, near) : fade.mul(near));
         uTint.assign(tint);
         uAutumn.assign(value);
         if (!shadowOnly) uDebug.assign(debug);

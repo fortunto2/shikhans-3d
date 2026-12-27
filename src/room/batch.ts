@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { walker } from './walker.js';
+import { dyes } from '../ride/skin.ts';
 
 // The server splits a crowd at sixty. Use a single draw for resting hikers
 // and a fallback silhouette when the ten articulated slots are all in use.
@@ -13,7 +14,6 @@ export function resting(){
   body.layers.enable(1);
   body.count=0;
   const m=new T.Object3D(), tint=new T.Color();
-  const palette=[0xfff7ec,0xc1d3dd,0xf4c187,0xdda789,0xb1c499];
   return {body,
     add(x:number,y:number,z:number,yaw:number,salt:number){
       m.position.set(x,y,z);
@@ -21,7 +21,7 @@ export function resting(){
       m.scale.set(1+.035*(salt%5-2),.96+.024*(salt%4),1);
       m.updateMatrix();
       body.setMatrixAt(body.count,m.matrix);
-      body.setColorAt(body.count++,tint.set(palette[salt%palette.length]));
+      body.setColorAt(body.count++,tint.set(dyes[salt%dyes.length]));
     },
     finish(){
       body.instanceMatrix.needsUpdate=true;

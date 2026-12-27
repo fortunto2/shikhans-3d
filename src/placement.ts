@@ -1,3 +1,4 @@
+import { release } from './free-memory.ts';
 // Where the trees stand: a jittered scatter over the hills with clearings and a ragged edge, and the canopy cover
 // map the far-field ground shading uses.
 import { hands, touch } from './crew.ts';
@@ -9,8 +10,9 @@ import type { CoverJob } from './cover.ts';
 import { HILL_KEY } from './hill.ts';
 import { bounds } from './survey.ts';
 import { tileGrid, TILE, forestTiles, type PlantConfig, type TilePlants } from './planting.ts';
-import type { PlantReply, PlantRequest } from './plant-worker.ts';
-import { handValley } from './valley.ts';
+import type { FarReply, PackedTile, PlantReply, PlantRequest } from './plant-worker.ts';
+import type { FarSquare } from './far-wood.ts';
+import { plantingSurvey } from './valley.ts';
 import { workerError } from './worker-error.ts';
 
 const params = new URLSearchParams(location.search);
@@ -47,10 +49,10 @@ export function createCoverMap(radius: number): CoverMap {
 }
 
 /** Fills the cover map from the trees (cover.ts, in a worker); resolves when it's filled. */
-export function forestDensity({ a, b, trees }: TreeInstances, map: CoverMap): Promise<void> {
+export function forestDensity({ a, b, trees, packed }: TreeInstances, map: CoverMap): Promise<void> {
   const n = trees * 4;
   const job: CoverJob = {
-    a: a.slice(0, n), b: b.slice(0, n),
+    packed: packed?.slice(0, n), a: a.slice(0, n), b: b.slice(0, n),
     kinds: VARIANTS.map((v) => (isModel(v) || isBush(v) ? 0 : v.leaf === 'pine' ? 2 : 1)),
     N: COVER_RES, extent: map.extent, crown: Number(params.get('crown') ?? 100), // (~60 m² of shade per tree)
   };
@@ -71,22 +73,24 @@ export function forestDensity({ a, b, trees }: TreeInstances, map: CoverMap): Pr
       resolve();
     };
     w.onerror = (e) => reject(workerError('cover-worker', e));
-    w.postMessage(job, [job.a.buffer, job.b.buffer]);
+    w.postMessage(job, job.packed ? [job.packed.buffer] : [job.a.buffer, job.b.buffer]);
   });
 }
 
 /** Per tree: `a` = (x, y, z, scale), `b` = (cos, sin of the rotation, type, wind phase + autumn: src/autumn.ts); `radius` of the forest. */
 export interface PlantWindow {
   request: PlantRequest;
-  runs: { start: number; end: number; tile: number }[];
+  runs: { start: number; end: number; tile: number; far?: FarSquare }[];
 }
 export interface TreeInstances {
   window?: PlantWindow;
+  packed?: Uint32Array; // when present a and b are empty
   a: Float32Array;
   b: Float32Array;
   radius: number;
   trees: number; // the first `trees` instances are trees, then the bushes
   statues: number;
+  wide?: number; // from this instance on: the woods too far to be planted, a kilometre a run
 }
 
 /** Undergrowth per tree (`?bushes=`; 0.5 on touch screens): instances of the bush variants in the same buffers. */
@@ -100,6 +104,7 @@ export async function plantForest(count: number): Promise<TreeInstances> {
   const of = (f: (i: number) => boolean) => VARIANTS.map((_, i) => (f(i) ? i : -1)).filter((i) => i >= 0);
   const pine = (i: number) => VARIANTS[i].preset.startsWith('Pine');
   const cfg: PlantConfig = {
+    clearLane: globalThis.document?.documentElement?.dataset?.chapter === 'hold', // Keep the opening ride clear of trees.
     radius, salt: SALT, heights: VARIANTS.map((v) => v.height), names: Object.fromEntries(VARIANTS.map((v, i) => [v.preset, i])),
     pine: of((i) => pine(i) && !isBush(VARIANTS[i])),
     leaf: of((i) => !pine(i) && !isBush(VARIANTS[i]) && !isModel(VARIANTS[i])),
@@ -118,14 +123,19 @@ export async function plantForest(count: number): Promise<TreeInstances> {
     const z = origin + Math.floor(id / n) * TILE;
     return z < max && z + TILE > min;
   });
-  // A strip worker carries the whole shared height grid and sparse bank atlas.
-  const small = touch;
-  const nWorkers = Math.min(hands(7), small ? 2 : 7);
-  const planted = new Map<number, TilePlants>();
+  // Raw-array diagnostic probes request keepmem. Keep the general layout
+  // there and for models, whose payload is paint rather than wind phase.
+  const compact = touch && params.get('pack') !== '0' && params.get('keepmem') !== '1' && !VARIANTS.some(isModel);
+  const nWorkers = Math.min(hands(7), touch ? 2 : 7);
+  const sendSurvey = plantingSurvey(compact, nWorkers);
+  const stride = compact ? 4 : 8;
+  const planted = new Map<number, TilePlants | PackedTile>();
+  let wood: FarReply | undefined;
   await Promise.all(Array.from({ length: nWorkers }, (_, w) => new Promise<void>((resolve, reject) => {
     const worker = new Worker(new URL('./plant-worker.ts', import.meta.url), { type: 'module' });
-    worker.onmessage = (e: MessageEvent<PlantReply>) => {
+    worker.onmessage = (e: MessageEvent<PlantReply<TilePlants | PackedTile>>) => {
       if ('tile' in e.data) planted.set(e.data.tile, e.data);
+      else if ('far' in e.data) wood = e.data;
       else {
         worker.terminate();
         if ('error' in e.data) reject(new Error(e.data.error));
@@ -133,29 +143,43 @@ export async function plantForest(count: number): Promise<TreeInstances> {
       }
     };
     worker.onerror = (e) => reject(workerError(`plant-worker ${w + 1}/${nWorkers}`, e));
-    handValley(worker).catch(reject);
-    worker.postMessage({ cfg, want, tiles: tiles.filter((_, k) => k % nWorkers === w) } satisfies PlantRequest);
+    sendSurvey(worker).catch(reject);
+    const far = !w && params.get('farwood') !== '0' ? { url: new URL('./valley/farwood.bin', document.baseURI).href, every: touch ? 2 : 1 } : undefined;
+    worker.postMessage({ compact, cfg, want, far, tiles: tiles.filter((_, k) => k % nWorkers === w) } satisfies PlantRequest);
   })));
 
   // in tile order, whichever worker finished first: the same forest every time
   const order = [...planted.keys()].sort((p, q) => p - q).map((t) => planted.get(t)!);
-  const count8 = (kind: 'trees' | 'bushes') => order.reduce((n, p) => n + p[kind].length / 8, 0);
-  const nTrees = count8('trees'), nBushes = count8('bushes');
-  const total = nTrees + nBushes;
-  const a = new Float32Array(total * 4), b = new Float32Array(total * 4);
+  const countPlants = (kind: 'trees' | 'bushes') => order.reduce((n, p) => n + p[kind].length / stride, 0);
+  const nTrees = countPlants('trees'), nBushes = countPlants('bushes');
+  const near = nTrees + nBushes, total = near + (wood ? wood.far.length / stride : 0);
+  const packed = compact ? new Uint32Array(total * 4) : undefined;
+  const a = new Float32Array(compact ? 0 : total * 4), b = new Float32Array(a.length);
   const runs: PlantWindow['runs'] = [];
   let k = 0;
+  const put = (src: Float32Array | Uint32Array): void => {
+    if (packed) {
+      packed.set(src, 4 * k);
+      k += src.length / stride;
+      return release(src);
+    }
+    // (plain copies: a subarray per instance was 5M short-lived objects, ~0.2 s of the main thread)
+    for (let i = 0; i < src.length; i += 8, k++) {
+      const o = k * 4;
+      a[o] = src[i]; a[o + 1] = src[i + 1]; a[o + 2] = src[i + 2]; a[o + 3] = src[i + 3];
+      b[o] = src[i + 4]; b[o + 1] = src[i + 5]; b[o + 2] = src[i + 6]; b[o + 3] = src[i + 7];
+    }
+  };
   for (const kind of ['trees', 'bushes'] as const)
     for (const p of order) {
       const src = p[kind];
-      if (src.length) runs.push({ start: k, end: k + src.length / 8, tile: p.tile });
-      // (plain copies: a subarray per instance was 5M short-lived objects, ~0.2 s of the main thread)
-      for (let i = 0; i < src.length; i += 8, k++) {
-        const o = k * 4;
-        a[o] = src[i]; a[o + 1] = src[i + 1]; a[o + 2] = src[i + 2]; a[o + 3] = src[i + 3];
-        b[o] = src[i + 4]; b[o + 1] = src[i + 5]; b[o + 2] = src[i + 6]; b[o + 3] = src[i + 7];
-      }
+      if (src.length) runs.push({ start: k, end: k + src.length / stride, tile: p.tile });
+      put(src);
     }
+  if (wood) {
+    for (const far of wood.squares) runs.push({ start: near + far.start, end: near + far.end, tile: -1, far });
+    put(wood.far);
+  }
   const window = { request: { cfg, want, tiles: [] }, runs };
-  return { a, b, window, radius, trees: nTrees, statues: 0 };
+  return { a, b, packed, window, radius, trees: nTrees, statues: 0, wide: near };
 }

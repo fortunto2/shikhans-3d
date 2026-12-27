@@ -1,10 +1,19 @@
+import { yearNow } from '../years/index.ts';
+import { listener } from '../sound/listener.ts';
 import type { FlyControls } from '../controls.ts';
 import type { Music } from '../music.ts';
-import { kindAt } from '../valley.ts';
+import { windAt, windClock } from '../wind/field.ts';
+import { coverAt, kindAt } from '../valley.ts';
 import { wet } from './controller.ts';
 
 // Only a gesture can start Web Audio. Share the page switch, including when the tab is hidden.
 export function rideSounds(c: FlyControls, music: Music) {
+  if (music.valley) {
+    const engine = music.valley;
+    engine.bind(listener(c, () => ({ year: yearNow })));
+    if (c.rides) c.rides.onShot = () => engine.event('shot', -c.yaw * 180 / Math.PI);
+    return (_dt: number) => engine.frame();
+  }
   let ctx: AudioContext | undefined, bus: GainNode, noise: AudioBuffer;
   let wind: GainNode, tone: BiquadFilterNode, beat = 0, last = '';
   const sync = () => {
@@ -73,9 +82,17 @@ export function rideSounds(c: FlyControls, music: Music) {
     const v=Math.abs(s?.speed ?? c.velocity.length()), t=ctx.currentTime;
     const air = mode==='glider' || mode==='fly';
     // The saucer has no motor sound. At speed only the slipstream is heard.
-    tone.frequency.setTargetAtTime(mode==='bike'?1450:310+Math.min(350,v*6),t,.12);
-    const gain = air ? .14 : mode==='bike' ? .042 : mode==='ufo' ? .045 : 0;
-    wind.gain.setTargetAtTime(gain*Math.min(1,v/12),t,.08);
+    const ear = c.camera.position;
+    const gust = Math.min(1.5, windAt(ear.x, ear.z, windClock.value).length()/7);
+    const wood = Math.min(1,coverAt(ear.x,ear.z,0)/9);
+    // Grass and leaves are heard from near the ground only; up there it is the air itself, louder and higher with speed.
+    const above = ear.y-(c.groundAt?.(ear.x,ear.z) ?? ear.y), near = Math.max(0,1-Math.max(0,above-12)/70);
+    const rustle = gust*(.048+.062*wood)*near;
+    const slip = Math.min(24,v);
+    tone.frequency.setTargetAtTime(mode==='bike'?1450:air?260+slip*36+gust*(120+520*near):310+Math.min(350,v*6)+gust*(640+wood*1400),t,.12);
+    // About -40 dBFS at a glider's 13 m/s and -32 at 21; half of that in free flight, which can last.
+    const rush = air ? (mode==='glider'?.36:.18)*(slip/13)**1.6 : (mode==='bike' ? .042 : mode==='ufo' ? .045 : 0)*Math.min(1,v/12);
+    wind.gain.setTargetAtTime(rush+rustle,t,.13);
     if (mode!==last) { beat=0; last=mode; }
     if (mode==='bike' && s && v>1 && s.power<.1) {
       // Freehub pawls tick only when the rider coasts.

@@ -7,20 +7,28 @@ import { fillTransparent } from './texture-pixels.ts';
 import { coverageScales, maskOf } from './nanite-lib/alpha.ts';
 import { growSprig, leafPixels, SMALL } from './forge/leaves.ts';
 import { stonePixels } from './stone.ts';
-import type { LayerData, LayerJob, LayerMessage } from './texture-pixels.ts';
+import { kept } from './kept.ts';
+import type { LayerJob, LayerMessage } from './texture-pixels.ts';
 import type { LeafMask } from './nanite-lib/dag/types.ts';
 
 self.onmessage = async (e: MessageEvent<LayerJob>) => {
   const { url, size, leaf } = e.data;
   const post = (msg: LayerMessage, transfer: Transferable[] = []): void => (self as unknown as Worker).postMessage(msg, transfer);
   try {
-    let px: Uint8ClampedArray<ArrayBuffer>, mask: LeafMask | null = null;
+    let px: Uint8ClampedArray<ArrayBuffer>;
     if (leaf) {
-      const sprig = growSprig(leaf.kind, leaf.seed);
-      post({ mask: (mask = maskOf(sprig.small, SMALL)) });
-      px = leafPixels(sprig, size);
+      let mask: LeafMask | undefined;
+      const out = await kept(e.data, () => {
+        const sprig = growSprig(leaf.kind, leaf.seed);
+        post({ mask: (mask = maskOf(sprig.small, SMALL)) });
+        px = leafPixels(sprig, size);
+        fillTransparent(px);
+        return { px, alphaScales: coverageScales(px, size, Math.log2(size) + 1), mask };
+      });
+      if (!mask) post({ mask: out.mask });
+      return post(out, [out.px.buffer]);
     }
-    else if (url === 'stone') px = stonePixels(size);
+    if (url === 'stone') px = stonePixels(size);
     else {
       const res = await grab(url);
       if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
@@ -31,12 +39,7 @@ self.onmessage = async (e: MessageEvent<LayerJob>) => {
       ctx.drawImage(img, 0, 0, size, size);
       px = ctx.getImageData(0, 0, size, size).data;
     }
-    const out: LayerData = { px, alphaScales: [], mask };
-    if (leaf) {
-      fillTransparent(px);
-      out.alphaScales = coverageScales(px, size, Math.log2(size) + 1);
-    }
-    post(out, [px.buffer]);
+    post({ px, alphaScales: [], mask: null }, [px.buffer]);
   } catch (err) {
     post({ error: String(err instanceof Error ? err.message : err) });
   }

@@ -22,6 +22,8 @@ import type { UniformArrayNode } from 'three/webgpu';
 import { dagCut, type MeshPart } from '../dag/cut.ts';
 import type { NaniteLook } from '../gpu/look.ts';
 import type { NaniteType } from '../gpu/types.ts';
+import { fillMipmaps, gpuBackend, gpuTexture } from '../three-gaps.ts';
+import { readAlpha } from './read-alpha.ts';
 import type { CoverageJob } from './atlas-coverage-worker.ts';
 import type { Float, Uint, Vec2, Vec4 } from '../types.ts';
 import { workerError } from '../worker-error.ts';
@@ -162,6 +164,10 @@ export function bakeImpostors(renderer: THREE.WebGPURenderer, atlas: ImpostorAtl
     renderer.setRenderTarget(target);
     renderer.clear();
   }
+  // The clear above allocated every mip level. three.js fills the whole chain after each render into a target that asks
+  // for mips, once a tile and target (144 times on a desktop): filled once, below, when all tiles are in.
+  const once = new URLSearchParams(location.search).get('bakemips') !== 'each';
+  if (once) for (const target of [rt, rtN]) target.texture.generateMipmaps = false;
   renderer.autoClear = false;
 
   trees.forEach((t, i) => {
@@ -254,6 +260,11 @@ export function bakeImpostors(renderer: THREE.WebGPURenderer, atlas: ImpostorAtl
     scenes.forEach((sc) => sc.traverse((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.dispose()));
   });
 
+  if (once)
+    for (const target of [rt, rtN]) {
+      target.texture.generateMipmaps = true;
+      fillMipmaps(renderer, target.texture);
+    }
   for (const target of [rt, rtN]) {
     target.scissorTest = false;
     target.viewport.set(0, 0, TILE_W * cols, TILE_H * rows);
@@ -275,7 +286,10 @@ export async function impostorCoverage(renderer: THREE.WebGPURenderer, atlas: Im
   const rt = atlas.renderTarget;
   const W = rt.width, H = rt.height, tiles = ELEVATIONS.length * atlas.views;
   const t = performance.now();
-  const raw = await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
+  const backend = gpuBackend(renderer);
+  const packed = !!backend.isWebGPUBackend && !atlas.bytes;
+  const raw = packed ? await readAlpha(backend.device, gpuTexture(renderer, rt.texture))
+    : await renderer.readRenderTargetPixelsAsync(rt, 0, 0, W, H);
   const readback = performance.now() - t;
   // (in a worker: ~0.5 s of the main thread while loading, when it's busiest)
   return new Promise((resolve, reject) => {
@@ -290,7 +304,7 @@ export async function impostorCoverage(renderer: THREE.WebGPURenderer, atlas: Im
       resolve();
     };
     w.onerror = (e) => reject(workerError('atlas-coverage-worker', e));
-    const job: CoverageJob = { raw: raw as CoverageJob['raw'], W, tiles, cut, tileW: TILE_W, tileH: TILE_H };
+    const job: CoverageJob = { raw: raw as CoverageJob['raw'], packed, W, tiles, cut, tileW: TILE_W, tileH: TILE_H };
     w.postMessage(job, [job.raw.buffer]);
   });
 }

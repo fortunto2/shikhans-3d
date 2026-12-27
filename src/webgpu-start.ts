@@ -1,4 +1,7 @@
+import * as roads from './road/network.ts';
+import { traceStartup } from './start-trace.ts';
 import { startMarks } from './marks.ts';
+import { shelf, sweep as sweepShelf } from './kept.ts';
 import { sceneDrawn } from './jump.ts';
 import { daySweep } from './sky/sweep.ts';
 import { horizonReady } from './sky/horizon.ts';
@@ -7,6 +10,8 @@ import { film } from './light/film.ts';
 // terrain, the forest (src/webgpu-forest.ts), the controls, auto quality, the output passes, the frame
 // (src/webgpu-frame.ts), the HUD, menu and harness API, then the shaders compiled and the first frame shown.
 import { noteUploads } from './free-memory.ts';
+import { allowGpuOnly } from './nanite-lib/gpu/gpu-only.ts';
+import { tameShaders } from './shader-build.ts';
 import { loadStone } from './ground/stone.ts';
 import { loadCloseStone } from './ground/close-stone.ts';
 import { forgeBark } from './forge/bark.ts';
@@ -27,6 +32,8 @@ import { Rides } from './ride/controller.ts';
 import { FlyControls } from './controls.ts';
 import { createAutoQuality } from './auto-quality.ts';
 import { budgetFor, createPace, refreshRate } from './refresh.ts';
+import { rescue, watchDevice } from './rescue.ts';
+import { T } from './text.ts';
 import { strongCard } from './card.ts';
 import { TouchControls, isTouchDevice } from './touch.ts';
 import { forestRadius, type TreeInstances } from './placement.ts';
@@ -54,6 +61,8 @@ import { REMEMBER_PREFIX } from './auto-remember.ts';
 import { Precompile, warmUp } from './warmup.ts';
 import { buildForest } from './webgpu-forest.ts';
 import { createFrame } from './webgpu-frame.ts';
+import { foliage } from './sound/foliage.ts';
+import { deckAt } from './stair/index.ts';
 import type { AutoQuality } from './hud.ts';
 import type { LoadingScreen } from './loading.ts';
 import type { FloorMaps } from './ground/floor.ts';
@@ -81,6 +90,17 @@ export interface WebGPUStart {
   scene: Promise<SceneName>; // (the scene loaded: src/main.ts)
 }
 
+// Only a second loader can supply a chapter. Walking never imports a game module.
+declare global {
+  interface Window {
+    startChapter?: (
+      scene: THREE.Scene, camera: THREE.PerspectiveCamera, height: typeof heightAt, params: URLSearchParams,
+      music: ReturnType<typeof createMusic>, theme: ReturnType<typeof createTheme>, controls: FlyControls,
+      demo: DemoState, taa: TAA, draw: (dt: number) => void,
+    ) => Promise<(dt: number) => void>;
+  }
+}
+
 export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const { adapter, ui, demo, params, harness: HARNESS, trees: TREE_COUNT, terrainSize, barkTypes, leafTypes, t0, plantedMs } = o;
   const { barkLayers, leafLayers, floorMaps, planting, growing, terrainReady, scene: sceneName } = o;
@@ -101,17 +121,21 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     },
   });
   await renderer.init();
+  const lost = (why: string): void => rescue(why, () => ui.fail(why, T.tooHeavy));
+  const watched = watchDevice(gpuBackend(renderer).device, lost);
+  allowGpuOnly(renderer);
+  tameShaders(renderer);
   const freeCopies = params.get('keepmem') === '1' ? null : noteUploads(renderer);
   if (!gpuBackend(renderer).isWebGPUBackend) throw new Error('WebGPU backend unavailable (got WebGL fallback).');
+  const finishTrace = HARNESS && params.has('tracefast') ? traceStartup(gpuBackend(renderer).device, msg => ui.note(msg)) : null;
   loadStone(renderer, SEED);
-  // the bark and the near rock are made here, while the card has nothing else to do (the page can be walked without it, should it fail)
+  // Bark is needed for the atlas. Close stone already fades in and can wait until reveal.
   let live = false;
   const bark = forgeBark(gpuBackend(renderer).device, BARK_LAYERS.map((k) => (k === 'stone' ? null : k)), BARK_SIZE, SEED);
   bark.catch(() => {}); // (surfaces where the forest takes it)
   const forgeMs: Record<string, number> = {}; // (for the counter)
   let drawnAt = 0, drawnThen = 0; // (the pictures drawn since it was last asked)
   void bark.then((b) => Object.assign(forgeMs, { bark_ms: b.ms, bark_compile_ms: b.compiled }), () => {});
-  const rock = bark.then(() => loadCloseStone(renderer, () => live)).catch((e) => { console.error(e); return 'failed'; });
   const ai = adapter.info ?? {};
   ui.note(`WebGPU adapter: ${[ai.vendor, ai.architecture, ai.description].filter(Boolean).join(' ') || 'unknown'}`);
   renderer.setSize(window.innerWidth, window.innerHeight); // (the pixel ratios: src/resolution.ts)
@@ -189,15 +213,20 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const controls = new FlyControls(camera, renderer.domElement);
   demo.controls = controls;
   camera.position.set(SPAWN.x, heightAt(SPAWN.x, SPAWN.z) + 1.8, SPAWN.z);
+  // Prime the window at the actual spawn before the first frame paints it.
+  if (instances.window) litter.update(camera.position, 1.8);
   controls.yaw = THREE.MathUtils.degToRad(SPAWN.yaw);
   controls.pitch = THREE.MathUtils.degToRad(7);
-  const touch = (HARNESS ? params.get('touch') === '1' : isTouchDevice(params)) ? new TouchControls(controls, renderer.domElement) : null; // (src/touch.js)
-  controls.touchMode = Boolean(touch);
+  // A second entry can own the camera and input without loading a second renderer.
+  const chapter = window.startChapter;
+  const touch = !chapter && (HARNESS ? params.get('touch') === '1' : isTouchDevice(params)) ? new TouchControls(controls, renderer.domElement) : null; // (src/touch.js)
+  controls.touchMode = !!chapter || Boolean(touch);
   // walking on the ground (double jump flies, landing walks); the harness places its views in the air: flying only
-  controls.groundAt = stones.standAt;
-  controls.rides = new Rides(controls,scene,ground.coverMap);
-  controls.walkEnabled = !HARNESS || params.get('walk') === '1';
+  controls.groundAt = (x, z) => Math.max(stones.standAt(x, z), deckAt(x, z));
+  if (!chapter) controls.rides = new Rides(controls,scene,ground.coverMap);
+  controls.walkEnabled = !chapter && (!HARNESS || params.get('walk') === '1');
   controls.walking = controls.walkEnabled;
+  if (controls.walking) camera.position.y = controls.groundAt(SPAWN.x, SPAWN.z) + controls.eye; // (it stood 10 cm higher: the first thing the page did was nod)
 
   function setShadows(on: boolean): void {
     shadowsOn = on;
@@ -214,23 +243,26 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   // Auto quality (src/auto-quality.ts): steers tau so the GPU time stays within the budget
   // (a desktop's 5.5 ms leaves ~1.2 ms of the rest of the frame inside a 144 Hz frame: at 8 the user's 4070 Ti sat at
   // ~115 fps; a phone's budget is a 60 fps frame: its GPU is far from a desktop one)
-  const fixedBudget = params.get('budget') ?? (isTouchDevice(params) ? '14' : null);
+  const fixedBudget = params.get('budget') ?? (isTouchDevice(params) ? (ai.vendor === 'apple' ? '26' : '14') : null);
   const strong = !isTouchDevice(params) && strongCard(), share = strong ? 0.9 : 0.8;
   const budget = fixedBudget ? Number(fixedBudget) : budgetFor(refreshRate(), share);
-  const auto: AutoQuality = { on: params.get('auto') === '1' || (params.get('auto') !== '0' && !HARNESS), budget, minTau: Number(params.get('automin') ?? 1), maxTau: 8, scale: 1, gpuMs: 0, busy: false, strong, share: fixedBudget ? 0.8 : share, phone: isTouchDevice(params) && ai.vendor === 'apple' };
+  // On a strong card leaves coarser than this save 0.1-0.7 ms of 12 (8 against 2.5, a loaded M5, 26 Dec 2026), and a lone tree 40 m off stood in
+  // leaves half a metre long. It gives up pixels instead. A weak built-in card pays more for triangles: not measured, left at 8.
+  const STRONG_TAU = 3;
+  const auto: AutoQuality = { on: params.get('auto') === '1' || (params.get('auto') !== '0' && !HARNESS), budget, minTau: Number(params.get('automin') ?? 1), maxTau: isTouchDevice(params) && ai.vendor === 'apple' ? 4 : strong ? STRONG_TAU : 8, scale: 1, gpuMs: 0, busy: false, strong, share: fixedBudget ? 0.8 : share, phone: isTouchDevice(params) && ai.vendor === 'apple' };
   // (where it settled on this screen and scene: the next visit starts there; ?autoremember=0 never, the harness only with =1)
   if (params.get('autoremember') === '1' || (!HARNESS && params.get('autoremember') !== '0')) {
-    void sceneName.then((name) => (auto.remember = `${REMEMBER_PREFIX}${name} ${screen.width}x${screen.height}@${devicePixelRatio} ${budget}`));
+    void sceneName.then((name) => (auto.remember = `${REMEMBER_PREFIX}${chapter ? 'hold' : name} ${screen.width}x${screen.height}@${devicePixelRatio} ${budget}`));
   }
   // (phones start lower: each step down reallocates the targets and restarts TAA, a hitch the first seconds were full of)
-  const startScale = auto.on && isTouchDevice(params) ? 0.72 : 1;
+  const startScale = auto.on && isTouchDevice(params) && !auto.phone ? 0.72 : 1;
   const setScale = (s: number): void => {
     auto.scale = s;
     res.setScale(s);
   };
   const word = shared(grass, () => rays); // (the tiers and the visitor both turn these)
   // (?autozoom=0: one setting for the zoomed and unzoomed view, as before)
-  const autoQuality = createAutoQuality(renderer, auto, forest.u.tau, setScale, () => res.maxScale(), params.get('autozoom') === '0' ? null : controls, createTierSwitches({ params, forest, grass: word.grass, res: () => res, lighting, rays: () => word.rays, taa: () => taa }));
+  const autoQuality = createAutoQuality(renderer, auto, forest.u.tau, setScale, () => res.maxScale(), params.get('autozoom') === '0' ? null : controls, createTierSwitches({ strong, params, forest, grass: word.grass, res: () => res, lighting, rays: () => word.rays, taa: () => taa }));
   controls.onZoom = autoQuality.followZoom;
   // (the leaves' prepass timed both ways on this GPU: src/prepass-trial.ts)
   const prepassTrial = createPrepassTrial(auto, forest.leafPrepass, () => controls.zoomTarget > 1, autoQuality.log, () => `${forest.u.tau.value} ${auto.scale} ${auto.tier ?? 0}`);
@@ -260,25 +292,35 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   if (startScale < 1) setScale(startScale);
 
   // ---------------------------------------------------------------- frame
-  const music = createMusic(params, HARNESS); // (ez-tree's birdsong, from the first click, tap or key)
+  const music = createMusic(params, HARNESS); // One gesture unlocks the mix.
   demo.music = music;
+  if (music.valley) demo.sound = music.valley;
   const theme = createTheme(params, HARNESS, music);
   const waypoint = createWaypoint(params.get('waypoint') !== '1');
   const compass = createCompass(waypoint.target, params.get('waypoint') !== '1');
   const renderWorld = createFrame({
+    chapter: !!chapter,
+    brush: music.valley && foliage(forest, await growing, music.valley.event),
     renderer, scene, camera, controls, touch, demo, auto, TREE_COUNT, terrain, forest, clouds, grass, stones, litter, lighting, waypoint, compass, music, res, size,
     sceneRT, sceneMRT, taa, rays, output, typeMasks, fitToWindow, shadowsOn: () => shadowsOn,
+    prepare: (o) => pre.after(o),
   });
 
   let frame = renderWorld;
-  if (params.get('people') === '1') {
-    const { demoPeople } = await import('./people/demo.ts');
-    const updatePeople = await demoPeople(scene, camera, heightAt, params);
+  const visitor = HARNESS ? Number(params.get('peoplevisitor')) : 0;
+  const singleVisitor = [1, 2, 3, 5].includes(visitor);
+  if (chapter) {
+    frame = await chapter(scene, camera, heightAt, params, music, theme, controls, demo, taa, renderWorld);
+  } else if (params.get('people') === '1' || singleVisitor) {
+    const updatePeople = singleVisitor
+      ? (await import('./people/visitor.ts')).single(scene, ground.coverMap, heightAt, visitor)
+      : await (await import('./people/demo.ts')).demoPeople(scene, camera, heightAt, params);
     if (!HARNESS) { controls.yaw = 0; controls.pitch = -0.34; }
-    const paired = HARNESS && params.has('peoplepair')
-      ? (await import('./people/compare.ts')).compare(renderer, camera) : null;
+    const probe = HARNESS && params.has('peoplepair') ? await import('./people/compare.ts') : null;
+    const cycle = params.has('peoplecycle') ? probe?.cycle(renderer, camera) : null;
+    const paired = cycle?.record ?? probe?.compare(renderer, camera);
     frame = (dt) => {
-      const visible = !paired || controls.yaw < 2 * Math.PI;
+      const visible = cycle?.visible() ?? (!paired || controls.yaw < 2 * Math.PI);
       updatePeople(dt, visible);
       renderWorld(dt);
       paired?.(visible);
@@ -310,10 +352,17 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     progress ?? (() => {}),
   );
   demo.profile = profile;
+  /** A test's hand on the picture (forest/tiercost.py): one tier, tau and resolution held, changed in place. */
+  demo.picture = (tier: number, tau: number, scale: number): void => {
+    auto.on = false;
+    autoQuality.hold(tier);
+    forest.u.tau.value = tau;
+    setScale(scale);
+  };
   const look = createLook({
     auto, tau: forest.u.tau, wind: forest.u.wind, edges: taa, clouds: clouds.group, own: word.own, hold: autoQuality.hold, setScale, maxScale: () => res.maxScale(), setShadows,
   }, !HARNESS);
-  createPage({
+  if (!chapter) createPage({
     summit: waypoint.select, look,
     controls, music, theme, touch: Boolean(touch), harness: HARNESS,
     // (for the counter: what a visitor's card gives, and where the seconds of a slow start went)
@@ -323,9 +372,10 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
       return { drawn_fps: fps, tier: auto.tier ?? 0, scale: +auto.scale.toFixed(2), tau: +forest.u.tau.value.toFixed(1), gpu_ms: +auto.gpuMs.toFixed(1), queue_ms: +(auto.queueMs ?? 0).toFixed(1), screen_hz: refreshRate() };
     },
     steps: () => {
+      [drawnAt, drawnThen] = [performance.now(), auto.queueCount ?? 0]; // (the visit starts here: the first reading of `quality` read 0)
       const at = (start: string): number => +((ui.entries.findLast((e) => e.msg.startsWith(start))?.t ?? 0) / 1000).toFixed(1);
       // (the slowest shaders by name: on a Windows machine something held the start for 40 s before the atlas)
-      return { card_at: at('WebGPU adapter'), threads: navigator.hardwareConcurrency || 0, ...startMarks, terrain_at: at('Terrain horizons'), trees_at: at('Trees: grown'), pictures_at: at('Pictures: laid'), bark_at: at('Bark: forged'), ...forgeMs, buffers_at: at('Forest buffers'), ...pre.worst(4), atlas_at: at('Impostor atlas'), compiled_at: at('Compiled the materials'), first_frame_at: at('First frame') };
+      return { card_at: at('WebGPU adapter'), threads: navigator.hardwareConcurrency || 0, made: shelf.made, kept: shelf.found, ...startMarks, terrain_at: at('Terrain horizons'), trees_at: at('Trees: grown'), pictures_at: at('Pictures: laid'), bark_at: at('Bark: forged'), ...forgeMs, buffers_at: at('Forest buffers'), ...pre.worst(4), atlas_at: at('Impostor atlas'), compiled_at: at('Compiled the materials'), first_frame_at: at('First frame') };
     },
   });
 
@@ -339,26 +389,36 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const QUEUE_PAD = Number(params.get('queuepad') ?? 0);
   let inFlight = 0;
   const gpuBound = (): boolean => maxQueue > 0; // (always: a GPU that keeps up never has 2 waiting)
-  let prev = performance.now();
+  let prev = performance.now(), seenAt = prev;
   // (?simskip=N: skips N of every N+1 display frames, as a GPU behind the display whose timers read low: the harness's test of
   // auto quality's frame-rate signal, src/auto-quality.ts behindMs)
   const SIM_SKIP = Number(params.get('simskip') ?? 0);
   let rafs = 0;
   const pace = createPace(refreshRate);
   const sweep = daySweep(Number(params.get('runday')), msg => ui.note(msg));
-  let run = false;
+  let run = false, stuck = 0;
+  watched(); // (from here on the frames themselves tell)
   function loop() {
     if (SIM_SKIP && rafs++ % (SIM_SKIP + 1) !== 0) return;
     const now = performance.now();
     if (!pace(now, auto.gpuMs)) return;
     const skip = inFlight >= maxQueue && maxQueue > 0;
     slowFrames.begin(now, skip, auto.queueMs ?? 0);
+    // (a phone whose GPU gives nothing back for 12 s of drawn time has lost it)
+    stuck = skip ? stuck + Math.min(0.1, (now - seenAt) / 1000) : 0;
+    seenAt = now;
+    if (stuck > 12 && isTouchDevice(params)) lost('stuck');
     if (skip) return; // (the GPU has its frames: this display frame is skipped)
     const dt = Math.min(0.1, (now - prev) / 1000);
     prev = now;
     if (run) run = sweep();
-    if (pre.pending) pre.apart(() => frame(dt)); // (a compile in flight reads the renderer's target: Precompile.after)
-    else frame(dt);
+    try {
+      if (pre.pending) pre.apart(() => frame(dt)); // (a compile in flight reads the renderer's target: Precompile.after)
+      else frame(dt);
+    } catch (e) {
+      if ((e as Error).name !== 'InvalidStateError') throw e;
+      return lost('encoder'); // (Safari's word for a graphics process that has gone)
+    }
     sceneDrawn();
     // (from the frame's submit to its GPU work done: past a frame's own GPU time, frames are waiting in the queue, and so is
     // the desktop's compositor behind them. The report's 'gpu queue'; --probe=gpuqueue on the AMD PC)
@@ -403,7 +463,18 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   ];
   passes += pre.addComputes(() => {
     stages.slice(0, 3).forEach(([, run]) => run());
-    grass.update(camera);
+  });
+  // Submit fullscreen shaders while other compiles are outstanding.
+  // Use the actual formats, then invalidate history before the first frame.
+  if (pre.on) pre.apart(() => {
+    renderer.setRenderTarget(sceneRT);
+    renderer.clear();
+    renderer.setRenderTarget(null);
+    rays.render(camera, size.x, size.y);
+    taa.resolve(camera, camera.position);
+    output.render();
+    taa.reset = true;
+    taa.frame = 0;
   });
   await covered;
   await ui.update(0.84, 'Compiling shaders', false);
@@ -426,9 +497,10 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     ],
   });
   ui.note(`First frame ready (${Math.round(performance.now() - tc)} ms)`);
+  finishTrace?.();
   await ui.reveal();
   // (once the first seconds' uploads are through; what walking, the litter and the views still read stays)
-  const freeSoon = (last = false): void => { if (freeCopies) setTimeout(() => (demo.freedMB = Number(demo.freedMB ?? 0) + Math.round(freeCopies([instances.a, instances.b, HILL.h, WIDE.h, FAR.h, DETAIL.d, COVER.d, ROAD.d, riverMap], last))), 4000); };
+  const freeSoon = (last = false): void => { if (freeCopies) setTimeout(() => (demo.freedMB = Number(demo.freedMB ?? 0) + Math.round(freeCopies([instances.packed ?? instances.a, instances.b, HILL.h, WIDE.h, FAR.h, DETAIL.d, COVER.d, ROAD.d, riverMap, roads.index, roads.data], last))), 4000); };
   freeSoon();
   if (!HARNESS) renderer.setAnimationLoop(loop), (live = true);
   // the forest floor's shader, the slowest to compile, after the first frame (src/ground/setup.ts): till then the near
@@ -436,13 +508,16 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const tg = performance.now();
   const proxy = new THREE.Mesh(nearGround.geometry, floorMat); // (the same pipeline as the square's)
   proxy.receiveShadow = nearGround.receiveShadow;
-  const floorIn = Promise.all([floorMaps.ready, pre.after(proxy)]).then(([floor]) => {
+  const sown = built.sow();
+  setTimeout(() => void sweepShelf().catch(() => {}), 20000);
+  const floorIn = Promise.all([floorMaps.ready, built.afterReveal(proxy)]).then(([floor]) => {
     nearGround.material = floorMat;
     ui.note(`Forest floor in, ${Math.round(performance.now() - tg)} ms after the first frame (its maps in workers: ${floor.ms.join(' / ')} ms, done ${floor.doneMs} ms in)`);
   });
   // (a phone's memory is at its peak as the page starts: there the loose stones wait until that has gone back)
   const calm = !HARNESS && matchMedia('(pointer: coarse)').matches ? new Promise((r) => setTimeout(r, 4000)) : null;
-  const rockIn = floorIn.then(() => calm).then(() => rock).then((said) => { ui.note(`Near rock: ${said}`); demo.rock = said; return stones.ready; }).then(async () => {
+  const rock = Promise.resolve(calm).then(() => loadCloseStone(renderer, () => live)).catch((e) => { console.error(e); return 'failed'; });
+  const rockIn = floorIn.then(() => rock).then((said) => { ui.note(`Near rock: ${said}`); demo.rock = said; return stones.ready; }).then(async () => {
     stones.update(camera.position);
     const one = stones.group.children[0] as THREE.Mesh, first = new THREE.Mesh(one.geometry, stones.material);
     first.receiveShadow = true;
@@ -450,9 +525,10 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     await pre.after(first);
     stones.group.visible = true;
   }).finally(() => freeSoon(true));
+  if (!HARNESS && !params.has('coldrides')) void rockIn.catch(() => {}).then(() => controls.rides?.warm((o) => pre.after(o))).catch((e) => console.warn('Vehicles', e));
   const debugDay = Number(params.get('runday')) > 0;
-  if (HARNESS || debugDay) await rockIn; // (views and screenshots with both)
-  else rockIn.catch((e) => console.error(e));
+  if (HARNESS || debugDay) await Promise.all([rockIn, sown]); // (views and screenshots with both)
+  else for (const p of [rockIn, sown]) p.catch((e) => console.error(e));
   if (debugDay) {
     if (HARNESS) {
       for (let i = 0; i < 24; i++) await (demo as Demo).renderFrame();

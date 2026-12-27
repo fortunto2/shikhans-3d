@@ -2,20 +2,18 @@ import { addCost, probe } from './bugs-perf.ts';
 import { DataUtils, Vector2, Vector3, type StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { SALT } from '../seed.ts';
 import { mulberry32 } from '../noise.ts';
+import { stemAt } from '../meadow/wind.ts';
+import { weatherAt } from '../wind/field.ts';
 import type { createGrass } from '../grass.ts';
 
 export const mode = new URLSearchParams(location.search).get('bugs') ?? '';
 export const only = (name: string) => !mode || mode === '1' || mode === name;
 export const random = (key: number) => mulberry32(key ^ SALT)();
-function stalkGust(x: number, z: number, t: number) {
-  return .5 + .5 * Math.sin(t*1.6 - x*.21 - z*.14 + .94*Math.sin(x*.39 - z*.56 + t*.68));
-}
-
-// Temporary wind field in m/s. Read the returned vector immediately,
-// so the stub can reuse one vector even in the dense inspection mode.
+/** Wind in m/s at the menu's middle setting: the callers scale it themselves. */
 const breeze = new Vector2();
 export function windAt(x:number,z:number,t:number): Vector2 {
-  return breeze.set(.83,.55).multiplyScalar(7*stalkGust(x,z,t));
+  const w = weatherAt(x,z,t);
+  return breeze.set(w.x,w.y).multiplyScalar(w.speed*5.8);
 }
 export function strength(x:number,z:number,t:number) {
   return windAt(x,z,t).length()/7;
@@ -47,14 +45,15 @@ export class Stem {
   }
   point(p: Vector3, t: number, wind: number, u = 1) {
     const { x, y, z } = this.root, v = this.lean;
-    const gust = stalkGust(x,z,t);
-    const drift = wind*v.y*(gust*gust*(this.seed*.24+.17) + .0575*Math.sin(4.1*t+6.28*this.flutter)+.025);
-    return p.set(x + u*u*(v.x+.83*drift), y + u*v.y, z + u*u*(v.z+.55*drift));
+    // (as the flower's own shader bends it, src/flowers.ts: with a wind of their own the bees sat beside the heads)
+    const [a,b,c] = stemAt(x,z,t,this.flutter%1,.82,wind*(this.seed*.52+.7),v.y,true), k = u*u*v.y;
+    return p.set(x + u*u*v.x + k*a, y + u*v.y + k*b, z + u*u*v.z + k*c);
   }
 }
 
 // Snapshot the compacted list, never wait for the GPU in the frame.
 // Atomic append order changes, so pair and choose by world cell.
+const GONE = 12; // m
 export class Flowers {
   stems: Stem[] = [];
   bees: Route[] = [];
@@ -64,7 +63,9 @@ export class Flowers {
   private last = -1;
   private at = new Vector3(Infinity,0,0);
   async sample(renderer: WebGPURenderer, grass: ReturnType<typeof createGrass>, eye: Vector3, t: number, yaw: number) {
-    if (!source || this.pending || t-this.last < .25 ||
+    // (he was put somewhere else: the flowers these visited are gone)
+    if (this.stems.length && this.at.distanceTo(eye) > GONE) this.stems = this.bees = this.flies = [];
+    if (!source || !grass.sampleable(source.ring) || this.pending || t-this.last < .25 ||
       (this.at.distanceToSquared(eye)<.36 && Math.abs(yaw-this.yaw)<.48 && t-this.last<3)) return;
     this.pending = true;
     this.at.copy(eye);
@@ -73,6 +74,7 @@ export class Flowers {
     try {
       const { list, ring } = source;
       const [data, stats] = await Promise.all([renderer.getArrayBufferAsync(list), grass.stats()]);
+      if (this.at.distanceTo(eye) > GONE) return; // (read where he no longer is)
       const start = probe ? performance.now() : 0;
       const f = new Float32Array(data), h = new Uint16Array(data);
       const stems: Stem[] = [];
@@ -85,8 +87,8 @@ export class Flowers {
       if (only('butterfly')) this.flies = routes(stems,mode==='butterfly',true);
       if (probe) addCost(start);
     } catch (error) {
-      this.last = Infinity;
-      console.warn("Disabling insect sampling after flower readback failed",error);
+      this.last = t+2; // (walking they ask again in two seconds, standing in five)
+      console.warn('The flowers could not be read, the insects try again soon',error);
     } finally {
       this.pending = false;
     }

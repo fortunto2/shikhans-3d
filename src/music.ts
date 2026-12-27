@@ -1,16 +1,15 @@
-// Background music: the ambience track of ez-tree's demo app (public/audio/ambience.mp3, from ez-tree, MIT), looped:
-// birdsong, so it fades out as you climb (full up to just over the canopy, gone a few hundred metres up: the user).
-// Browsers only play sound after a gesture, so it starts on the first click, tap or key (as in ez-tree's app) and
-// fades in; M, the menu's switch or the touch button mutes it, and the choice is remembered in this browser. Paused
-// while the tab is hidden or it's out of earshot. Off under the harness unless ?music=1; ?music=0 starts muted.
+// One gesture unlocks the valley mix. M and the menu remember the same setting.
+// The height-faded MIT ambience loop remains available at ?sound=old.
+import { Valley } from './sound/engine.ts';
 import { versioned } from './grab.ts';
 const URL = versioned('audio/ambience.mp3'); // (relative: the site lives under the Pages subpath)
 const STORE = 'toratau.sound';
 const FADE_IN = 2.5, FADE_OUT = 0.4; // s (the track is quiet, -36 LUFS: full volume, as ez-tree plays it)
-const HEARD = [40, 300]; // m above the ground: full up to the first (canopies ~25 m), silent from the second
+const HEARD = [15, 160]; // m above the ground: full up to the first, silent from the second (a glider at 80 m heard the meadow as if in it)
 const GESTURES = ['pointerdown', 'pointerup', 'touchend', 'keydown', 'click'] as const;
 
 export interface Music {
+  readonly valley?: Valley;
   readonly audio: HTMLAudioElement;
   on: boolean;
   /** Fires when `on` changes (the touch button follows it). */
@@ -39,12 +38,27 @@ const smoothstep = (a: number, b: number, x: number): number => {
 };
 
 export function createMusic(params: URLSearchParams, harness: boolean): Music {
-  const audio = new Audio(URL);
+  const legacy = params.get('sound') === 'old';
+  const audio = legacy ? new Audio(URL) : new Audio();
   audio.loop = true;
   audio.preload = 'none'; // (1 MB: fetched when it first plays, not with the scene)
   audio.volume = 0;
   const param = params.get('music');
   let on = harness ? param === '1' : param !== '0' && stored() !== '0';
+  if (!legacy) {
+    const valley = new Valley(params, on, harness);
+    return {
+      audio, valley, onChange: null,
+      get on() { return on; },
+      set on(enabled) {
+        if (on === enabled) return;
+        store(on = enabled);
+        valley.setOn(on);
+        this.onChange?.();
+      },
+      setAltitude(_m) { /* The new listener samples the eye directly. */ },
+    };
+  }
   // (our own volume, the switch's fade times the height's: iOS ignores audio.volume, so nothing can wait for it)
   let level = 0, target = 0, height = 1, raf = 0;
 

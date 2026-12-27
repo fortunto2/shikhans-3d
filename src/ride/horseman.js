@@ -1,7 +1,7 @@
 import {personParts} from './person.js'
 import {mount} from './mount.js'
 export function makeHorseman({T,env,phone=false,salt=0}){
-  const p=personParts(T,env,phone)
+  const p=personParts(T,env,phone,'horse',salt)
   const {group,cloth,V,bone,loft,oval,rod,batch,segment,joint,build,sides,mix,ease}=p
   const {sin,cos,PI,max,min,abs,exp}=Math, tau=PI*2
   const bay=0x995331,dun=0xb16b40,shade=0x703921,hair=0x291c1b,hoof=0x3c3430,
@@ -31,27 +31,12 @@ export function makeHorseman({T,env,phone=false,salt=0}){
     for(const r of sides)rod(gold,[r*.07,-.092,-.091],[0,.083,-.091],.009)
     return b
   }
-  function grip(r){
-    rod(0x292635,[0,0,0],[0,.331,0],.058,.036,12)
-    rod(hide,[0,.194,0],[0,.32,0],.055,.042)
-    const b=bone()
-    oval(p.skin,0,0,0,.044,.054,.042)
-    oval(p.light,-r*.026,.021,-.019,.019,.022,.034)
-    return b
-  }
-  const start=p.col.length
   const {torso,head,limbs}=build(()=>{
     loft([[.115,.18,.136],[.181,.163,.121]],hide,20,.8)
     oval(gold,0,.144,-.129,.04,.031,.01)
-    oval(black,0,.45,.026,.25,.088,.135,20)
-  },hat,boots,grip)
-  const tint=new T.Color()
-  for(let i=start;i<p.col.length;i+=3){
-    const c=tint.fromArray(p.col,i).getHex()
-    if(c===p.shirt||c===p.shorts||c===0x415263||((c===p.light||c===p.skin)&&p.pos[i+1]>.22))
-      tint.set(c===p.shirt?0x2b2835:0x24212a).toArray(p.col,i)
-  }
-  const gear=bone()
+    oval(black,0,.45,.026,.222,.081,.132,20)
+  },hat,boots)
+  const tint=new T.Color(),gear=bone()
   rod(hide,[-.305,.177,.17],[-.419,-.371,-.336],.081,.045,12)
   rod(oak,[.408,-.315,-.266],[.32,.177,.191],.066,.106,14)
   rod(gold,[.323,.15,.166],[.319,.18,.194],.11,.111,14)

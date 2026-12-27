@@ -1,23 +1,10 @@
 import * as T from 'three/webgpu';
-import { heightAt } from '../valley.ts';
 
 // One batch of charred wood, one of luminous motes. A real point light would
 // invalidate the pipelines of every lit tree and blade of grass on arrival.
-export function hearth(x:number,z:number){
-  const root=new T.Group();
-  const y=heightAt(x,z);
-  root.position.set(x,y,z);
-  const wood=new T.InstancedMesh(new T.CylinderGeometry(.04,.057,.7,8),
-    new T.MeshStandardMaterial({color:0x49342b,roughness:1}),8);
-  wood.castShadow=wood.receiveShadow=true;
-  const m=new T.Object3D();
-  for(let i=0;i<8;i++){
-    const a=i*2.4;
-    m.position.set(.16*Math.sin(a),.117,.16*Math.cos(a));
-    m.rotation.set(1.12,a,0,'YXZ');
-    m.updateMatrix();
-    wood.setMatrixAt(i,m.matrix);
-  }
+// The materials are shared and unlit: a fire lit by the sun needs the largest
+// shader there is, and an iPhone froze building it as its owner sat down.
+function ember(){
   const bytes=new Uint8Array(32*32*4);
   for(let i=0;i<1024;i++){
     const u=(i%32-15.5)/16, v=((i>>5)-15.5)/16;
@@ -27,12 +14,31 @@ export function hearth(x:number,z:number){
   const map=new T.DataTexture(bytes,32,32);
   map.magFilter=map.minFilter=T.LinearFilter;
   map.needsUpdate=true;
-  const glow=new T.InstancedMesh(new T.PlaneGeometry(1,1),
-    new T.MeshBasicMaterial({map,blending:T.AdditiveBlending,transparent:true,depthWrite:false}),72);
+  return new T.MeshBasicMaterial({map,blending:T.AdditiveBlending,transparent:true,depthWrite:false});
+}
+let shared:{log:T.CylinderGeometry;mote:T.PlaneGeometry;char:T.MeshBasicMaterial;glow:T.MeshBasicMaterial}|undefined;
+export function hearth(){
+  shared??={log:new T.CylinderGeometry(.04,.057,.7,8),mote:new T.PlaneGeometry(1,1),
+    char:new T.MeshBasicMaterial({color:0x2b1d17}),glow:ember()};
+  const root=new T.Group();
+  const wood=new T.InstancedMesh(shared.log,shared.char,8);
+  const m=new T.Object3D();
+  for(let i=0;i<8;i++){
+    const a=i*2.4;
+    m.position.set(.16*Math.sin(a),.117,.16*Math.cos(a));
+    m.rotation.set(1.12,a,0,'YXZ');
+    m.updateMatrix();
+    wood.setMatrixAt(i,m.matrix);
+  }
+  const glow=new T.InstancedMesh(shared.mote,shared.glow,72);
   glow.frustumCulled=false;
   const colour=new T.Color();
   root.add(wood,glow);
-  return {root,update(t:number,camera:T.Camera){
+  const slope=new T.Quaternion(), up=new T.Vector3(), z=new T.Vector3(0,0,1);
+  /** Lays the light along ground that climbs by `dx` and `dz` a metre. */
+  const lay=(dx:number,dz:number)=>void slope.setFromUnitVectors(z,up.set(-dx,1,-dz).normalize());
+  lay(0,0);
+  return {root,lay,update(t:number,camera:T.Camera){
     for(let i=0;i<72;i++){
       const a=i*2.4, f=(i*.618+t*(.62+.15*Math.sin(i)))%1;
       const spark=i>=46;
@@ -45,9 +51,17 @@ export function hearth(x:number,z:number){
       m.rotateZ(.27*Math.sin(a+t*8));
       colour.setRGB(2.4,.12+.81*(1-f)**3,.026);
       if(i===0){
-        m.position.set(0,.34,0);
-        m.scale.setScalar(1.9);
-        colour.setRGB(.45,.1,.018);
+        // the halo in the air: its faded rim ends above the ground, or the ground cuts it in a straight line
+        m.position.set(0,.77,0);
+        m.scale.setScalar(1.6);
+        colour.setRGB(.36,.085,.016);
+      } else if(i===1){
+        // the light on the ground, laid along the slope
+        const breath=1+.07*Math.sin(t*9)+.05*Math.sin(t*14.3);
+        m.position.set(0,.06,0);
+        m.quaternion.copy(slope);
+        m.scale.setScalar(4.4*breath);
+        colour.setRGB(.5,.14,.026);
       }
       m.updateMatrix();
       glow.setMatrixAt(i,m.matrix);

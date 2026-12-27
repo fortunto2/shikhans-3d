@@ -1,7 +1,8 @@
 // NaniteRenderer methods: the max-depth pyramid (HZB) and the phase 2 occlusion passes.
+import { gpuOnly } from './gpu-only.ts';
 import * as THREE from 'three/webgpu';
 import {
-  Fn, If, storage, uniform, uniformArray, instanceIndex, uint, float, vec4, max, min, clamp, log2, exp2,
+  Fn, If, Loop, storage, uniform, uniformArray, instanceIndex, uint, float, vec4, max, min, clamp, log2, exp2,
   ivec2, int, textureLoad, select,
 } from 'three/tsl';
 import type { ComputeNode, StorageBufferNode, UniformArrayNode } from 'three/webgpu';
@@ -44,7 +45,7 @@ export const hzbMethods = {
   // ------------------------------------------------------------------ HZB (max-depth pyramid of the main view)
   _buildHzb(this: NaniteRenderer): void {
     // level 0 is half resolution (each texel = 2x2 pixels x all MSAA samples)
-    const attr = new THREE.StorageBufferAttribute(new Float32Array(HZB_FLOATS), 1);
+    const attr = gpuOnly(HZB_FLOATS, 1);
     const levelValues = Array.from({ length: HZB_LEVELS }, () => new THREE.Vector4());
     this.hzb = {
       buf: storage(attr, 'float', HZB_FLOATS),
@@ -68,17 +69,17 @@ export const hzbMethods = {
     const d = cv.z.negate().toVar();
     const d0 = d.sub(r).toVar();
     If(d0.greaterThan(h.near), () => {
-      const d1 = d.add(r);
-      // screen rect: the extremes of the sphere's view-space box over its nearest and farthest depth
-      const ext = (lo: Float, hi: Float, k: Float): [Float, Float] => {
-        const q = [lo.div(d0), lo.div(d1), hi.div(d0), hi.div(d1)];
-        return [
-          clamp(min(min(q[0], q[1]), min(q[2], q[3])).mul(k), -1, 1),
-          clamp(max(max(q[0], q[1]), max(q[2], q[3])).mul(k), -1, 1),
-        ];
+      // Slopes t of the two rays tangent to the sphere in each
+      // axial plane solve (t*d - p)^2 = r^2*(1 + t^2).
+      const denom = d0.mul(d.add(r)).toVar();
+      const ext = (p: Float, k: Float): [Float, Float] => {
+        const half = r.mul(denom.add(p.mul(p)).sqrt()).toVar();
+        const mid = p.mul(d);
+        const scale = k.div(denom);
+        return [clamp(mid.sub(half).mul(scale), -1, 1), clamp(mid.add(half).mul(scale), -1, 1)];
       };
-      const [nx0, nx1] = ext(cv.x.sub(r), cv.x.add(r), h.proj.x);
-      const [ny0, ny1] = ext(cv.y.sub(r), cv.y.add(r), h.proj.y);
+      const [nx0, nx1] = ext(cv.x, h.proj.x);
+      const [ny0, ny1] = ext(cv.y, h.proj.y);
       const px0 = nx0.mul(0.5).add(0.5).mul(h.size.x), px1 = nx1.mul(0.5).add(0.5).mul(h.size.x);
       const py0 = ny1.mul(-0.5).add(0.5).mul(h.size.y), py1 = ny0.mul(-0.5).add(0.5).mul(h.size.y);
       const size = max(px1.sub(px0), py1.sub(py0));
@@ -90,14 +91,19 @@ export const hzbMethods = {
       const off = uint(lv.x), w = uint(lv.y), hh = uint(lv.z);
       const tx = (p: Float, n: Uint): Uint => minU(uint(max(p.div(scale).floor(), 0)), n.sub(1));
       const tx0 = tx(px0, w), tx1 = tx(px1, w), ty0 = tx(py0, hh), ty1 = tx(py1, hh);
+      // At the horizon many impostors cover just one or two texels.
+      // The old 8x8 unroll kept reading their last column and row.
+      const zNear = h.proj.z.mul(d0.negate()).add(h.proj.w).div(d0).toVar();
       const farthest = float(0).toVar();
-      for (let j = 0; j < HZB_TAPS; j++)
-        for (let i = 0; i < HZB_TAPS; i++) {
-          const x = minU(tx0.add(i), tx1), y = minU(ty0.add(j), ty1);
+      const stopX = minU(tx1, tx0.add(HZB_TAPS - 1)).toVar();
+      const stopY = minU(ty1, ty0.add(HZB_TAPS - 1)).toVar();
+      Loop(
+        { start: ty0, end: stopY, type: 'uint', condition: '<=' },
+        { start: tx0, end: stopX, type: 'uint', condition: '<=' },
+        ({ i: y, j: x }) => {
           farthest.assign(max(farthest, h.buf.element(off.add(y.mul(w)).add(x))));
-        }
-      // depth (0..1) of the sphere's nearest point
-      const zNear = h.proj.z.mul(d0.negate()).add(h.proj.w).div(d0);
+        },
+      );
       If(zNear.greaterThan(farthest), () => res.assign(1));
     });
     return res.equal(1);
@@ -108,9 +114,11 @@ export const hzbMethods = {
     const h = this.hzb;
     h.passes = [];
     for (let L = 0; L < HZB_LEVELS; L++) {
+      // Vary the level through uniforms so three can reuse one WGSL
+      // module for every reduction after the depth-texture pass.
       const node = Fn(() => {
         const idx = instanceIndex;
-        const lv = h.levels.element(L);
+        const lv = h.levels.element(L === 0 ? 0 : uniform(L, 'uint'));
         const w = uint(lv.y), hh = uint(lv.z);
         If(idx.lessThan(w.mul(hh)), () => {
           const x = idx.mod(w), y = idx.div(w);
@@ -134,7 +142,7 @@ export const hzbMethods = {
                 }
               }
           } else {
-            const pl = h.levels.element(L - 1);
+            const pl = h.levels.element(uniform(L - 1, 'uint'));
             const po = uint(pl.x), pw = uint(pl.y), ph = uint(pl.z);
             for (let dy = 0; dy < 2; dy++)
               for (let dx = 0; dx < 2; dx++) {

@@ -6,6 +6,11 @@ import type { LeafKind } from './forge/leaves.ts';
 import type { LeafMask } from './nanite-lib/dag/types.ts';
 import type { LayerData, LayerJob, LayerMessage } from './texture-pixels.ts';
 import { workerError } from './worker-error.ts';
+import { Crew, hands } from './crew.ts';
+import { release } from './free-memory.ts';
+
+// (a worker each on a desktop; on a phone ten at once held 700 MB)
+const crew = new Crew(() => new Worker(new URL('./texture-worker.ts', import.meta.url), { type: 'module' }), hands(16));
 
 /** Starts one layer in a worker (texture-worker.ts): `url` relative to the page, or 'stone' (stone.ts). */
 export const loadLayer = (url: string, size: number): Promise<LayerData> => work({ url: url === 'stone' ? url : new URL(url, document.baseURI).href, size });
@@ -17,24 +22,32 @@ export function growLeaves(kind: LeafKind, size: number, seed: number, after: Pr
   return { layer, mask };
 }
 function work(job: LayerJob, onMask?: (m: LeafMask) => void): Promise<LayerData> {
-  return new Promise((resolve, reject) => {
-    const w = new Worker(new URL('./texture-worker.ts', import.meta.url), { type: 'module' });
+  return crew.run((w) => new Promise((resolve, reject) => {
     w.onmessage = (e: MessageEvent<LayerMessage>) => {
       if (!('px' in e.data) && 'mask' in e.data) { onMask?.(e.data.mask); return; }
-      w.terminate();
       if ('error' in e.data) reject(new Error(e.data.error));
       else resolve(e.data);
     };
     w.onerror = (e) => reject(workerError(`texture-worker (${job.leaf?.kind ?? job.url})`, e));
     w.postMessage(job);
-  });
+  }));
 }
+/** No more pictures are coming. */
+export const picturesDone = (): void => crew.dismiss();
 
 /** Stacks loaded layers (loadLayer) into one mipmapped DataArrayTexture (so one draw can sample any tree's texture). */
-export async function arrayTexture(layers: Promise<LayerData>[], size: number): Promise<THREE.DataArrayTexture> {
-  const loaded = await Promise.all(layers);
-  const data = new Uint8Array(size * size * 4 * loaded.length);
-  loaded.forEach((l, i) => data.set(l.px, i * size * size * 4));
+export async function arrayTexture(layers: Promise<LayerData>[], size: number, staged?: LayerData[]): Promise<THREE.DataArrayTexture> {
+  // For a GPU-compressed array, feed worker layers straight to its one
+  // staging texture. A second RGBA slab here would undo the peak saving.
+  const data = new Uint8Array(staged ? 0 : size * size * 4 * layers.length);
+  const loaded = await Promise.all(layers.map((layer, i) => layer.then((l) => {
+    if (staged) staged[i] = l;
+    else {
+      data.set(l.px, i * size * size * 4);
+      release(l.px);
+    }
+    return l;
+  })));
   const tex = new THREE.DataArrayTexture(data, size, size, loaded.length);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;

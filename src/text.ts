@@ -4,6 +4,36 @@ import { HILL_KEY } from './hill.ts';
 const q = new URLSearchParams(location.search).get('lang');
 export const EN = q ? q === 'en' : !navigator.languages.some((l) => /^(ru|ba|tt|uk|be|kk)/.test(l));
 const RU_TEXT = {
+  year:'Год', today:'Сегодня', yearsError:'Не удалось загрузить рельеф. Выберите год ещё раз.',
+  years:[
+    'Шахтау ещё целая, 336 м. Место горы выверено по датированным спутниковым снимкам, гребень и овраги прочитаны с одной старой фотографии, дальний склон предположение. У подножия Торатау заключённые лагеря добывали известняк.',
+    'В 1962 году от Шахтау провели вторую канатную дорогу.',
+    'Третья линия канатной дороги заработала в 1967 году.',
+    'По двум линиям известняк шёл на содовый завод, по третьей на цементный.',
+    'Первые гружёные вагонетки отправились от Шахтау 3 ноября 1951 года.',
+    'На снимке 2016 года на дне карьера видна вода.',
+    'В 2020 году Куштау объявили памятником природы.',
+    'Лестницу на Торатау открыли 1 мая 2023 года.'
+  ],
+  look:'Посмотреть',
+  sights:{ // (a button and the line said on arrival; what is guessed is called a guess)
+    whole:['Шахтау целиком','Шахтау до карьера, вершина 336 метров над уровнем моря. Высота и размеры взяты из энциклопедии, место выверено по спутниковым снимкам, гребень и овраги прочитаны с одной фотографии, дальний склон предположение.'],
+    rail:['Узкоколейка','До канатной дороги камень возили здесь, от Шахтау к Белой. Мост был деревянный, путь проложен примерно.'],
+    camp:['Лагерь','Лагерь под Торатау, 1949–1955. Заключённые ломали известняк и жгли известь для стройки. Постройки расставлены условно.'],
+    rope:['Канатная дорога','До содового завода шесть с половиной километров, через поля и Белую. Линии по карте OpenStreetMap, опоры расставлены условно.'],
+    yard:['Двор под горой','Этот двор виден на спутниковом снимке 1962 года. Что в нём стояло, показано условно.'],
+    pit:['Карьер','Границы карьера взяты со спутниковых снимков, уступы внутри условные.'],
+    water:['Вода на дне','Вода на дне карьера в 2016 году. К 2022 году озеро стало во много раз больше.'],
+    lake:['Озеро','Гора стояла прямо над этой водой.'],
+    kushtau:['Куштау','Куштау, памятник природы с 2020 года.'],
+    stairs:['Лестница','697 ступеней, 412 метров в длину, открыта 1 мая 2023 года.'],
+  },
+  tales:{ // (one line on arrival; what is a legend is called one. Sources: the geopark's history pages, the Bashkir encyclopedia)
+    toratau:{meadow:'Торатау значит «гора-крепость». В легенде это упавший конь Ашака, который гнался за Агидель.',foot:'У подножия веками собирались на йыйын и сабантуй.',ribs:'Эти рёбра сложены из остатков водорослей, мшанок и губок, живших в море почти 300 миллионов лет назад.',top:'Святилище на вершине появилось больше двух тысяч лет назад. Археологи нашли его в 1951 году.',river:'Белая по-башкирски Агидель. В легенде это девушка, которую отец превратил в реку, чтобы спасти от Ашака.',air:'Торатау, Шахтау, Куштау и Юрактау: четыре рифа, стоявшие цепью у края древнего моря.'},
+    kushtau:{shore:'В легенде Куштау — сокол Ашака с раскрытыми крыльями.',slope:'В округе Куштау пасли скот ещё в бронзовом веке.',top:'Куштау хотели разрабатывать, как Шахтау. С 2020 года это памятник природы.',air:'Куштау: двойной хребет длиной около четырёх километров, самый лесистый из четырёх.'},
+    shakhtau:{lake:'До карьера здесь стояла гора. В легенде Шахтау — сам Ашак, ставший камнем.',pit:'Из этой горы делали соду: с 1951 года известняк шёл на завод по канатной дороге.',field:'До карьера на северных склонах росли дуб и клён, а на скалах степная вишня.',air:'До карьера здесь стояла гора длиной больше километра, с вершиной 336 метров над уровнем моря.'},
+    yuraktau:{meadow:'В конце 1707 года у подножия Юрактау десять дней шёл бой: восставшие разбили полк Хохлова, из него прорвались 370 человек.',top:'В первые века нашей эры на вершине Юрактау был дозорный пост.',air:'Юрактау значит «гора-сердце». В одной из легенд это сердце Ашака, брошенное вслед Агидель.'},
+  },
   people:'Люди', valley:'В долине: ', seen:'Вас видят как ', here:' рядом. ', join:'. Нажмите на имя, чтобы встать в пяти метрах лицом к лицу.',
   offline:'Вы вне сети', wave:'Помахать · G', waving:'Вы машете рукой', onFoot:'Помахать можно пешком', sit:'Сесть у костра · C', up:'Встать · C',
   fires:'Сесть у другого костра', alone:'Гулять без других', together:'Снова видеть других',
@@ -75,11 +105,12 @@ const RU_TEXT = {
     ufo: 'Слева: ход. Справа: выше, ниже и быстрее.',
   },
   modes: { bike: 'Велосипед', horse: 'Лошадь', glider: 'Дельтаплан', sup: 'Доска', ufo: 'НЛО' },
+  play: 'Игра · Песнь шиханов', quest: 'Или сыграйте главу: третий век, городище на вершине Торатау, ворота надо удержать до рассвета. От четырёх до семи минут, история придумана.',
   back: '← Вся долина', places: 'Места', walk: 'Идти', fly: 'Лететь', sound: 'Звуки', theme: 'Музыка', stats: 'Цифры', full: 'Во весь экран',
   tip: 'Щёлкните по картинке, чтобы смотреть мышью. WASD или стрелки: идти, Shift: быстрее, пробел дважды: взлететь.', tipTouch: 'Слева идти: нажмите стрелку или тяните. Пальцем по картинке смотреть. Справа вверх, вниз, бег, бинокль.',
   touch: { move: 'Идти', up: 'Вверх', down: 'Вниз', run: 'Бег', zoom: 'Бинокль' },
   noGpu: 'В этом браузере нет WebGPU, а без него столько деревьев не нарисовать. Подойдут свежий Chrome или Edge, а на iPhone Safari с iOS 26. Обычная страница долины работает везде.',
-  anew: 'Вырастить заново', note: 'Форма горы и лес по обмерам и снимкам. Уступы, трещины, ракушки, породы и ветви деревьев придуманы: их выращивает зерно, сейчас №', credits: 'Чем сделано', code: 'Код на GitHub',
+  buildHill: 'Построить гору · B', anew: 'Вырастить заново', note: 'Большинство карстовых воронок расставлено по опубликованной плотности карста, а не по обмеру. Форма горы и лес по обмерам и снимкам. Уступы, трещины, ракушки, породы и ветви деревьев придуманы: их выращивает зерно, сейчас №', credits: 'Чем сделано',
   season: 'Время года', summer: 'Лето', autumn: 'Золотая осень',
   hour: 'Час', hourNote: 'Небо середины июля: рассвет около 5:20, закат около 21:20.', slow: 'Тормозит?', slowTip: 'Лес сам снижает чёткость, пока не пойдёт плавно: подождите секунд двадцать. Всё равно рывками? Нажмите «Вся долина»: там есть лёгкая картинка.',
   settings: 'Настройки', menu: 'Меню', hide: 'Спрятать меню', world: 'Мир из зерна', day: 'Пустить день', pause: 'Пауза', control: 'Управление', sources: 'Откуда данные',
@@ -88,12 +119,42 @@ const RU_TEXT = {
   edges: 'Края', softer: 'Мягче', usual: 'Обычно', crisper: 'Резче', grass: 'Трава', less: 'Реже', denser: 'Гуще', shown: 'Показывать', more: 'Ещё',
   switches: { shadows: 'Тени', rays: 'Лучи солнца', clouds: 'Облака', wind: 'Ветер' },
   keys: 'Клавиши: 1–7 способ, M звук, H спрятать меню, N цифры, Esc закрыть окошко.',
-  data: 'Рельеф Copernicus GLO-30. Торатау снят с собственного дрона (212 кадров, погрешность около 0,4 м), Куштау уточнён по снимку (около 1,3 м). Цвет земли: contains modified Copernicus Sentinel data 2023, мелкий рисунок условный. Высота деревьев Meta и WRI, деревья стоят там, где лес на снимках, породы и ветви условные. Вода ESA WorldCover 2021. Дороги и озёра © участники OpenStreetMap. Трава, цветы, уступы, трещины и камни выращены из зерна.',
-  failed: 'Не получилось запустить. Обычная страница долины работает везде.', stopped: 'Остановилось', km: 'км', m: 'м',
+  data: 'Рельеф Copernicus GLO-30. Торатау снят с собственного дрона (212 кадров, погрешность около 0,4 м), Куштау уточнён по снимку (около 1,3 м). Цвет земли: contains modified Copernicus Sentinel data 2023, мелкий рисунок условный. Высота деревьев Meta и WRI, деревья стоят там, где лес на снимках, породы и ветви условные. Лес прошлых лет на лыжных просеках Куштау дорисован по их краям. Вода ESA WorldCover 2021. Дороги, озёра, дома, поля, лестница и канатная дорога © участники OpenStreetMap. Трава, цветы, уступы, трещины и камни выращены из зерна. История мест: страницы геопарка «Торатау» и Башкирская энциклопедия, легенда известна в пересказах.',
+  failed: 'Не получилось запустить. Обычная страница долины работает везде.', tooHeavy: 'Телефону не хватило памяти три раза подряд. Обычная страница долины легче и работает везде. Можно и обновить эту: она попробует самый лёгкий вид.', stopped: 'Остановилось', km: 'км', m: 'м',
   stages: ['Рельеф, небо и солнце', 'Выращиваем деревья', 'Сажаем лес по снимкам', 'Готовим видеокарту', 'Готово'],
   spots: { meadow: 'Луг с видом на гору', foot: 'У подножия', ribs: 'Скальные рёбра', top: 'Вершина', edge: 'Опушка', wood: 'В лесу', river: 'Река Белая', air: 'С высоты', shore: 'Берег Белой', slope: 'Белые склоны', lake: 'Озеро в карьере', pit: 'Над карьером', field: 'Луг' },
 };
 const EN_TEXT: typeof RU_TEXT = {
+  year:'Year', today:'Today', yearsError:'The relief could not load. Select the year to retry.',
+  years:[
+    'Shakhtau still stands whole, 336 m. Its place is checked on dated satellite pictures, its crest and gullies are read off one old photograph, the far slope is a guess. Below Toratau prisoners of the camp quarried limestone.',
+    'A second ropeway opened at Shakhtau in 1962.',
+    'The third ropeway line began operating in 1967.',
+    'Two lines carried limestone to the soda works and one to the cement works.',
+    'The first loaded buckets left Shakhtau on 3 November 1951.',
+    'The 2016 image shows water on the quarry floor.',
+    'Kushtau became a protected natural monument in 2020.',
+    'The stairs on Toratau opened on 1 May 2023.'
+  ],
+  look:'Go and see',
+  sights:{
+    whole:['Shakhtau whole','Shakhtau before the quarry, its summit 336 metres above sea level. Height and size come from the encyclopedia, its place from satellite pictures, its crest and gullies from one old photograph; the far slope is a guess.'],
+    rail:['Narrow gauge','Before the ropeway, stone went this way from Shakhtau to the Belaya. The bridge was timber; the route is approximate.'],
+    camp:['The camp','The camp below Toratau, 1949 to 1955. Prisoners broke limestone and burned lime for the building site. The layout is a guess.'],
+    rope:['Ropeway','Six and a half kilometres to the soda works, over fields and the Belaya. The lines follow OpenStreetMap, the towers stand by guess.'],
+    yard:['Yard below the hill','A satellite image of 1962 shows this yard. What stood in it is a guess.'],
+    pit:['Quarry','The outline of the quarry follows satellite images; the benches inside are guesses.'],
+    water:['Water below','Water on the quarry floor in 2016. By 2022 the lake was many times larger.'],
+    lake:['The lake','The hill stood right above this water.'],
+    kushtau:['Kushtau','Kushtau, a protected natural monument since 2020.'],
+    stairs:['The stairs','697 steps, 412 metres long, opened on 1 May 2023.'],
+  },
+  tales:{
+    toratau:{meadow:'Toratau means "fortress mountain". In the legend it is the fallen horse of Ashak, who chased Agidel.',foot:'For centuries people met below this hill for assemblies and the Sabantuy festival.',ribs:'These ribs are the remains of algae, bryozoans and sponges that lived in a sea almost 300 million years ago.',top:'There was a sanctuary on the top more than two thousand years ago. Archaeologists found it in 1951.',river:'In Bashkir the Belaya is Agidel. In the legend she is a girl whose father turned her into a river to save her from Ashak.',air:'Toratau, Shakhtau, Kushtau and Yuraktau: four reefs that stood in a chain at the edge of an ancient sea.'},
+    kushtau:{shore:'In the legend Kushtau is the falcon of Ashak with its wings spread.',slope:'Herds grazed around Kushtau as early as the Bronze Age.',top:'Kushtau was to be quarried like Shakhtau. Since 2020 it is a protected natural monument.',air:'Kushtau: a double ridge about four kilometres long, the most wooded of the four.'},
+    shakhtau:{lake:'A hill stood here before the quarry. In the legend Shakhtau is Ashak himself, turned to stone.',pit:'This hill was made into soda: from 1951 its limestone went to the works by ropeway.',field:'Before the quarry, oak and maple grew on the northern slopes and steppe cherry on the rocks.',air:'Before the quarry a hill more than a kilometre long stood here, its summit 336 metres above sea level.'},
+    yuraktau:{meadow:'Late in 1707 a battle went on below Yuraktau for ten days: rebels routed the regiment of Khokhlov, and only 370 of its men got through.',top:'In the first centuries AD there was a lookout on the top of Yuraktau.',air:'Yuraktau means "heart mountain". In one legend it is the heart of Ashak, thrown after Agidel.'},
+  },
   people:'People', valley:'In the valley: ', seen:'They see you as ', here:' is here. ', join:'. Tap a name to meet face to face, five metres apart.',
   offline:'You are offline', wave:'Wave · G', waving:'You wave', onFoot:'Walk to wave', sit:'Sit by a fire · C', up:'Stand up · C',
   fires:'Choose a fire', alone:'Be here alone', together:'See others again',
@@ -165,11 +226,12 @@ const EN_TEXT: typeof RU_TEXT = {
     ufo: 'Left: move. Right: higher, lower and faster.',
   },
   modes: { bike: 'Bicycle', horse: 'Horse', glider: 'Hang glider', sup: 'Board', ufo: 'UFO' },
+  play: 'Game · Song of the Shihans', quest: 'Or play a chapter: the third century, a hillfort on top of Toratau, and its gate to hold until dawn. Four to seven minutes; the story is invented.',
   back: '← The whole valley', places: 'Places', walk: 'Walk', fly: 'Fly', sound: 'Sounds', theme: 'Music', stats: 'Numbers', full: 'Full screen',
   tip: 'Click the picture to look with the mouse. WASD or arrows: walk, Shift: faster, Space twice: take off.', tipTouch: 'Left: press an arrow or drag to walk. Drag the picture to look. Right: up, down, run, binoculars.',
   touch: { move: 'Walk', up: 'Up', down: 'Down', run: 'Run', zoom: 'Binoculars' },
   noGpu: 'This browser has no WebGPU, and this many trees need it. A recent Chrome or Edge will do, and on iPhone Safari with iOS 26. The ordinary valley page works everywhere.',
-  anew: 'Grow it anew', note: 'The hill and the woods follow surveys and pictures. Ledges, cracks, shells, the kinds of trees and their branches are invented: they grow from a seed, now no.', credits: 'Made with', code: 'Code on GitHub',
+  buildHill: 'Build the hill · B', anew: 'Grow it anew', note: 'Most sinkholes are placed by the published density of the karst, not by survey. The hill and the woods follow surveys and pictures. Ledges, cracks, shells, the kinds of trees and their branches are invented: they grow from a seed, now no.', credits: 'Made with',
   season: 'Season', summer: 'Summer', autumn: 'Golden autumn',
   hour: 'Hour', hourNote: 'A mid-July sky: sunrise about 5:20, sunset about 21:20.', slow: 'Is it slow?', slowTip: 'The forest lowers its sharpness by itself until it runs smoothly: give it twenty seconds. Still jerky? Press The whole valley: it has a lighter picture.',
   settings: 'Settings', menu: 'Menu', hide: 'Hide the menu', world: 'World from seed', day: 'Run the day', pause: 'Pause', control: 'Controls', sources: 'Where the data come from',
@@ -178,8 +240,8 @@ const EN_TEXT: typeof RU_TEXT = {
   edges: 'Edges', softer: 'Softer', usual: 'Usual', crisper: 'Crisper', grass: 'Grass', less: 'Thinner', denser: 'Denser', shown: 'Show', more: 'More',
   switches: { shadows: 'Shadows', rays: 'Sun rays', clouds: 'Clouds', wind: 'Wind' },
   keys: 'Keys: 1–7 way to move, M sound, H hide the menu, N numbers, Esc close a panel.',
-  data: 'Relief Copernicus GLO-30. Toratau is surveyed with our own drone (212 pictures, error about 0.4 m), Kushtau refined from a picture (about 1.3 m). Colour of the land: contains modified Copernicus Sentinel data 2023, its fine pattern is invented. Tree heights Meta and WRI; trees stand where the pictures show woods, their kinds and branches are invented. Water ESA WorldCover 2021. Roads and lakes © OpenStreetMap contributors. Grass, flowers, ledges, cracks and stones grow from the seed.',
-  failed: 'It did not start. The ordinary valley page works everywhere.', stopped: 'Stopped', km: 'km', m: 'm',
+  data: 'Relief Copernicus GLO-30. Toratau is surveyed with our own drone (212 pictures, error about 0.4 m), Kushtau refined from a picture (about 1.3 m). Colour of the land: contains modified Copernicus Sentinel data 2023, its fine pattern is invented. Tree heights Meta and WRI; trees stand where the pictures show woods, their kinds and branches are invented. The wood of past years on Kushtau’s ski lanes is filled in from their edges. Water ESA WorldCover 2021. Roads, lakes, houses, fields, the staircase and the ropeway © OpenStreetMap contributors. Grass, flowers, ledges, cracks and stones grow from the seed. History of the places: the Toratau geopark and the Bashkir Encyclopedia; the legend is known from retellings.',
+  failed: 'It did not start. The ordinary valley page works everywhere.', tooHeavy: 'The phone ran out of memory three times in a row. The ordinary valley page is lighter and works everywhere. Or reload this one: it will try its lightest look.', stopped: 'Stopped', km: 'km', m: 'm',
   stages: ['Relief, sky and sun', 'Growing the trees', 'Planting the woods from the pictures', 'Preparing the graphics card', 'Ready'],
   spots: { meadow: 'Meadow facing the hill', foot: 'At the foot', ribs: 'Rock ribs', top: 'The top', edge: 'Edge of the wood', wood: 'In the wood', river: 'The Belaya river', air: 'From above', shore: 'Bank of the Belaya', slope: 'White slopes', lake: 'The quarry lake', pit: 'Over the quarry', field: 'Meadow' },
 };
@@ -190,6 +252,10 @@ export const stage = (p: number): string => T.stages[p >= 1 ? 4 : p > 0.75 ? 3 :
 document.documentElement.lang = EN ? 'en' : 'ru';
 const title = T.title[HILL_KEY];
 document.title = title;
-for (const [sel, text] of [['[data-title]', title], ['[data-about]', T.about], ['[data-home]', T.back], ['[data-loading-status]', T.stages[0]]] as const)
+for (const [sel, text] of [['[data-title]', title], ['[data-about]', T.about], ['[data-home]', T.back], ['[data-quest]', T.play], ['[data-quest-about]', T.quest], ['[data-loading-status]', T.stages[0]]] as const)
   for (const el of document.querySelectorAll(sel)) el.textContent = text;
 if (EN) for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-home]')) a.href = '/fly/?lang=en';
+for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-quest]')) {
+  if (EN) a.href = '/hold/?lang=en';
+  a.addEventListener('click', () => (window as unknown as { sda?: (...a: unknown[]) => void }).sda?.('quest_opened', { placement: a.dataset.quest! }));
+}

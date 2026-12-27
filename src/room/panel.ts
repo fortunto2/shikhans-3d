@@ -1,7 +1,8 @@
 import { button,put,type Menu } from '../menu.ts';
 import { EN,T } from '../text.ts';
 import type { FlyControls } from '../controls.ts';
-import { sites,type camp } from './camp.ts';
+import type { camp } from './camp.ts';
+import { sites } from './sites.ts';
 import { today,type Valley } from './wire.ts';
 import { names } from './names.ts';
 

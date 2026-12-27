@@ -33,7 +33,7 @@ export const horse: Factory = (s,phone,salt=0) => {
     foot.set(x,0,z).applyMatrix4(body.matrixWorld);
     return floor(foot.x,foot.z)-foot.y;
   }
-  return { body, back:5.9, focus:1.82, extras:[targets.group,...arrows.map(a=>a.mesh)],
+  return { body, back:6.1, focus:2.12, side:1.05, extras:[targets.group,...arrows.map(a=>a.mesh)],
     reset() {
       count=phase=gait=aimYaw=aimPitch=0;
       release=1;

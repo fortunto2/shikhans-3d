@@ -1,0 +1,1176 @@
+{
+  "$schema": "quest.schema.json",
+  "id": "hold",
+  "version": 2,
+  "title": {
+    "ru": "Ашак и Агидель",
+    "en": "Ashak and Agidel"
+  },
+  "naming": {
+    "ru": "Назовите обоих, если хотите. Имена останутся в этом браузере.",
+    "en": "Name them both if you like. The names stay in this browser."
+  },
+  "people": {
+    "agidel": {
+      "name": {
+        "ru": "Агидель",
+        "en": "Agidel"
+      },
+      "look": {
+        "ru": "Короткая тёплая рубаха, коса спрятана за пояс.",
+        "en": "Short wool tunic, braid tucked into her belt."
+      },
+      "gesture": {
+        "ru": "Делает петлю одной рукой.",
+        "en": "Makes a loop with one hand."
+      }
+    },
+    "ashak": {
+      "name": {
+        "ru": "Ашак",
+        "en": "Ashak"
+      },
+      "look": {
+        "ru": "Чёрная накидка, острая шапка с двумя хвостами, голый левый локоть.",
+        "en": "Black cloak, pointed cap with two tails, bare left elbow."
+      },
+      "gesture": {
+        "ru": "Просит жестом, ждёт открытой ладони.",
+        "en": "Offers a hand and waits for an open palm."
+      }
+    },
+    "arslan": {
+      "name": {
+        "ru": "Арслан",
+        "en": "Arslan"
+      },
+      "look": {
+        "ru": "У Агидели такие же густые брови. На плече сбруя.",
+        "en": "The same thick brows as Agidel. Harness on his shoulder."
+      },
+      "gesture": {
+        "ru": "Злится и поправляет перекрученные ремешки.",
+        "en": "Straightens twisted straps when angry."
+      }
+    },
+    "elder": {
+      "name": {
+        "ru": "Дед",
+        "en": "Grandfather"
+      },
+      "look": {
+        "ru": "Колено обёрнуто шерстью.",
+        "en": "Wool wrapped around one knee."
+      },
+      "gesture": {
+        "ru": "Показывает дорогу пяткой.",
+        "en": "Points the way with his heel."
+      }
+    },
+    "herder": {
+      "name": {
+        "ru": "Пастух",
+        "en": "Herder"
+      },
+      "look": {
+        "ru": "Серый воротник, трава на спине.",
+        "en": "Grey collar, grass on his back."
+      },
+      "gesture": {
+        "ru": "Прячет большой палец в кулаке, когда свистит.",
+        "en": "Folds his thumb in when he whistles."
+      }
+    },
+    "aysylu": {
+      "name": {
+        "ru": "Айсылу",
+        "en": "Aysylu"
+      },
+      "look": {
+        "ru": "Помощница у кладовой.",
+        "en": "The helper by the storehouse."
+      },
+      "gesture": {
+        "ru": "Бережно несёт ягоды.",
+        "en": "Carries the berries carefully."
+      }
+    },
+    "timer": {
+      "name": {
+        "ru": "Плотник",
+        "en": "Carpenter"
+      },
+      "look": {
+        "ru": "Стружка в волосах.",
+        "en": "Wood curls in his hair."
+      },
+      "gesture": {
+        "ru": "Щурится вдоль края.",
+        "en": "Sights down an edge."
+      }
+    },
+    "teller": {
+      "name": {
+        "ru": "Сказитель",
+        "en": "Storyteller"
+      },
+      "look": {
+        "ru": "За кадром",
+        "en": "Off screen"
+      },
+      "gesture": {
+        "ru": "Голос над долиной",
+        "en": "Voice over the valley"
+      }
+    }
+  },
+  "places": {
+    "summit": [
+      0,
+      0
+    ],
+    "gate": [
+      115,
+      20
+    ],
+    "south": [
+      105,
+      65
+    ],
+    "west": [
+      -20,
+      0
+    ],
+    "north": [
+      45,
+      -25
+    ],
+    "store": [
+      55,
+      25
+    ],
+    "relay": [
+      195,
+      20
+    ],
+    "foot": [
+      600,
+      0
+    ],
+    "ride": [
+      900,
+      0
+    ],
+    "wood": [
+      0,
+      -510
+    ],
+    "lakeCut": [
+      200,
+      -1150
+    ],
+    "southFoot": [
+      120,
+      410
+    ],
+    "southFold": [
+      110,
+      200
+    ],
+    "westFoot": [
+      -365,
+      -15
+    ],
+    "westFold": [
+      -150,
+      -15
+    ]
+  },
+  "controls": {
+    "lift": {
+      "ru": "Поднять брус",
+      "en": "Lift the bar"
+    },
+    "signal": {
+      "ru": "Подать знак пастуху",
+      "en": "Signal the herder"
+    },
+    "run": {
+      "ru": "Бежать с факелом",
+      "en": "Run up with the torch"
+    },
+    "ring": {
+      "ru": "Позвонить",
+      "en": "Ring"
+    },
+    "wait": {
+      "ru": "Не успеть",
+      "en": "Too late"
+    }
+  },
+  "sounds": {
+    "hoof": {
+      "ru": "Парный галоп по траве",
+      "en": "Two horses galloping on grass"
+    },
+    "clink": {
+      "ru": "Один удар в ладони",
+      "en": "One chime inside a palm"
+    },
+    "hush": {
+      "ru": "Ткань гасит металл",
+      "en": "Cloth muffles metal"
+    },
+    "whistle": {
+      "ru": "Свист снизу",
+      "en": "Whistle from below"
+    },
+    "snort": {
+      "ru": "Кобыла фыркает",
+      "en": "Mare snorting"
+    },
+    "strap": {
+      "ru": "Натяжение кожи",
+      "en": "Leather under tension"
+    },
+    "wind": {
+      "ru": "Ветер без низкого гула",
+      "en": "Wind without rumble"
+    },
+    "fire": {
+      "ru": "Треск хвороста",
+      "en": "Twigs breaking in the fire"
+    },
+    "beam": {
+      "ru": "Два дерева трутся",
+      "en": "Timber rubbing on timber"
+    },
+    "lake": {
+      "ru": "Вода у кромки травы",
+      "en": "Water lapping at grass"
+    },
+    "foot": {
+      "ru": "Ступни по сухой земле",
+      "en": "Feet on dry earth"
+    },
+    "knock": {
+      "ru": "Древко о створку спереди",
+      "en": "Shaft pounding the gate ahead"
+    },
+    "south": {
+      "ru": "Камни с юга. В титрах стрелка к звуку.",
+      "en": "Grit from the south. Caption with direction arrow."
+    },
+    "west": {
+      "ru": "Ремень на западе. Стрелка к звуку.",
+      "en": "Leather to the west. Arrow towards the sound."
+    },
+    "roll": {
+      "ru": "Два удара, шорох щебня",
+      "en": "Two impacts, scattering gravel"
+    },
+    "bow": {
+      "ru": "Тетива и глухой плетень",
+      "en": "String and wicker thud"
+    },
+    "snap": {
+      "ru": "Сломанная жердь",
+      "en": "Snapping pole"
+    },
+    "breath": {
+      "ru": "Вдох рядом",
+      "en": "Close breath"
+    },
+    "answer": {
+      "ru": "Колокольчики за спиной с отдельной задней подписью",
+      "en": "Bells behind, with a separate rear caption"
+    },
+    "herd": {
+      "ru": "Много копыт издалека",
+      "en": "Herd at a distance"
+    },
+    "arrow": {
+      "ru": "Воздух, щит, сухой шорох",
+      "en": "Air, shield, dry rustle"
+    },
+    "cup": {
+      "ru": "Край чашки о пряжку",
+      "en": "Rim of cup against buckle"
+    },
+    "steam": {
+      "ru": "Пар над деревом",
+      "en": "Steam on wood"
+    },
+    "cough": {
+      "ru": "Один кашель",
+      "en": "One cough"
+    },
+    "palms": {
+      "ru": "Ладони по дереву",
+      "en": "Palms on timber"
+    },
+    "wood": {
+      "ru": "Листва над головой",
+      "en": "Leaves overhead"
+    },
+    "sew": {
+      "ru": "Нить сквозь шерсть",
+      "en": "Thread through wool"
+    },
+    "stones": {
+      "ru": "Два разных стука камня",
+      "en": "Two different stone taps"
+    }
+  },
+  "card": {
+    "ru": "Что из этого правда",
+    "en": "What of this is true"
+  },
+  "truth": [
+    {
+      "words": {
+        "ru": "На вершине Торатау нашли позднесарматскую керамику III–V веков, а двор, ворота и штурм мы придумали.",
+        "en": "Late Sarmatian pottery from the third to fifth centuries was found atop Toratau, but the yard, gate and assault are invented."
+      },
+      "url": "https://geopark-toratau.ru/o-geoparke/istorija/arheologicheskoe-nasledie-sterlitamakskih-shihanov/"
+    },
+    {
+      "words": {
+        "ru": "Имена и речь условны — на каком языке здесь говорили в III веке, неизвестно.",
+        "en": "The names and speech belong to the tale — we don’t know what language people spoke here in the third century."
+      },
+      "url": "https://geopark-toratau.ru/o-geoparke/istorija/istorija-gory-toratau/"
+    }
+  ],
+  "outcomes": {
+    "yard": {
+      "ru": "Все семеро спаслись, но ворота придётся ставить заново. Арслан увёл кобылу, а Агидель и Ашак остались вместе.",
+      "en": "All seven are safe, but the gate needs rebuilding. Arslan took the mare home and Agidel and Ashak stayed together."
+    },
+    "bend": {
+      "ru": "Все семеро спаслись, ворота устояли, но створку раскололо. Арслан увёл кобылу, а Агидель и Ашак остались вместе.",
+      "en": "All seven are safe and the gate held, but one door is split. Arslan took the mare home, and Agidel and Ashak stayed together."
+    },
+    "wood": {
+      "ru": "Все семеро спаслись, но от зимнего запаса остался один мешок. Арслан увёл кобылу, а Агидель и Ашак остались вместе.",
+      "en": "All seven survived, but only one sack of grain remains for winter. Arslan took the mare home and Agidel and Ashak stayed together."
+    }
+  },
+  "scenes": [
+    {
+      "id": 1,
+      "hour": "17:19",
+      "title": {
+        "ru": "Торатау · III век н. э. · Сказка",
+        "en": "Toratau · Third century AD · A tale"
+      },
+      "parts": [
+        {
+          "id": "teller",
+          "player": "agidel",
+          "place": "foot",
+          "action": "skip",
+          "goal": {
+            "ru": "Пропустить",
+            "en": "Skip"
+          },
+          "see": {
+            "ru": "Внизу луг, выше — тесная тропа. На вершине деревня. Пропустить ▸",
+            "en": "A meadow, a narrow path above it, a village on the hilltop. Skip ▸"
+          },
+          "lines": [
+            {
+              "who": "teller",
+              "words": {
+                "ru": "Агидель ушла из дома с любимым Ашаком.",
+                "en": "Agidel ran away with Ashak, the man she loves."
+              }
+            },
+            {
+              "who": "teller",
+              "words": {
+                "ru": "Для побега она взяла у брата кобылу, за которой ходит весь табун.",
+                "en": "She took her brother’s mare, the one his whole herd follows."
+              }
+            },
+            {
+              "who": "teller",
+              "words": {
+                "ru": "Брат её Арслан уверен, что сестру увезли силой.",
+                "en": "Her brother Arslan thinks Ashak took her by force."
+              }
+            },
+            {
+              "who": "teller",
+              "words": {
+                "ru": "К ночи он придёт за ней с людьми.",
+                "en": "By nightfall he’ll be here with his men."
+              }
+            }
+          ],
+          "when": "always"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "hour": "17:20",
+      "title": {
+        "ru": "В седле",
+        "en": "In the saddle"
+      },
+      "parts": [
+        {
+          "id": "sleeve",
+          "player": "agidel",
+          "place": "ride",
+          "action": "wrap",
+          "goal": {
+            "ru": "Сними колокольчик с кобылы и заверни его в рукав Ашака.",
+            "en": "Take the bell off the mare and wrap it in Ashak’s sleeve."
+          },
+          "see": {
+            "ru": "Ты на кобыле брата. Ашак скачет рядом на гнедом. На повороте за спиной мелькнули всадники.",
+            "en": "You ride your brother’s mare. Ashak rides a bay beside you. Riders appear at the bend behind you."
+          },
+          "lines": [
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Вон брат! По звону найдёт!",
+                "en": "My brother! He’ll hear the bell!"
+              }
+            },
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Снимай колокольчик!",
+                "en": "Take it off!"
+              }
+            }
+          ],
+          "when": "always"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "hour": "17:22",
+      "title": {
+        "ru": "Луг",
+        "en": "The meadow"
+      },
+      "parts": [
+        {
+          "id": "bridle",
+          "player": "agidel",
+          "place": "foot",
+          "action": "walk",
+          "goal": {
+            "ru": "Оставь обеих лошадей у пастуха.",
+            "en": "Leave both horses with the herder."
+          },
+          "see": {
+            "ru": "Пастух показывает, как тропа зажата меж двух скал.",
+            "en": "He points to the path where it narrows between two rocks."
+          },
+          "lines": [],
+          "when": "always"
+        },
+        {
+          "id": "meadow",
+          "player": "agidel",
+          "place": "foot",
+          "action": "auto",
+          "goal": {
+            "ru": "Поднимаетесь пешком. У Ашака голый локоть.",
+            "en": "You climb on foot. Ashak has one bare elbow."
+          },
+          "see": {
+            "ru": "Пастух показывает, как тропа зажата меж двух скал.",
+            "en": "He points to the path where it narrows between two rocks."
+          },
+          "lines": [
+            {
+              "who": "herder",
+              "words": {
+                "ru": "Где её колокольчик?",
+                "en": "Where’s her bell?"
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "У Ашака в рукаве.",
+                "en": "In Ashak’s sleeve."
+              }
+            },
+            {
+              "who": "herder",
+              "words": {
+                "ru": "Хорошо. На звон она бежит, как на голос. А за ней весь табун.",
+                "en": "Good. She comes to that bell as if it were calling her. The whole herd follows."
+              }
+            },
+            {
+              "who": "herder",
+              "words": {
+                "ru": "Тропа одна, прямо в ворота. Понесётся табун, затопчет всех и ворота снесёт.",
+                "en": "Only one way up, straight to the gate. If the herd charges up here, they'll trample everyone and smash the gate."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "А как его повернуть?",
+                "en": "How do we turn them?"
+              }
+            },
+            {
+              "who": "herder",
+              "words": {
+                "ru": "Покажи огонь над воротами. Я на вашем гнедом перехвачу кобылу перед тесниной. Куда она, туда и остальные.",
+                "en": "Show me a flame above the gate. I’ll ride your bay and turn her before the narrows. Where she goes, they’ll go."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Не замёрз?",
+                "en": "Cold?"
+              }
+            },
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Только слева.",
+                "en": "Only on the left."
+              }
+            }
+          ],
+          "when": "always"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "hour": "18:50",
+      "title": {
+        "ru": "На вершине до темноты",
+        "en": "The hilltop before dark"
+      },
+      "parts": [
+        {
+          "id": "posts",
+          "player": "agidel",
+          "place": "gate",
+          "action": "posts",
+          "goal": {
+            "ru": "Реши, где встанут двое. Третье место достанется тебе.",
+            "en": "Choose two posts. The third is yours."
+          },
+          "see": {
+            "ru": "Вы запираете ворота. Во дворе дети прячутся за мешками зерна.",
+            "en": "Together you bar the gate. In the yard children hide behind sacks of grain."
+          },
+          "lines": [
+            {
+              "who": "timer",
+              "words": {
+                "ru": "Одной рукой? Ну-ка.",
+                "en": "One hand? Let’s see."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Двумя.",
+                "en": "Two."
+              }
+            },
+            {
+              "who": "elder",
+              "words": {
+                "ru": "Тут вас не тронут. Тут и хлеб наш на зиму. Мы с плотником поможем. Куда нам?",
+                "en": "You're safe here. Our winter grain is here too. The carpenter and I can help. Where do you need us?"
+              }
+            },
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Если ворота затрещат, позвоню. Услышат топот, им станет не до ворот. Кто добежит, тех пустим.",
+                "en": "If the gate starts to give, I'll ring. When they hear hooves, they'll forget about the gate. Whoever runs to us, we let in."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Сам же окажешься между ними и табуном. Как вернёшься?",
+                "en": "You’ll be caught between them and the herd. How will you get back in?"
+              }
+            },
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Ты откроешь.",
+                "en": "You’ll open the gate."
+              }
+            }
+          ],
+          "when": "always"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "hour": "22:20",
+      "title": {
+        "ru": "Ночь",
+        "en": "Night"
+      },
+      "parts": [
+        {
+          "id": "attack",
+          "player": "agidel",
+          "place": "gate",
+          "action": "brace",
+          "goal": {
+            "ru": "Упрись плечом в створку.",
+            "en": "Brace the gate with your shoulder."
+          },
+          "see": {
+            "ru": "Арслан с пятью людьми поднимается по тропе. Двое несут бревно. Последние ещё у поворота.",
+            "en": "Arslan comes up the path with five men. Two carry a log. The last men are still at the bend."
+          },
+          "lines": [
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Отдайте сестру! Я знаю, он увёз её силой!",
+                "en": "Give me back my sister! I know he took her by force!"
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Я сама ушла.",
+                "en": "I left on my own."
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "А кобыла тоже сама?",
+                "en": "Did the mare leave on her own too?"
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Нет. Кобылу украла.",
+                "en": "No. I stole the mare."
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Он тебя так говорить научил. Вышибайте ворота! Двое — через ограду!",
+                "en": "He told you to say that. Break down the gate! Two of you, over the fence!"
+              }
+            }
+          ],
+          "when": "always"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "hour": "22:21",
+      "title": {
+        "ru": "Уступ",
+        "en": "The ledge"
+      },
+      "parts": [
+        {
+          "id": "ledge",
+          "player": "ashak",
+          "place": "relay",
+          "action": "ring",
+          "goal": {
+            "ru": "Выбери, когда звонить. Услышав табун, люди Арслана побегут прятаться за ворота. Позвонишь сейчас: ворота ещё держатся, но дальним долго бежать. Подождёшь: все подойдут ближе, но ворота могут не выдержать.",
+            "en": "Choose when to ring. When they hear the herd, Arslan's men will run for shelter behind the gate. Ring now: the gate still holds, but the last men have far to run. Wait: they'll be closer, but the gate may give way."
+          },
+          "see": {
+            "ru": "С уступа видны и трещина, и последний человек на тропе. Пока ждёшь, он бежит вверх, а каждый удар удлиняет трещину.",
+            "en": "From the ledge you can see both the crack and the last man on the path. While you wait, he runs uphill and each blow widens the crack."
+          },
+          "lines": [
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Арслан! Уводи людей, я позову табун!",
+                "en": "Arslan! Get your men out of here or I’ll call the herd!"
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Тебя же первого затопчут!",
+                "en": "They’ll trample you first!"
+              }
+            }
+          ],
+          "when": "always"
+        },
+        {
+          "id": "rescue",
+          "player": "ashak",
+          "place": "gate",
+          "action": "walk",
+          "goal": {
+            "ru": "Беги вниз к последнему человеку. Выведи всех наверх.",
+            "en": "Run down to the last man. Bring them all back up."
+          },
+          "see": {
+            "ru": "Звон. С луга отвечает ржание. Земля дрожит. Люди бросают бревно и жмутся к скале. Кони уже отрезали спуск. С уступа видно, как последние двое бегут от поворота вверх, а за их спинами из-за скалы вылетает кобыла с табуном.",
+            "en": "One ring. A whinny answers from the meadow. The ground shakes. The men drop the log and press against the rock. The horses have cut off the way down. From the ledge you see the last two men running uphill from the bend. The mare comes round the rock right behind them, the herd on her heels."
+          },
+          "lines": [
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "К воротам! Все!",
+                "en": "To the gate! All of you!"
+              }
+            }
+          ],
+          "when": "always"
+        },
+        {
+          "id": "return",
+          "player": "ashak",
+          "place": "gate",
+          "action": "walk",
+          "goal": {
+            "ru": "Вернись за Арсланом. Протяни ему руку.",
+            "en": "Go back for Arslan. Give him your hand."
+          },
+          "see": {
+            "ru": "Арслан споткнулся о бревно.",
+            "en": "Arslan trips over the log."
+          },
+          "lines": [],
+          "when": "always"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "hour": "22:22",
+      "title": {
+        "ru": "По обе стороны ворот",
+        "en": "The gate between you"
+      },
+      "parts": [
+        {
+          "id": "gate",
+          "player": "agidel",
+          "place": "gate",
+          "action": "gate",
+          "goal": {
+            "ru": "Выбирай сразу. Впустишь семерых: все спасутся, но табун снесёт ворота. Дашь знак пастуху: ворота устоят, только если он успеет. Не успеет — табун ворвётся во двор.",
+            "en": "Choose now. Let the seven in: they'll live, but the herd will smash the gate. Signal the herder: the gate holds only if he's in time. If he isn't, the herd breaks into the yard."
+          },
+          "see": {
+            "ru": "В трещине ладонь брата. Ты прижимаешь к ней свою.",
+            "en": "Your brother’s hand appears in the crack. You press your palm to his."
+          },
+          "lines": [
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Сестра, открой!",
+                "en": "Sister, open up!"
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Сколько вас?",
+                "en": "How many?"
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Семеро. Твой тоже здесь.",
+                "en": "Seven. Your man’s with us."
+              }
+            }
+          ],
+          "when": "always"
+        },
+        {
+          "id": "in",
+          "player": "agidel",
+          "place": "gate",
+          "action": "auto",
+          "goal": {
+            "ru": "Семеро во дворе. Створку срывает с петель.",
+            "en": "Seven inside. The door comes off its hinges."
+          },
+          "see": {
+            "ru": "Семеро вбегают. Створку сносит. Дети с дедушкой у стены.",
+            "en": "Seven rush in. The gate falls. The children are safe by the wall."
+          },
+          "lines": [
+            {
+              "who": "timer",
+              "words": {
+                "ru": "Все здесь! И дети целы!",
+                "en": "All here! And the children are safe!"
+              }
+            }
+          ],
+          "when": "yard"
+        },
+        {
+          "id": "turn",
+          "player": "agidel",
+          "place": "gate",
+          "action": "auto",
+          "goal": {
+            "ru": "Пастух успел. Табун сворачивает.",
+            "en": "The herder made it. The herd turns."
+          },
+          "see": {
+            "ru": "Над воротами огонь. Пастух перехватывает кобылу перед тесниной.",
+            "en": "Fire above the gate. The herder turns the mare before the narrows."
+          },
+          "lines": [
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Гляди, за одной идут.",
+                "en": "Look, they all follow her."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Знакомо.",
+                "en": "Sounds familiar."
+              }
+            }
+          ],
+          "when": "bend"
+        },
+        {
+          "id": "out",
+          "player": "agidel",
+          "place": "gate",
+          "action": "auto",
+          "goal": {
+            "ru": "Табун во дворе. Зерно уходит в грязь.",
+            "en": "The herd is in the yard. Grain sinks into the mud."
+          },
+          "see": {
+            "ru": "Семеро у стены. Кони рвут мешки. Дети укрылись у дома.",
+            "en": "Seven at the wall. Horses tear the sacks. The children are safe by the house."
+          },
+          "lines": [
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "К стене! Ворота падают!",
+                "en": "Against the wall! The gate’s coming down!"
+              }
+            }
+          ],
+          "when": "wood"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "hour": "05:30",
+      "title": {
+        "ru": "Рассвет",
+        "en": "Dawn"
+      },
+      "parts": [
+        {
+          "id": "post",
+          "player": "ashak",
+          "place": "gate",
+          "action": "lift",
+          "goal": {
+            "ru": "Подай Арслану уцелевший брус: ворота ставить заново.",
+            "en": "Hand Arslan the one bar still whole. The gate needs rebuilding."
+          },
+          "see": {
+            "ru": "За спиной Арслана створка лежит на земле. Он пытается поднять брус один. Агидель берётся за другой конец.",
+            "en": "The door lies flat behind Arslan. He tries to lift the bar alone. Agidel takes the other end."
+          },
+          "lines": [],
+          "when": "yard"
+        },
+        {
+          "id": "buckle",
+          "player": "agidel",
+          "place": "gate",
+          "action": "lift",
+          "goal": {
+            "ru": "Помоги Арслану укрепить треснувшую створку.",
+            "en": "Help Arslan shore up the cracked gate."
+          },
+          "see": {
+            "ru": "Арслан примеряет к трещине тяжёлую доску. Ты держишь другой конец.",
+            "en": "Arslan fits a heavy plank across the crack. You hold the other end."
+          },
+          "lines": [],
+          "when": "bend"
+        },
+        {
+          "id": "tie",
+          "player": "agidel",
+          "place": "gate",
+          "action": "lift",
+          "goal": {
+            "ru": "Помоги Арслану вытащить мешок из-под бруса.",
+            "en": "Help Arslan free the sack beneath the bar."
+          },
+          "see": {
+            "ru": "Арслан и Агидель поднимают брус, под которым уцелел один мешок.",
+            "en": "Arslan and Agidel lift the bar. One sack survived underneath."
+          },
+          "lines": [],
+          "when": "wood"
+        },
+        {
+          "id": "brother",
+          "player": "agidel",
+          "place": "gate",
+          "action": "auto",
+          "goal": {
+            "ru": "Брат и сестра берутся за брус.",
+            "en": "Brother and sister take the bar."
+          },
+          "see": {
+            "ru": "Брат и сестра поднимают брус.",
+            "en": "Brother and sister lift the bar."
+          },
+          "lines": [
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Одной рукой? Ну-ка.",
+                "en": "One hand? Let’s see."
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Двумя.",
+                "en": "Two."
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Я его бить шёл. А он за нами вернулся.",
+                "en": "I came to beat him. He came back for us."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Я с ним остаюсь.",
+                "en": "I’m staying with him."
+              }
+            },
+            {
+              "who": "arslan",
+              "words": {
+                "ru": "Оставайся, сестра. Заберу только кобылу.",
+                "en": "Stay, sister. I’ll just take the mare."
+              }
+            }
+          ],
+          "when": "always"
+        },
+        {
+          "id": "needle",
+          "player": "agidel",
+          "place": "foot",
+          "action": "auto",
+          "goal": {
+            "ru": "Арслан ведёт кобылу домой. Агидель зашивает рукав на руке Ашака.",
+            "en": "Arslan leads the mare home. Agidel sews up Ashak’s sleeve while he’s still wearing it."
+          },
+          "see": {
+            "ru": "Она перекладывает иглу и чешет ему нос.",
+            "en": "She switches hands with the needle and scratches his nose."
+          },
+          "lines": [
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Чешется.",
+                "en": "It itches."
+              }
+            },
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Локоть?",
+                "en": "Your elbow?"
+              }
+            },
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Нос.",
+                "en": "My nose."
+              }
+            }
+          ],
+          "when": "always"
+        },
+        {
+          "id": "pair",
+          "player": "ashak",
+          "place": "summit",
+          "action": "stones",
+          "goal": {
+            "ru": "Положи рядом два камня. Один за Агидель, другой за Ашака.",
+            "en": "Lay two stones side by side. One for Agidel, one for Ashak."
+          },
+          "see": {
+            "ru": "Два камня у края тропы.",
+            "en": "Two stones at the edge of the path."
+          },
+          "lines": [],
+          "when": "always"
+        },
+        {
+          "id": "stones",
+          "player": "ashak",
+          "place": "summit",
+          "action": "auto",
+          "goal": {
+            "ru": "Агидель и Ашак",
+            "en": "Agidel and Ashak"
+          },
+          "see": {
+            "ru": "Два камня у края тропы.",
+            "en": "Two stones at the edge of the path."
+          },
+          "lines": [
+            {
+              "who": "agidel",
+              "words": {
+                "ru": "Чтобы помнили. Вот ты, а вот я.",
+                "en": "So it's remembered. That's you. That's me."
+              }
+            },
+            {
+              "who": "ashak",
+              "words": {
+                "ru": "Два камня. Пусть тут и лежат.",
+                "en": "Two stones. Let them stay here."
+              }
+            }
+          ],
+          "when": "always"
+        }
+      ]
+    }
+  ],
+  "posts": {
+    "bar": {
+      "ru": "Брус · Без помощника не успеешь быстро впустить людей.",
+      "en": "Bar · Without help you'll be slow to let people in."
+    },
+    "fence": {
+      "ru": "Ограда · Без помощника двое перелезут во двор.",
+      "en": "Fence · Without help, two men will climb into the yard."
+    },
+    "fire": {
+      "ru": "Огонь · Без помощника знак пастуху подавать тебе: бегом наверх.",
+      "en": "Fire · Without help you must run up and signal the herder yourself."
+    }
+  },
+  "events": {
+    "early": {
+      "who": "timer",
+      "words": {
+        "ru": "Заждались отставших, табун уже рядом! Берусь за второй конец!",
+        "en": "Those two took too long. The herd's on us! I've got the other end!"
+      }
+    },
+    "late": {
+      "who": "agidel",
+      "words": {
+        "ru": "Все у ворот, а брус трещит. Одной мне быстро не поднять. Дед с факелом наготове.",
+        "en": "They're all at the gate and the bar's splitting. I can't lift it fast alone. Grandfather has the torch ready."
+      }
+    },
+    "ring": {
+      "who": "ashak",
+      "words": {
+        "ru": "Все под стеной. Звоню!",
+        "en": "They're all at the wall. Ringing now!"
+      }
+    },
+    "gap": {
+      "who": "agidel",
+      "words": {
+        "ru": "Двое перелезли! Мы их вытеснили. Плотник держит ограду, у бруса я одна.",
+        "en": "Two got in! We drove them back. The carpenter's at the fence. I'm alone at the bar."
+      }
+    },
+    "far": {
+      "who": "agidel",
+      "words": {
+        "ru": "Огонёк пастуха далеко, у края луга.",
+        "en": "The herder’s light is far across the meadow."
+      }
+    },
+    "near": {
+      "who": "agidel",
+      "words": {
+        "ru": "Огонёк пастуха уже движется к теснине.",
+        "en": "The herder’s light is moving towards the narrows."
+      }
+    },
+    "alone": {
+      "who": "agidel",
+      "words": {
+        "ru": "Отставшие едва успели. Брус на мне, дед с факелом наверху.",
+        "en": "The last two barely made it. The bar is mine. Grandfather has the torch."
+      }
+    },
+    "ready": {
+      "who": "timer",
+      "words": {
+        "ru": "Все под стеной. Поднимем вдвоём! За факелом тебе наверх.",
+        "en": "All at the wall. We can lift it together! You’ll have to run up with the torch."
+      }
+    },
+    "wall": {
+      "who": "ashak",
+      "words": {
+        "ru": "Спустись с уступа к людям под стеной. Помоги им добраться до ворот.",
+        "en": "Go down to the men at the wall. Help them reach the gate."
+      }
+    },
+    "risk": {
+      "who": "agidel",
+      "words": {
+        "ru": "Замешкаемся с брусом — табун доберётся до зимнего хлеба.",
+        "en": "If the bar sticks, the herd will reach our winter grain."
+      }
+    }
+  }
+}

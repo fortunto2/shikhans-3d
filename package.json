@@ -1,10 +1,10 @@
 {
-  "name": "shikhans",
+  "name": "shihans",
   "version": "1.0.0",
   "description": "Four hills of Bashkortostan as a real place in the browser (three.js, WebGPU)",
   "author": "Rustam Salavatov (https://rustman.org)",
   "license": "SEE LICENSE IN LICENSE",
-  "homepage": "https://shikhans.rustman.org",
+  "homepage": "https://shihans3d.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/fortunto2/shikhans-3d.git"
@@ -15,21 +15,21 @@
     "terrain",
     "landscape",
     "procedural",
-    "shikhans",
+    "shihans",
     "bashkortostan"
   ],
   "private": true,
   "type": "module",
   "scripts": {
     "data": "node data/get.mjs",
-    "postinstall": "node data/get.mjs",
+    "postinstall": "npm ci --prefix src/hold --ignore-scripts --no-audit --no-fund && node data/get.mjs",
     "dev": "vite",
     "build": "tsc -p . && tsc -p tools && node tools/check-lib.ts && vite build",
     "typecheck": "tsc -p . && tsc -p tools && node tools/check-lib.ts",
     "preview": "vite preview",
     "harness": "node tools/harness.ts",
-    "remote": "node tools/remote/run.ts",
-    "model": "node --max-old-space-size=8000 tools/nanite-model.ts"
+    "model": "node --max-old-space-size=8000 tools/nanite-model.ts",
+    "test": "node --test 'src/**/*.test.mjs'"
   },
   "dependencies": {
     "@dgreenheck/ez-tree": "^1.1.0",

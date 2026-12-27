@@ -125,7 +125,7 @@ export class PerfPanel {
         }
       }
     }
-    if (now - this.lastPaint >= 250) {
+    if (now - this.lastPaint >= 250 && document.body.classList.contains('stats')) {
       this.lastPaint = now;
       this.snap = this.measure();
       this.paint(now < this.warmUntil);

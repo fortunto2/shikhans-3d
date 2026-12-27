@@ -66,9 +66,10 @@ const washes = uniformArray<'vec4'>(MEADOW.map((_, i) => {
   const w = MEADOW.map((_, j) => Math.exp(-(((i - j) / 1.8) ** 2) / 2)), sum = w.reduce((x, y) => x + y);
   return v4([...[0, 1, 2].map((c) => MEADOW.reduce((x, s, j) => x + s.petal[c] * w[j], 0) / sum), 1]);
 }), 'vec4');
-/** What the flowers at `p` come to from afar: their mean colour, and (a) how thick they stand. */
-export const bloomTint = (p: Vec2, level?: number): Vec4 => {
+/** What the flowers at `p` come to from afar: their mean colour, and (a) how thick they stand. `grain`: a noise of some metres, -0.5..0.5. */
+export const bloomTint = (p: Vec2, grain: Float, level?: number): Vec4 => {
   const f = even(sortAt(p, level)).mul(MEADOW.length - 1.001), i = int(floor(f));
+  // (a colony of vetch is clumps between grass, its heads a twelfth of the ground: as one even wash it read as bare red soil from the air)
   const patch = vetchAt(p, level);
-  return vec4(mix(mix(washes.element(i).rgb, washes.element(i.add(1)).rgb, fract(f)), vec3(0.81, 0.37, 0.62), patch), bloomAt(p, level, patch));
+  return vec4(mix(mix(washes.element(i).rgb, washes.element(i.add(1)).rgb, fract(f)), vec3(0.81, 0.37, 0.62), patch), bloomAt(p, level, patch).mul(mix(1, smoothstep(-0.18, 0.3, grain).mul(0.95), patch)));
 };

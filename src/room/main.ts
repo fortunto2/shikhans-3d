@@ -17,11 +17,21 @@ import { names } from './names.ts';
 const rooms=new WeakMap<FlyControls,{mount(menu:Menu):void}>();
 export function bindRoom(c:FlyControls,menu:Menu){ rooms.get(c)?.mount(menu); }
 
-export function room(c:FlyControls,scene:T.Scene,music:Music) {
+export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object3D)=>Promise<void>) {
   const q=new URLSearchParams(location.search), harness=q.has('harness');
   const net=new Valley(), me=tracker(c), actors=new Map<number,ReturnType<typeof figure>>();
   const fake=q.get('room')==='fake' ? rehearsal(c,net.peers,q.get('crowd')==='10'?10:3,harness) : null;
   const fires=new Map<string,ReturnType<typeof hearth>>();
+  // (fires that burnt out are lit again elsewhere; the first one's shaders are built in the background, src/warmup.ts)
+  const cold:ReturnType<typeof hearth>[]=[];
+  let ready=false,asked=false;
+  function kindle(){
+    if(asked) return;
+    asked=true;
+    const first=hearth();
+    first.update(0,c.camera);
+    void prepare(first.root).then(()=>{cold.push(first);ready=true;});
+  }
   const near=new Set<number>(), hud=marks(c.camera), audio=sounds(music);
   let crowd:ReturnType<typeof resting>|undefined;
   let shot=0,marked=false;
@@ -46,6 +56,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music) {
     if(!started){
       started=true;
       if(!fake && !harness && q.get('room')!=='off') net.connect(enabled);
+      setTimeout(kindle,9000); // (after the start's own shaders)
     }
     const now=performance.now(), gesture=actions.step(dt);
     ui(now,enabled);
@@ -75,21 +86,26 @@ export function room(c:FlyControls,scene:T.Scene,music:Music) {
     c.camera.updateMatrixWorld();
     const pos=c.camera.position;
     time+=dt;
-    let distance=Infinity;
+    let distance=Infinity, bearing=0;
     const burning=new Set<string>();
     function light(x:number,z:number){
       const key=Math.round(x)+','+Math.round(z);
       if(burning.has(key)) return;
+      kindle();
+      if(!ready) return;
       burning.add(key);
       let fire=fires.get(key);
       if(!fire){
-        fire=hearth(x,z);
+        fire=cold.pop() ?? hearth();
+        fire.root.position.set(x,0,z);
+        fire.lay((heightAt(x+1,z)-heightAt(x-1,z))/2,(heightAt(x,z+1)-heightAt(x,z-1))/2);
         fires.set(key,fire);
         scene.add(fire.root);
       }
       fire.root.position.y=heightAt(x,z);
       fire.update(time,c.camera);
-      distance=Math.min(distance,fire.root.position.distanceTo(pos));
+      const d=fire.root.position.distanceTo(pos);
+      if(d<distance){distance=d; bearing=Math.atan2(x-pos.x,pos.z-z)*180/Math.PI;}
     }
     if(actions.seat){
       const {x,z,yaw}=actions.seat;
@@ -108,21 +124,25 @@ export function room(c:FlyControls,scene:T.Scene,music:Music) {
       if(d<=50 && !near.has(p.id)){
         near.add(p.id);
         hud.ping(p.id);
-        audio.hello();
+        audio.hello(Math.atan2(x-pos.x,pos.z-z)*180/Math.PI,d);
       } else if(d>54) near.delete(p.id);
       hud.draw(p.id,names[p.name],x,y+(sitting?1.24:k===5?3:2.12),z,d);
       if(d>200 || !c.rides) continue;
       if(sitting) light(x-radius*Math.sin(r[4]),z-radius*Math.cos(r[4]));
-      if(seen.size>=10 || (k===1 && !r[5] && !r[7] && d>8)){
+      // Comes out of the crowd at 8 m, goes back at 10.5 and only after 3 s at rest: a visitor at the edge was built and thrown away in turn.
+      const had=actors.get(p.id), idle=k===1 && !r[5] && !r[7];
+      if(had && !idle) had.busy=time;
+      if(seen.size>=10 || (idle && d>(had?10.5:8) && !(had && time-had.busy<3))){
         if(!crowd) crowd=resting();
         crowd.add(x,y,z,r[4],p.name);
         continue;
       }
       const kind=k===4||k===7?1:k;
-      let actor=actors.get(p.id);
+      let actor=had;
       if(!actor || actor.kind!==kind){
         if(actor) dispose(actor.root);
         actor=figure(kind,p.name,c.rides.cover);
+        actor.busy=time;
         actors.set(p.id,actor);
         scene.add(actor.root);
       }
@@ -135,9 +155,9 @@ export function room(c:FlyControls,scene:T.Scene,music:Music) {
         crowd.finish();
       } else crowd.body.removeFromParent();
     }
-    hud.end(); marked=people.length>0; audio.update(distance);
+    hud.end(); marked=people.length>0; audio.update(distance,bearing);
     for(const [key,f] of fires) if(!burning.has(key)){
-      dispose(f.root); fires.delete(key);
+      f.root.removeFromParent(); cold.push(f); fires.delete(key);
     }
     for(const [id,a] of actors) if(!seen.has(id)){
       dispose(a.root); actors.delete(id);

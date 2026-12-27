@@ -14,6 +14,7 @@
 //               so it composites with the hardware-drawn geometry by the ordinary depth test.
 // Leaves are alpha-tested in the walk (explicit mip from the triangle's texel/pixel ratio, coverage-preserving
 // scale), and the impostor cross-fade dither is applied there too. One sample per pixel: no MSAA on these pixels.
+import { gpuOnly } from './gpu-only.ts';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, Loop, Discard, storage, uniform, uint, int, float, vec2, vec3, vec4, uvec2, min, max, abs, clamp, log2,
@@ -22,7 +23,7 @@ import {
   length, cross, cameraPosition,
 } from 'three/tsl';
 import type { ComputeNode, StorageBufferNode } from 'three/webgpu';
-import { SW_CAP, MAX_TRIS, PHASE2_LAYER, SW, SPLAT_BIT, minU, minI, maxI } from './constants.ts';
+import { SOFTWARE, SW_CAP, MAX_TRIS, PHASE2_LAYER, SW, SPLAT_BIT, minU, minI, maxI } from './constants.ts';
 import type { NaniteRenderer } from './renderer.ts';
 import type { Bool, Float, Int, Uint, Vec2, Vec3 } from '../types.ts';
 import type { ClusterVertex, Counters, Shading, U } from './types.ts';
@@ -31,7 +32,7 @@ import { makeLeafAlphaLod, ditherAt, ditherAlt, LEAF_COV, LEAF_DITHER, mipBias, 
 import { FoliageMaterial, leafThin } from './foliage.ts';
 
 /** Visibility buffer capacity (pixels of the drawing buffer); a bigger screen falls back to hardware only. */
-export const MAX_PIXELS = 3840 * 2160;
+export const MAX_PIXELS = SOFTWARE ? 3840 * 2160 : 1;
 const MAX_BOX = 48; // a triangle walks at most this many pixels a side (the classification keeps them far smaller)
 const EMPTY = 0xffffffff;
 /** Debug 5 colour of the software rasterizer's pixels. */
@@ -55,11 +56,11 @@ export class SoftRaster {
   readonly size = uniform(new THREE.Vector2(1, 1)); // drawing buffer pixels
   readonly viewProj = uniform(new THREE.Matrix4());
   readonly near = uniform(0.3);
-  readonly listAttr = new THREE.StorageBufferAttribute(new Uint32Array(SW_CAP * 2), 2);
+  readonly listAttr = gpuOnly(SW_CAP * 2, 2);
   // (its counts: clusters, triangles (appended), clusters (clamped), in the main view's counters at SW)
   readonly ctr: Counters;
   readonly dispatchAttr = new THREE.IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1, 0]), 4);
-  readonly depthAttr = new THREE.StorageBufferAttribute(new Uint32Array(MAX_PIXELS), 1);
+  readonly depthAttr = gpuOnly(MAX_PIXELS, 1);
   /**
    * Off for now (set per frame by the application: the demo's SW_ALTITUDE, with the splats from 2 km up): it costs
    * ~0.36 ms a frame whatever it takes (clear, two walks, the resolve) and redoes each triangle's vertices twice, and
@@ -68,7 +69,7 @@ export class SoftRaster {
    */
   idle = false;
   resolveMesh: THREE.Mesh | null = null;
-  readonly idAttr = new THREE.StorageBufferAttribute(new Uint32Array(MAX_PIXELS), 1);
+  readonly idAttr = gpuOnly(MAX_PIXELS, 1);
   readonly wants: (cw: Vec3, rad: Float, tris: Uint) => Bool;
   readonly append: (inst: Uint, c: Uint, tris: Uint) => void;
   readonly reset: ComputeNode;
@@ -271,7 +272,7 @@ export class SoftRaster {
   begin(renderer: THREE.WebGPURenderer, camera: THREE.PerspectiveCamera, width: number, height: number): void {
     this.size.value.set(width, height);
     this.near.value = camera.near;
-    this.on.value = this.nanite.u.sw?.value === 1 && !this.idle && width * height <= MAX_PIXELS ? 1 : 0;
+    this.on.value = SOFTWARE && this.nanite.u.sw?.value === 1 && !this.idle && width * height <= MAX_PIXELS ? 1 : 0;
     if (this.resolveMesh) this.resolveMesh.visible = this.on.value === 1; // (not even a fullscreen pass of discards)
     renderer.compute(this.reset);
     this.ran = true;
@@ -307,7 +308,7 @@ export class SoftRaster {
     const normal = FOLD_FIX ? select(leaf.or(f.unfoldOf.element(type).equal(0)), smooth, unfold(smooth, face, cameraPosition.sub(world))) : smooth;
     const slopes = this._uvSlopes(t);
     const barkLayer = tex.barkLayerOf(type), texel = texture(tex.bark, uv).depth(uint(barkLayer)).level(this._lod(slopes, tex.bark.image.width)).rgb;
-    const bark = f.look.solidTexel ? f.look.solidTexel(texel, uv, barkLayer) : texel;
+    const bark = f.look.solidTexel ? f.look.solidTexel(texel, uv, barkLayer, normal) : texel;
     const open = t.V[0].open.mul(w.q[0]).add(t.V[1].open.mul(w.q[1])).add(t.V[2].open.mul(w.q[2]));
     const leafLayer = tex.leafLayerOf(type), tint = f.look.tint(inst, f._a(inst), f._b(inst));
     const leafRgb = texture(tex.leaf, uv).depth(uint(leafLayer)).level(this._lod(slopes, tex.leaf.image.width)).rgb;

@@ -25,6 +25,7 @@ check(board.x < 14 && board.z>20 && board.y===3,'paddle cannot cross a bank and 
 const wing=run('glider',flat,120);
 const foot=dismount(wing,flat,true);
 check(foot.z===wing.z && foot.x===wing.x && foot.y===1.7 && foot.z < -20,'step off at the glider, not its camera');
-check(run('glider',flat,1800).landed,'lands on flat terrain');
+check(run('glider',flat,1800,-Math.PI/2).landed,'lands on flat terrain');
+check(!run('glider',flat,1800).landed,'never comes down on the river');
 check(run('glider',{...flat,floor:x=>.5*x},120).y>wing.y,'windward lift');
 

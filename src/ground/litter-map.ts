@@ -1,3 +1,5 @@
+import { woodfall } from './woodfall.ts';
+import { floodLevels } from './flood.ts';
 // Which tree's leaves lie where, near the viewer: a 256 m square of half-metre texels round the camera, rebuilt from
 // the instances as it moves (a grid of buckets finds the trees in it). Per texel: red the kind of leaf of the tree
 // whose crown is most over it (floor-leaves.ts LEAF_KINDS + 1, 0 none), green how much has fallen there (by every
@@ -59,6 +61,7 @@ export function createLitterMap() {
   // flying low): it runs in slices of SLICE_MS a frame into its own arrays, published (with its centre) when done
   const work = new Uint8Array(N * N * 4);
   function* rebuild(cx: number, cz: number): Generator<void, void, void> {
+    const stage = floodLevels(cx, cz, LITTER_SIZE / 2 + 12);
     work.fill(0);
     best.fill(0);
     amount.fill(0);
@@ -76,6 +79,7 @@ export function createLitterMap() {
           debris.place(a[i * 4], a[i * 4 + 2], s);
           if (turn > 0) drift.place(a[i * 4], a[i * 4 + 1], a[i * 4 + 2], VARIANTS[type].height * s, turn);
         }
+        const level = stage ? stage(a[i * 4], a[i * 4 + 2]) : 0;
         const fall = LEAF_KINDS[kind - 1] === 'pine' ? NEEDLES : fallOf(turn) * 1.2;
         const tx = (a[i * 4] - x0) / cellM, tz = (a[i * 4 + 2] - z0) / cellM, rt = R / cellM;
         const xa = Math.max(0, Math.floor(tx - rt)), xb = Math.min(N - 1, Math.ceil(tx + rt));
@@ -90,7 +94,7 @@ export function createLitterMap() {
           }
           if (w > best[p]) {
             best[p] = w;
-            work[p * 4] = kind;
+            work[p * 4] = kind + level;
             work[p * 4 + 2] = Math.round(Math.min(1, turn / 2) * 255);
           }
         }
@@ -99,6 +103,7 @@ export function createLitterMap() {
     }
     for (let p = 0; p < N * N; p++) work[p * 4 + 1] = Math.round(Math.min(1, amount[p] * 1.6) * 255);
     debris.publish();
+    woodfall(debris.group, cx, cz);
     drift.publish(cx, cz);
     data.set(work);
     tex.needsUpdate = true;

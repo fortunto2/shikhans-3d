@@ -23,16 +23,28 @@ export interface SlowFrames {
 
 export function createSlowFrames(): SlowFrames {
   const log: Slow[] = [];
-  let prev = 0, js = 0, start = 0, lastSkipped = false, frames: number[] = [];
+  let prev = 0, js = 0, start = 0, lastSkipped = false, head = 0, count = 0;
+  // Grow only if the actual display rate exceeds the initial capacity.
+  let frames = new Float64Array(1024);
   return {
     begin(now, skipped, queueMs) {
       if (prev) {
         const ms = now - prev;
-        frames.push(now);
+        while (count && now - frames[head] > KEEP_MS) {
+          head = (head + 1) % frames.length;
+          count--;
+        }
+        if (count === frames.length) {
+          const more = new Float64Array(count * 2);
+          more.set(frames.subarray(head));
+          more.set(frames.subarray(0, head), count - head);
+          frames = more;
+          head = 0;
+        }
+        frames[(head + count++) % frames.length] = now;
         if (ms > SLOW_MS) log.push({ at: now, ms, cause: lastSkipped ? 'gpu queue' : js > SLOW_MS * 0.6 ? 'main thread' : 'browser', js, queue: queueMs });
       }
       while (log.length && now - log[0].at > KEEP_MS) log.shift();
-      frames = frames.filter((t) => now - t <= KEEP_MS);
       prev = now;
       start = now;
       lastSkipped = skipped;
@@ -42,7 +54,7 @@ export function createSlowFrames(): SlowFrames {
       js = now - start;
     },
     report() {
-      if (!log.length) return `slow frames  none over ${SLOW_MS} ms of ${frames.length}`;
+      if (!log.length) return `slow frames  none over ${SLOW_MS} ms of ${count}`;
       const by = (c: Slow['cause']): Slow[] => log.filter((s) => s.cause === c);
       const med = (v: number[]): number => [...v].sort((a, b) => a - b)[v.length >> 1] ?? 0;
       const line = (c: Slow['cause']): string => {
@@ -51,7 +63,7 @@ export function createSlowFrames(): SlowFrames {
       };
       const worst = [...log].sort((a, b) => b.ms - a.ms).slice(0, 5)
         .map((s) => `  ${s.ms.toFixed(1)} ms: ${s.cause}, main thread ${s.js.toFixed(1)}, gpu queue ${s.queue.toFixed(1)}`);
-      return [`slow frames  ${log.length} over ${SLOW_MS} ms of ${frames.length} in the last ${KEEP_MS / 1000} s, by cause:`,
+      return [`slow frames  ${log.length} over ${SLOW_MS} ms of ${count} in the last ${KEEP_MS / 1000} s, by cause:`,
         ...(['gpu queue', 'main thread', 'browser'] as const).map(line).filter(Boolean), ' worst', ...worst].join('\n');
     },
   };

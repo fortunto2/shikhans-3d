@@ -1,8 +1,25 @@
 // The processor's copies of what the GPU holds: three keeps the array of every buffer and picture it uploads (582 MB in Safari
 // as a phone, half of what the page took), and nothing reads them again. After the start they go back to the system.
+import type { BuiltTree } from './trees.ts';
 import * as THREE from 'three/webgpu';
 
 const LEAST = 1.5e6; // bytes: smaller ones stay (some are written again: the litter map, the terrain's patches)
+/** Gives an array's memory back at once: Safari collects late, and a start makes hundreds of MB of these in seconds. Nobody may read it after. */
+export const release = (...views: (ArrayBufferView | null | undefined)[]): void => {
+  for (const v of views) if (v?.byteLength && v.buffer instanceof ArrayBuffer) (v.buffer as Movable).transfer?.(0);
+};
+
+// The growing promise keeps the worker replies alive. Once the atlas
+// has been submitted, all draws use the renderer’s own combined buffers.
+// Late models are still being filled and never pass through the bake.
+export function releaseBaked(trees: BuiltTree[]) {
+  for (const t of trees) {
+    if (t.later || t.noImpostor) continue;
+    const { bark, leaves } = t.src;
+    release(t.vtx, t.idx, t.rec, t.meta, bark.pos, bark.nrm, bark.uv, bark.idx, leaves.pos, leaves.nrm, leaves.uv);
+  }
+}
+
 type Uploads = Record<'createAttribute' | 'createStorageAttribute' | 'createIndirectStorageAttribute', (a: THREE.BufferAttribute) => void> & Record<'createTexture' | 'updateTexture', (t: THREE.Texture, o: unknown) => void>;
 type Movable = ArrayBuffer & { transfer?: (size: number) => ArrayBuffer };
 

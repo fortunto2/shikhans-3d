@@ -1,8 +1,8 @@
 import {personParts} from './person.js'
-export function makeRider({T,env,phone=false}){
-  const parts=personParts(T,env,phone)
+export function makeRider({T,env,phone=false,salt=0}){
+  const parts=personParts(T,env,phone,'bike',salt)
   const {group,cloth,V,bone,loft,oval,rod,build,batch,segment,joint,sides,
-    shirt,light,skin,ink,white,idx}=parts
+    ink,white,idx}=parts
   const {sin,cos}=Math
   const canvas=0x73513c, flap=0xc5884f, web=0x514c38, leather=0x9f5837
   function pack(){
@@ -62,22 +62,7 @@ export function makeRider({T,env,phone=false}){
   }
   let start
   const visible=[]
-  function grip(r){
-    loft([[-.044,.034,.036],[0,.051,.054],[.058,.049,.05],[.081,.055,.055],
-      [.098,.05,.052],[.111,.054,.053],[.129,.048,.048]],shirt,16)
-    if(!phone)loft([[.103,.054,.055],[.108,.055,.055]],0xb4c6bf)
-    loft([[.112,.044,.044],[.16,.044,.045],[.273,.028,.029],[.331,.03,.032]],light,16)
-    const hand=bone()
-    oval(skin,0,.02,.012,.049,.023,.039,14,.72)
-    for(let i=0;i<4;i++){
-      const x=r*(i-.5*3)*.021
-      oval(light,x,.005,-.023,.011,.028,.014,10)
-      oval(skin,x,-.018,-.011,.011,.011,.02,8)
-    }
-    oval(light,-r*.039,-.006,.018,.015,.023,.022)
-    return hand
-  }
-  const {torso,head,limbs}=build(pack,cap,trainer,grip,
+  const {torso,head,limbs}=build(pack,cap,trainer,null,
     on=>{
       if(on)start=idx.length
       else for(let i=start;i<idx.length;i++)visible.push(idx[i])

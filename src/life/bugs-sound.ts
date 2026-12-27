@@ -1,9 +1,11 @@
+import { flyingInsects } from '../sound/nearby.ts';
 import { Vector3, type Camera } from 'three/webgpu';
 import type { Music } from '../music.ts';
 import { random } from './bugs-flowers.ts';
 
 // Quiet, gesture gated and subordinate to the existing ambience switch.
 export function insectSounds(music: Music) {
+  if (music.valley) return flyingInsects(music.valley);
   let ctx: AudioContext | undefined, bus: GainNode, tone: OscillatorNode, volume: GainNode, stereo: StereoPannerNode;
   let enabled = false;
   function sync() {

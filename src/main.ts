@@ -1,4 +1,6 @@
+import { falls, fellAt, tooHeavy } from './phone-guard.ts'; // (first: it may ask for a lighter start)
 import { touch } from './crew.ts';
+import './lean-three.ts';
 import { T } from './text.ts';
 import * as THREE from 'three/webgpu';
 import { createTerrain } from './terrain.ts';
@@ -7,7 +9,7 @@ import { buildAllTrees } from './trees.ts';
 import { LoadingScreen } from './loading.ts';
 import { LEAF_KINDS } from './forge/leaves.ts';
 import { SEED } from './seed.ts';
-import { growLeaves, loadLayer } from './textures.ts';
+import { growLeaves, loadLayer, picturesDone } from './textures.ts';
 import { quiet, valleyReady } from './valley.ts';
 import { mark, markWhen } from './marks.ts';
 import { forestRadius, plantForest } from './placement.ts';
@@ -66,6 +68,7 @@ function beginLoading() {
   const terrainReady = createTerrain(terrainSize);
   // (a failure surfaces where it's awaited; meanwhile no unhandled-rejection noise)
   for (const p of [...barkLayers, ...leafLayers, floorMaps.ready, planting, growing, terrainReady]) p.catch(() => {});
+  void Promise.allSettled([...barkLayers, ...leafLayers]).then(picturesDone);
   for (const [name, work] of [['leaves_at', Promise.all(leafLayers)], ['planted_at', planting], ['grown_at', growing], ['floor_at', floorMaps.ready], ['land_at', terrainReady]] as const) markWhen(name, work);
   return { barkLayers, leafLayers, floorMaps, planting, growing, terrainReady };
 }
@@ -89,4 +92,4 @@ const fail = (e: unknown): void => {
   demo.error = String(e instanceof Error ? (e.stack ?? e) : e);
   ui.fail(e, T.failed);
 };
-(adapterReady ? start(adapterReady) : webgl('WebGPU is not available in this browser.')).catch(fail);
+(tooHeavy ? Promise.resolve(ui.fail(`${falls} starts ended at: ${fellAt}`, T.tooHeavy)) : adapterReady ? start(adapterReady) : webgl('WebGPU is not available in this browser.')).catch(fail);

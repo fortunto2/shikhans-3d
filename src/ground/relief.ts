@@ -7,16 +7,18 @@ import { Fn, Loop, If, Break, float, vec2, uniform, select, smoothstep, max, mix
 import { detailPos } from '../planet.ts';
 import type * as THREE from 'three/webgpu';
 import type { Float, Vec2 } from '../types.ts';
+import { touch } from '../crew.ts';
 
 const MAX_STEPS = 32;
 /** Steps down the view ray (looking straight down takes half); 0 turns the relief off (`?relief=0`; off on touch). */
 const params = new URLSearchParams(location.search);
-export const reliefSteps = uniform(Number(params.get('relief') ?? (matchMedia('(pointer: coarse)').matches ? 0 : MAX_STEPS)));
+export const reliefSteps = uniform(Number(params.get('relief') ?? (touch ? 0 : MAX_STEPS)));
 export const RELIEF_STEPS = MAX_STEPS;
 
 export interface Relief {
   depth: number; // m: the lowest point under the tops
   tile: number; // m a tile of the maps
+  steps?: number; // optional cap for shallow materials
   fade: number; // m: gone by this distance
 }
 
@@ -37,7 +39,8 @@ export function reliefUv(height: THREE.Texture, uv: Vec2, dx: Vec2, dy: Vec2, r:
       const slide = vec2(toEye.x, toEye.z).negate().div(max(toEye.y, 0.25)).div(r.tile);
       // (more steps up close and at grazing angles, where coarse layers show as terraces: the user's close-up)
       const near = float(1).sub(smoothstep(2, 12, dist)).mul(0.5).add(0.5);
-      const n = max(1, mix(reliefSteps.mul(0.25), reliefSteps, float(1).sub(toEye.y)).mul(near).floor());
+      const count = r.steps ? reliefSteps.min(r.steps) : reliefSteps;
+      const n = max(1, mix(count.mul(0.25), count, float(1).sub(toEye.y)).mul(near).floor());
       const layer = float(1).div(n);
       const stepUv = slide.mul(depth).mul(layer);
       const at = uv.toVar(), ray = float(0).toVar();
@@ -50,7 +53,7 @@ export function reliefUv(height: THREE.Texture, uv: Vec2, dx: Vec2, dy: Vec2, r:
         If(nextRay.greaterThanEqual(nextSurface), () => {
           // bisect between the last two layers (the linear guess alone left terraces on the leaves' edges up close)
           const lo = float(0).toVar(), hi = float(1).toVar();
-          Loop(5, () => {
+          Loop(r.steps ? 2 : 5, () => {
             const mid = lo.add(hi).mul(0.5);
             const midRay = ray.add(layer.mul(mid));
             const midSurface = float(1).sub(sample(height, at.add(stepUv.mul(mid)), dx, dy));

@@ -70,8 +70,9 @@ export interface NaniteLook {
   solidValue?: (inst: Uint, b: Vec4, type: Uint) => Float;
   /** Solid triangles' colour before lighting: the texture's, the instance's tint and solidValue (the bake: 1 and 0). */
   solidColour: (rgb: Vec3, tint: Float, value: Float) => Vec3;
-  /** The solid texture's colour by its place (texture coordinates, array layer), before solidColour; none: as it is. */
-  solidTexel?: (rgb: Vec3, uv: Vec2, layer: Float) => Vec3;
+  /** The solid texture's colour by its place (texture coordinates, array layer), before solidColour; none: as it is.
+   * `normal`: the world's, where the draw has no geometry of its own (the software rasterizer's full-screen resolve). */
+  solidTexel?: (rgb: Vec3, uv: Vec2, layer: Float, normal?: Vec3) => Vec3;
   /** Solid triangles' view-space normal, bent by a relief of the texture's (none: the mesh's own). */
   solidNormal?: (tex: THREE.Texture, uv: Vec2, layer: Float, bias: Float) => Vec3;
   /** Cards' colour before lighting: the texture's, its array layer, the instance's tint and cardValue, the sky it sees (`open`). */

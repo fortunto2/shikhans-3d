@@ -1,5 +1,7 @@
 # AGENTS.md
 
+> `tools/remote/` (the first author's scripts for his own test PC) is not part of this repository.
+
 Guide for coding agents working on **Nanite Forest**, a three.js WebGPU tech demo: a 1M-tree forest (ez-tree) drawn
 with a Nanite-style GPU-driven cluster LOD system. `README.md` is the overview and controls; this file covers the
 things that aren't obvious from the code.

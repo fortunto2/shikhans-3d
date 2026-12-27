@@ -5,6 +5,14 @@ import type { Batch } from './render.ts';
 import type { Music } from '../music.ts';
 
 export function whistle(music:Music) {
+  if (music.valley) {
+    const valley = music.valley;
+    let next = 0;
+    return (d: number, bearing = 0) => {
+      const now = performance.now();
+      if (now >= next && valley.event('squirrel', bearing, d)) next = now + 6000;
+    };
+  }
   let audio:AudioContext|undefined,next=0;
   function unlock(){
     if(!music.on||typeof AudioContext==='undefined')return;
@@ -28,7 +36,7 @@ export function whistle(music:Music) {
   };
 }
 
-export function colony(a:Animal,models:Map<string,Batch>,c:Moment,d:number,call:(d:number)=>void){
+export function colony(a:Animal,models:Map<string,Batch>,c:Moment,d:number,call:(d:number,bearing?:number)=>void){
   const m=models.get('squirrel')!,{hx:x,hz:z}=a, y=heightAt(x,z), t=c.time+a.phase;
   const face=atan2(x-c.x,z-c.z);
   const pitch=slope(x,z,face,.18),roll=-slope(x,z,face+PI/2,.16);
@@ -58,7 +66,7 @@ export function colony(a:Animal,models:Map<string,Batch>,c:Moment,d:number,call:
   }
   if(c.preview){m.put(x,y+.05,z,a.yaw,pitch,roll,1,1,2,.5+.5*sin(t*2));return;}
   if(!a.alert && !a.stare && Math.hypot(d,c.y-y)<15*c.scale && a.hide<=0){
-    call(d);a.stare=1;a.hide=5+a.phase%10;a.wait=.18;
+    call(d,atan2(x-c.x,c.z-z)*180/PI);a.stare=1;a.hide=5+a.phase%10;a.wait=.18;
     if(!a.travel)a.travel=1.05;
   }
   if(d>16*c.scale)a.stare=0;

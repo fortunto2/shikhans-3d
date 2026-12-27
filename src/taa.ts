@@ -19,10 +19,11 @@ import {
   Fn, uniform, texture, textureLoad, ivec2, int, vec2, vec3, vec4, float, max, min, select, clamp, dot, sqrt, exp,
   screenUV, screenSize, abs, length, If,
 } from 'three/tsl';
-import { cloudHistory, previousCloud } from './sky/banks.ts';
+import { cloudHistory, mistBefore, previousCloud } from './sky/banks.ts';
 import { PLANET_RADIUS } from './planet.ts';
 import { ditherShift } from './nanite-lib/index.ts';
 import type { Float, IVec2, Vec2, Vec3 } from './types.ts';
+import { touch } from './crew.ts';
 
 const halton = (i: number, b: number): number => {
   let f = 1, r = 0;
@@ -30,6 +31,9 @@ const halton = (i: number, b: number): number => {
   return r;
 };
 const params = new URLSearchParams(location.search);
+// The phone stretches a 2x history over a 3x display. Compensate in
+// the existing compressed-light filter. Keep explicit debug values exact.
+const stretch = !params.has('sharpen') && touch && devicePixelRatio > 2;
 // the jitter's spread (scene pixels; 1 = the whole pixel): with MSAA, which already smooths geometric edges, half a
 // pixel (the jitter is for what's smaller than its samples, and a narrower spread keeps the image sharper); without,
 // the whole pixel: the jitter is the anti-aliasing
@@ -52,6 +56,9 @@ const meanWeight = (ratio: number): number => {
   return sum / (n * n);
 };
 
+/** Metres between two frames that are a jump, not a flight (the fastest flight, 900 m/s, makes 15). */
+const JUMP = 100;
+
 /** Colour <-> YCoCg (the neighbourhood box is tighter around foliage greens in it than in RGB). */
 const toYCoCg = (c: Vec3): Vec3 => vec3(dot(c, vec3(0.25, 0.5, 0.25)), dot(c, vec3(0.5, 0, -0.5)), dot(c, vec3(-0.25, 0.5, -0.25)));
 const toRGB = (y: Vec3): Vec3 => vec3(y.x.add(y.y).sub(y.z), y.x.add(y.z), y.x.sub(y.y).sub(y.z));
@@ -69,6 +76,8 @@ const PERCEPTUAL = params.get('taaspace') !== 'linear';
 // million pixels). Lean: the god rays (smooth, half resolution) read once for the 3x3, not 9 times; the depth's dilation over
 // the cross (5), not the square; the history's weight from a Catmull-Rom tap, not its own read. 34 reads a pixel -> 21.
 const LEAN = params.get('taalean') !== '0';
+/** How far the history may leave the box behind mist, as a share of a cloud's room (`?mistfloor=0`: not at all). */
+const MIST_FLOOR = Number(params.get('mistfloor') ?? 0.7);
 // (test switches, the AMD PC's TAA split: ?taataps=5 the scene's samples over the cross, not the square; ?taahist=bilinear
 // one history tap, not Catmull-Rom's 5)
 const TAPS5 = params.get('taataps') === '5';
@@ -124,6 +133,8 @@ export class TAA {
       invViewProj: uniform(new THREE.Matrix4()), // this frame, unjittered
       prevViewProj: uniform(new THREE.Matrix4()), // last frame, unjittered
       reproject: uniform(new THREE.Matrix4()), // prevViewProj x invViewProj (this frame's clip -> last frame's)
+      rayOf: uniform(new THREE.Matrix4()), // invViewProj measured from the eye (this frame's clip -> a direction)
+      prevFromEye: uniform(new THREE.Matrix4()), // prevViewProj of a point measured from this frame's eye
       viewer: uniform(new THREE.Vector3()),
       prevViewer: uniform(new THREE.Vector3()),
       resetting: uniform(1),
@@ -224,7 +235,7 @@ export class TAA {
       const lift = drop(world, u.viewer).sub(drop(world, u.prevViewer)).mul(w4.w);
       const prevClip = u.reproject.mul(ndc).add(u.prevViewProj.mul(vec4(0, lift, 0, 0))).toVar();
       const sky = cloudHistory(zMin, u.viewer, world, rays);
-      If(sky, () => { prevClip.assign(u.prevViewProj.mul(previousCloud(w4, u.viewer))); });
+      If(sky, () => { prevClip.assign(u.prevFromEye.mul(previousCloud(u.rayOf.mul(vec4(ndc.xy, 1, 1)).xyz, u.viewer.y))); });
       // (minus the trees' own motion in the wind: depth only knows where the scenery was)
       const prevUv = vec2(prevClip.x.div(prevClip.w).mul(0.5).add(0.5), prevClip.y.div(prevClip.w).mul(-0.5).add(0.5))
         .sub(wind ? textureLoad(wind, p).xy : vec2(0)); // (none in the WebGL mode: src/webgl/output.ts)
@@ -236,21 +247,27 @@ export class TAA {
       const moved = clamp(length(prevUv.sub(screenUV).mul(screenSize)).mul(4), 0, 1);
       // The half-size tap is shared by all nine samples. Their spatial
       // variance misses the variance between cloud integration depths.
-      const floor = select(sky, vec3(0.24, 0.09, 0.09), vec3(1e-4));
+      // Only for what was sky last frame too (its weight is kept negative): a leaf that has just gone passed for a
+      // cloud's noise and stood on the sky as a pale copy.
+      const past = (LEAN ? histTaps.a : this.historyTex.sample(prevUv).a).toVar();
+      // (the same noise lies over the ground behind the dawn mist: a whole bank there breathed with every frame's integration depth)
+      const veil = mistBefore(u.viewer, world, drop(world, u.viewer)).mul(MIST_FLOOR).max(1e-3);
+      const floor = select(sky, vec3(0.24, 0.09, 0.09).mul(select(past.lessThan(0), float(1), float(0.2))), vec3(0.24, 0.09, 0.09).mul(veil));
       const ext = max(sigma.mul(moved.mul(BOX_MOVING - BOX_STILL).add(BOX_STILL)), floor);
       const outside = max(max(abs(d.x).div(ext.x), abs(d.y).div(ext.y)), abs(d.z).div(ext.z)); // (> 1: outside the box)
       const clipped = toRGB(select(outside.greaterThan(1), mean.add(d.div(outside)), hist));
       // the history's weight: none off screen or after a reset, less the further outside the box it was
-      const kept = select(onScreen.and(u.resetting.equal(0)), min(LEAN ? histTaps.a : this.historyTex.sample(prevUv).a, u.maxWeight), float(0));
+      const kept = select(onScreen.and(u.resetting.equal(0)), min(abs(past), u.maxWeight), float(0));
       const wHist = kept.mul(clamp(float(2).sub(outside), 0.5, 1));
       // blend in tone-mapped space (weights 1 / (1 + luma)): bright sky pixels don't swamp the leaves next to them
-      const cur = sum.div(max(w, 1e-5));
+      // (nothing to blend with: the neighbourhood's mean, soft for a frame where the lone samples are speckles)
+      const cur = select(u.resetting.equal(0), sum.div(max(w, 1e-5)), toRGB(mean));
       const wc = w.div(cur.x.add(cur.y).add(cur.z).div(3).add(1));
       const wh = wHist.div(clipped.x.add(clipped.y).add(clipped.z).div(3).add(1));
       const out = cur.mul(wc).add(clipped.mul(wh)).div(max(wc.add(wh), 1e-5));
       // (?taadebug=2: how far each pixel's history is fetched from, in pixels x 0.1: red x, green y)
       if (params.get('taadebug') === '2') return vec4(abs(prevUv.sub(screenUV).mul(screenSize)).mul(0.1), 0, 1);
-      return vec4(clamp(dec(out), 0, 65000), wHist.add(w));
+      return vec4(clamp(dec(out), 0, 65000), wHist.add(w).mul(select(sky, float(-1), float(1))));
     })();
   }
 
@@ -289,7 +306,8 @@ export class TAA {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     this.viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
-    this.u.sharpen.value = this.enabled ? this.sharpen : 0;
+    const gain = stretch ? Math.min(this.sharpen * 2.2, 0.85) : this.sharpen;
+    this.u.sharpen.value = this.enabled ? gain : 0;
     this.u.off.value = this.enabled ? 0 : 1;
     if (!this.enabled) {
       ditherShift.value.set(0, 0);
@@ -332,14 +350,19 @@ export class TAA {
     const w = out.x, h = out.y;
     this.u.histSize.value.set(w, h);
     const src = this.history[this.frame % 2], dst = this.history[(this.frame + 1) % 2];
-    for (const rt of this.history) if (rt.width !== w || rt.height !== h) {
-      rt.setSize(w, h);
-      this.reset = true;
-    }
+    // (only the one written now: the last picture stays readable at its old size. Emptied with it, every step of the automatic quality
+    // showed one frame of raw speckles: WALK3-VIEWER, 26 Dec 2026)
+    if (dst.width !== w || dst.height !== h) dst.setSize(w, h);
+    // A jump to another place: the last picture's hill hung in the new sky for a third of a second (WALK1-MOMENTS, 26 Dec 2026).
+    if (viewer.distanceToSquared(this.prevViewer) > JUMP * JUMP) this.reset = true;
     const u = this.u;
     u.invViewProj.value.copy(this.viewProj).invert();
     u.prevViewProj.value.copy(this.reset ? this.viewProj : this.prevViewProjCPU);
     u.reproject.value.multiplyMatrices(u.prevViewProj.value, u.invViewProj.value);
+    // (the eye is taken out here, in doubles: on the GPU thousands of metres cancelled to a ray of length 1, half a pixel of noise, and in
+    // Safari the sky of every dense screen crawled with coloured dashes: Rustam's iPhone, 2026-12-26; forest/skynoise.py)
+    u.rayOf.value.makeTranslation(-viewer.x, -viewer.y, -viewer.z).multiply(u.invViewProj.value);
+    u.prevFromEye.value.makeTranslation(viewer.x, viewer.y, viewer.z).premultiply(u.prevViewProj.value);
     u.viewer.value.copy(viewer);
     u.prevViewer.value.copy(this.reset ? viewer : this.prevViewer);
     u.resetting.value = this.reset ? 1 : 0;

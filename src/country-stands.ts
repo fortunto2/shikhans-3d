@@ -5,7 +5,9 @@ import { autumnAt, withAutumn } from './autumn-cpu.ts';
 import { heightAt, PARCELS } from './valley.ts';
 import { TILE, type PlantConfig, type TilePlants } from './planting.ts';
 
-const distance = (x: number, z: number) => Math.max(Math.abs(x) - 6400, NORTH - z, z - SOUTH);
+/** Metres past the surveyed strip; trees of their own stand there as far as STANDS from it (thinning out over the last ones). */
+export const STANDS = 3100;
+export const distance = (x: number, z: number) => Math.max(Math.abs(x) - 6400, NORTH - z, z - SOUTH);
 
 // The 12.8 km tree pages follow the hill centres. They reach a little
 // farther west than the rectangular height strip, and less far east.
@@ -17,17 +19,19 @@ function inPage(x: number, z: number) {
   return Math.abs(x-page[0]) < 6400;
 }
 
+/** A stand's own number and seed: the tile whose west edge lies `i` tiles and whose north edge lies `j` tiles from Toratau. */
+export const countryId = (i: number, j: number) => (j+60)*64+i+22;
 // World-anchored tiles so a stand is the same from every starting hill.
 export function countryTiles(add: (id: number, x: number, z: number) => void) {
   for (let j = -54; j < 15; j++) for (let i = -21; i < 21; i++) {
     const x = (i + .5) * TILE, z = (j + .5) * TILE, d = distance(x, z);
-    if (d > -TILE / 2 - 1050 && d < 4300) add((j+60)*64+i+22, x-hill.at[0], z-hill.at[1]);
+    if (d > -TILE / 2 - 1050 && d < 4300) add(countryId(i, j), x-hill.at[0], z-hill.at[1]);
   }
 }
 
 // Reuse the forest's existing instance slots, variants and impostor atlas.
 // Yield between rows on slow devices instead of blocking on a dense stand.
-export function* countryStand(cfg: PlantConfig, id: number, cx: number, cz: number): Generator<void, TilePlants> {
+export function* countryStand(cfg: PlantConfig, id: number, cx: number, cz: number, reach = STANDS): Generator<void, TilePlants> {
   const rnd = mulberry32(Math.imul(id, 0x79a31b7d) ^ cfg.salt);
   const n = 24, data = new Float32Array(n*n*8);
   const parcels = PARCELS.d;
@@ -39,7 +43,7 @@ export function* countryStand(cfg: PlantConfig, id: number, cx: number, cz: numb
       const x = cx + (((i+2*rnd()+n-.5)%n)/n-.5)*TILE;
       const z = cz + (((j+2*rnd()+n-.5)%n)/n-.5)*TILE;
       const u = x + hill.at[0], v = z + hill.at[1], d = distance(u,v);
-      if ((d < 1100 && inPage(u, v)) || d > 3100 + rnd()*950) continue;
+      if ((d < 1100 && inPage(u, v)) || d > reach + rnd()*950) continue;
       const col = Math.floor((u+40000+(rnd()-.5)*26)*.0256);
       const row = Math.floor((v+40000+(rnd()-.5)*26)*.0256);
       const code = parcels[row*2048+col];

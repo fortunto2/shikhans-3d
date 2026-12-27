@@ -115,7 +115,7 @@ export function makeScatter(seed: number, cells: number, share: number) {
     }
     return found;
   };
-  return { near, cos, sin, size, id, cells };
+  return { near, cos, sin, size, id, cells, cx, cy, on };
 }
 
 /** the forest floor's tile (m) and its texels (cm a pixel: 5 m over 1024) */

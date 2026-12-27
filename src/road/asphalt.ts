@@ -27,7 +27,7 @@ export function weather(road: Road, tone: Vec3, pixel: Float, chip: Float, stone
     .mul(float(.013).div(w).min(1)).mul(.68);
   const stain = vec3(.22,.192,.158).mul(float(1).add(blot.mul(.2)).add(wear.mul(.08))
     .sub(wheel.mul(.155)).sub(pitch.mul(.41)).sub(smoothstep(2.74,3.46,r).mul(.24)));
-  const clay = mix(vec3(.115,.065,.04), vec3(.245,.135,.075), smoothstep(-.43,.45,broken));
+  const clay = mix(vec3(.14,.111,.079), vec3(.262,.212,.155), smoothstep(-.43,.45,broken));
   const shoulder = mix(clay, vec3(.074,.061,.052), smoothstep(-.58,.1,rim));
   tone.assign(mix(shoulder, stain.mul(float(1).sub(seam)), seal));
 }

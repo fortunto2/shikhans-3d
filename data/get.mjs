@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
-const SITE = process.env.SHIKHANS_DATA ?? 'https://shikhans.rustman.org/next/';
+const SITE = process.env.SHIHANS_DATA ?? 'https://shihans3d.com/next/';
 const list = Object.entries(JSON.parse(await readFile(new URL('./manifest.json', import.meta.url), 'utf8')));
 const root = new URL('../public/', import.meta.url);
 const sum = (b) => createHash('sha256').update(b).digest('hex');
@@ -15,7 +15,7 @@ async function one([name, { sha256 }]) {
   const file = new URL(name, root);
   const here = await readFile(file).catch(() => null);
   if (here && sum(here) === sha256) return void kept++;
-  const r = await fetch(`${SITE}${name}?v=${sha256.slice(0, 10)}`);
+  const r = await fetch(SITE + name.replace(/(\.[^./]+)$/, `.${sha256.slice(0, 10)}$1`)); // (named as src/stamped.ts names it)
   if (!r.ok) throw new Error(`${name}: the site answered ${r.status}`);
   const b = Buffer.from(await r.arrayBuffer());
   if (sum(b) !== sha256) return void stale.push(name);

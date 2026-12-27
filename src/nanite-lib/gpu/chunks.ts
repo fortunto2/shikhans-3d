@@ -1,3 +1,4 @@
+import { readPlant } from './plant-record.ts';
 // Coarse culling for the instance passes: the instances in runs of up to CHUNK consecutive ones (compact: the planting
 // puts each tile's plants in Morton order, src/planting.ts), each with a box around its instances' bounding spheres. Per
 // frame and view the CPU tests the boxes against the view (frustum, distance, the look's curvature) and the
@@ -32,20 +33,24 @@ export class InstanceChunks {
 
   /**
    * `a`, `b`: the instances (a: x y z scale, b: .., .., type, ..); `types`: (.., .., radius, height) per type;
-   * `radius`: the curvature's R (points drop by d^2 / 2R from the viewer; Infinity: flat).
+   * `radius`: the curvature's R (points drop by d^2 / 2R from the viewer; Infinity: flat); from instance `wide` on a run may be twice as wide.
    */
-  constructor(a: Float32Array, b: Float32Array, types: THREE.Vector4[], radius = Infinity) {
+  constructor(a: Float32Array, b: Float32Array, types: THREE.Vector4[], radius = Infinity, packed?: Uint32Array, wide = Infinity) {
     this.radius = radius;
     // (a bigger forest: wider runs, so they fit the uniform array)
-    let extent = EXTENT, r = InstanceChunks.runs(a, b, types, extent);
-    while (r.start.length > MAX_CHUNKS) r = InstanceChunks.runs(a, b, types, (extent *= 1.5));
+    let extent = EXTENT, r = InstanceChunks.runs(a, b, types, extent, packed, wide);
+    while (r.start.length > MAX_CHUNKS) r = InstanceChunks.runs(a, b, types, (extent *= 1.5), packed, wide);
     this.count = r.start.length;
     this.start = r.start;
     this.size = r.size;
     this.box = r.box;
     let h = 0;
     const height = Float64Array.from(types, (t) => t.w);
-    for (let i = 0; i < a.length / 4; i++) h = Math.max(h, height[b[i * 4 + 2]] * a[i * 4 + 3]);
+    for (let i = 0; i < (packed ?? a).length; i += 4) {
+      const type = packed ? (packed[i+1] >>> 24) & 31 : b[i+2];
+      const scale = packed ? (packed[i+2] >>> 18) / 4096 : a[i+3];
+      h = Math.max(h, height[type] * scale);
+    }
     this.maxHeight = h;
   }
 
@@ -77,14 +82,17 @@ export class InstanceChunks {
   }
 
   /** Recomputes the boxes of the chunks holding instances from `first` on (a late model's: its radius changed). */
-  refit(a: Float32Array, b: Float32Array, types: THREE.Vector4[], first: number): void {
+  refit(a: Float32Array, b: Float32Array, types: THREE.Vector4[], first: number, words?: Uint32Array): void {
+    const tmp = new Float32Array(8);
     for (let c = 0; c < this.count; c++) {
       const s = this.start[c], e = s + this.size[c];
       if (e <= first) continue;
       const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
       for (let i = s; i < e; i++) {
-        const t = types[b[i * 4 + 2]], sc = a[i * 4 + 3], r = t.z * sc;
-        const cx = a[i * 4], cy = a[i * 4 + 1] + t.w * 0.5 * sc, cz = a[i * 4 + 2];
+        if (words) readPlant(words, i * 4, tmp);
+        const pos = words ? tmp : a, j = words ? 0 : i * 4;
+        const t = types[words ? tmp[6] : b[j + 2]], sc = pos[j + 3], r = t.z * sc;
+        const cx = pos[j], cy = pos[j + 1] + t.w * 0.5 * sc, cz = pos[j + 2];
         box[0] = Math.min(box[0], cx - r); box[1] = Math.min(box[1], cy - r); box[2] = Math.min(box[2], cz - r);
         box[3] = Math.max(box[3], cx + r); box[4] = Math.max(box[4], cy + r); box[5] = Math.max(box[5], cz + r);
       }
@@ -92,8 +100,8 @@ export class InstanceChunks {
     }
   }
 
-  private static runs(a: Float32Array, b: Float32Array, types: THREE.Vector4[], extent: number) {
-    const n = a.length / 4;
+  private static runs(a: Float32Array, b: Float32Array, types: THREE.Vector4[], narrow: number, words?: Uint32Array, wide = Infinity) {
+    const n = (words ?? a).length / 4, tmp = new Float32Array(8);
     // (typed arrays and a type table: over 2.5M instances, Vector4 reads and array pushes were ~1 s of a phone's load)
     const rad = Float64Array.from(types, (t) => t.z), half = Float64Array.from(types, (t) => t.w * 0.5);
     const most = Math.ceil(n / CHUNK) * 4 + 64; // (runs also break at extent: grown when it runs out)
@@ -104,9 +112,11 @@ export class InstanceChunks {
       size[m++] = k;
     };
     for (let i = 0; i < n; i++) {
-      const t = b[i * 4 + 2], s = a[i * 4 + 3], r = rad[t] * s;
-      const cx = a[i * 4], cy = a[i * 4 + 1] + half[t] * s, cz = a[i * 4 + 2];
-      if (k > 0 && (k === CHUNK || (x1 > cx + r ? x1 : cx + r) - (x0 < cx - r ? x0 : cx - r) > extent || (z1 > cz + r ? z1 : cz + r) - (z0 < cz - r ? z0 : cz - r) > extent)) {
+      if (words) readPlant(words, i * 4, tmp);
+      const pos = words ? tmp : a, j = words ? 0 : i * 4;
+      const t = words ? tmp[6] : b[j + 2], s = pos[j + 3], r = rad[t] * s;
+      const cx = pos[j], cy = pos[j + 1] + half[t] * s, cz = pos[j + 2], extent = i < wide ? narrow : narrow * 2;
+      if (k > 0 && (i === wide || k === CHUNK || (x1 > cx + r ? x1 : cx + r) - (x0 < cx - r ? x0 : cx - r) > extent || (z1 > cz + r ? z1 : cz + r) - (z0 < cz - r ? z0 : cz - r) > extent)) {
         close();
         k = 0;
       }

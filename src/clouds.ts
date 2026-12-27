@@ -55,7 +55,7 @@ export function createClouds() {
       // Hoist the common projection out of every shadow receiver.
       const dir = lightDirection.value;
       slope.value.set(dir.x, dir.z).multiplyScalar(1 / (1900 * Math.max(dir.y, 0.06)));
-      advect(t, cirrusDrift.value);
+      advect(cirrusDrift.value);
     },
   };
 }

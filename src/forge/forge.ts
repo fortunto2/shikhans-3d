@@ -28,8 +28,9 @@ export const KINDS = ['reef', 'crust', 'fossil', 'scree'] as const, LAYERS = KIN
 
 type Pipes = Record<'shape' | 'colour' | 'slopes' | 'half', GPUComputePipeline>;
 async function pipelines(device: GPUDevice): Promise<Pipes> {
-  const make = (code: string, entryPoint: string): Promise<GPUComputePipeline> => device.createComputePipelineAsync({ label: `forge ${entryPoint}`, layout: 'auto', compute: { module: device.createShaderModule({ label: `forge ${entryPoint}`, code }), entryPoint } });
-  const [shape, colour, slopes, half] = await Promise.all([make(noise + stone, 'shape'), make(finish, 'colour'), make(finish, 'slopes'), make(mips, 'half')]);
+  const shared = device.createShaderModule({ label: 'forge', code: finish });
+  const make = (module: GPUShaderModule, entryPoint: string): Promise<GPUComputePipeline> => device.createComputePipelineAsync({ label: `forge ${entryPoint}`, layout: 'auto', compute: { module, entryPoint } });
+  const [shape, colour, slopes, half] = await Promise.all([make(device.createShaderModule({ code: noise + stone }), 'shape'), make(shared, 'colour'), make(shared, 'slopes'), make(device.createShaderModule({ code: mips }), 'half')]);
   return { shape, colour, slopes, half };
 }
 const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(r));

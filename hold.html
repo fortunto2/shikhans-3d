@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" data-chapter="hold">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#17221d">
+  <title>Песнь шиханов</title>
+  <style>
+    body{margin:0;background:#101915;color:#fff1cf;font:15px/1.5 system-ui;overflow:hidden}
+    canvas{display:block;width:100vw;height:100dvh}
+    a{color:#f8cf8a;text-underline-offset:4px}
+    #compass,#waypoint,#card,#hud,.perf,[data-loading-log],.is-ready [data-loading]{display:none}
+    [data-loading]{position:fixed;inset:0;z-index:100;display:grid;justify-items:center;align-content:safe center;overflow:auto;background:radial-gradient(ellipse at top right,#4a392a,#19221d 53%,#0f1716)}
+    [data-loading] main{width:min(430px,84vw);padding:24px 0}
+    h1{font:normal clamp(38px,9vw,64px)/1.1 Georgia,serif;margin:12px 0}
+    small{letter-spacing:.11em;text-transform:uppercase;color:#eec383}
+    .track{height:3px;background:#fff2;margin:24px 0 8px}
+    i{display:block;height:100%;background:#f5c87c;transform-origin:left;transform:scaleX(.02);transition:transform .35s}
+    [data-loading-progress]{float:right} [data-loading-error-detail]{display:block;max-height:5em;overflow:auto;overflow-wrap:anywhere}
+    .has-error .progress{display:none}
+    nav{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:22px} nav a{padding:6px 0}
+  </style>
+</head>
+<body>
+  <div id="hud"></div><div id="card" hidden></div>
+  <section data-loading role="status" aria-live="polite">
+    <main>
+      <small id="era">Южный Урал · III век</small>
+      <h1 id="chapter">Песнь шиханов</h1>
+      <p id="premise">Двое в седле. Один колокольчик. До рассвета надо удержать ворота.</p>
+      <div class="progress">
+        <div class="track"><i data-loading-bar></i></div>
+        <span data-loading-progress>0%</span><span data-loading-status>Готовим долину…</span>
+        <ol data-loading-log></ol>
+      </div>
+      <div data-loading-error hidden><span data-loading-error-hint></span><code data-loading-error-detail></code></div>
+      <nav><a id="plain" href="/hold/tale">Пройти без 3D</a><a id="walk" href="./">Исследовать долину</a></nav>
+    </main>
+  </section>
+  <script type="module" src="/src/hold/entry.ts"></script>
+</body>
+</html>

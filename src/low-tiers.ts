@@ -4,10 +4,17 @@ import { impMinPx, MIN_PX } from './nanite-lib/index.ts';
 import { plainGround } from './terrain.ts';
 import { reliefSteps } from './ground/relief.ts';
 import { closeSteps, closeSun } from './ground/close-stone.ts';
+import { touch } from './crew.ts';
 
-const TOUCH = matchMedia('(pointer: coarse)').matches;
+const TOUCH = touch;
+
+/** Blades a square metre at a tier (Infinity: all). Fewer blades are drawn wider: at 2 a steep slope ten metres off stood in triangles. A strong card
+ * is slow only for what else runs beside it, and its grass costs tenths of a millisecond: it keeps the thin blades (Rustam's Mac, 26 Dec 2026). */
+export const bladesAt = (tier: number, strong: boolean, third: number): number =>
+  tier >= 5 ? 0.8 : tier >= 4 ? 1.1 : tier >= 3 ? (strong ? 3 : third) : tier >= 2 ? (TOUCH ? 6 : strong ? 4 : 1.5) : tier >= 1 ? (TOUCH ? 7 : strong ? 5 : 2) : Infinity;
 
 interface TierParts {
+  strong: boolean;
   params: URLSearchParams;
   forest: { u: { impostorPx: { value: number } }; shadowTauScale: number };
   grass: { thin(density: number): void };
@@ -19,7 +26,7 @@ interface TierParts {
 }
 
 /** The tier callback auto quality calls on every tier change. */
-export function createTierSwitches({ params, forest, grass, res, lighting, rays, taa }: TierParts): (tier: number) => void {
+export function createTierSwitches({ strong, params, forest, grass, res, lighting, rays, taa }: TierParts): (tier: number) => void {
   // (?outratio=) From tier 1 the output stays within this many pixels per scene pixel, along each axis: an AMD iGPU on a DPR 3
   // screen upscaled 960x439 to 3840x1755, 4x, and its TAA and output passes were ~26 of its 44 ms. Past 2x a TAA at 18 fps
   // can't fill the output's pixels anyway (each gets a near sample every ratio^2 frames)
@@ -36,7 +43,7 @@ export function createTierSwitches({ params, forest, grass, res, lighting, rays,
   const FAR_SHADOW_TIER = Number(params.get('farshadowtier') ?? Infinity);
   const CLOSE_STEPS = closeSteps.value, CLOSE_SUN = closeSun.value;
   const RELIEF_STEPS = reliefSteps.value; // (its own: ?relief=, 0 on touch)
-  const GRASS_TIER3 = Number(params.get('grasstier3') ?? 1.5); // (blades per m² at tier 3)
+  const GRASS_TIER3 = Number(params.get('grasstier3') ?? (TOUCH ? 5 : 1.5)); // (blades per m² at tier 3)
   // the lite tier (4): what was left at the spawn on the AMD PC at a FullHD output, GPU timers 17.7 -> ~12 ms at 1357x620
   // (the plain ground ~1.7, grass and god rays ~1.2, impostors from 4x the size ~0-4 over the canopy, no finer mips ~1)
   const IMP_LITE = Number(params.get('implite') ?? 4), impPxBase = forest.u.impostorPx.value;
@@ -50,10 +57,12 @@ export function createTierSwitches({ params, forest, grass, res, lighting, rays,
     // (-1, a strong card with room to spare: real trees further out, a shadow map of twice the side)
     impMinPx.value = tier >= 2 ? 6 : tier >= 1 ? 4 : MIN_PX;
     // (never none: a steppe without grass is a lawn. The far blades go first, the ones at the feet stay)
-    grass.thin(tier >= 5 ? 0.8 : tier >= 4 ? 1.1 : tier >= 3 ? GRASS_TIER3 : tier >= 2 ? (TOUCH ? 2 : 1.5) : tier >= 1 ? (TOUCH ? 2.5 : 2) : Infinity);
+    grass.thin(bladesAt(tier, strong, GRASS_TIER3));
     const rs = res();
-    rs.capOutput(tier >= 4 || (tier >= 2 && !TOUCH) ? OUT_TIER2 : tier >= 2 ? 2 : Infinity); // (a phone's screen is dense and close: 1.5 reads blurred there)
-    rs.capRatio(tier >= 1 ? OUT_RATIO : Infinity);
+    // (a phone's canvas and history keep one size on every tier: each step dropped the history and the whole picture jumped, five times in
+    // the first ten seconds, forest/blink.py; 1.5 reads blurred on a screen that dense and close)
+    rs.capOutput(TOUCH && tier < 4 ? (tier >= 1 ? 2 : Infinity) : tier >= 2 ? OUT_TIER2 : Infinity);
+    rs.capRatio(tier >= 1 && !TOUCH ? OUT_RATIO : Infinity);
     rs.capMipBias(tier >= 4 ? 0 : tier >= 1 ? MIP_TIER : Infinity);
     plainGround.on = tier >= 5 || (tier >= 4 && LITE_PLAIN) || params.get('plainground') === '1';
     // (from tier 1 trees under ~60 px are pictures: over the wood 38 ms -> 22 at 2160x1350 on an M5, hardly seen)

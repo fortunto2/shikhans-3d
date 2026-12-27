@@ -1,3 +1,4 @@
+import { gripCentre } from './curl.ts';
 import * as T from 'three/webgpu';
 // @ts-expect-error The existing procedural horse is plain JavaScript.
 import { mount } from '../ride/mount.js';
@@ -7,13 +8,17 @@ import type { Person } from './pose.ts';
 export function horse(scene: T.Object3D, rider: Person) {
   const parts = personParts(T, null, true);
   const { body, neck, skull, ears, tail, legs } = mount(T, parts, true, 1);
+  const straps = [-1, 1].map((s) => {
+    const strap = parts.bone();
+    parts.rod(0x513423, [0, 0, 0], [0, 1, 0], .008);
+    return { s, strap, grip: gripCentre(s) };
+  });
   const deform = parts.batch(true);
   const group: T.Group = parts.group;
   scene.add(group);
   const tmp = new T.Vector3();
   return (t: number) => {
     const phase = t * .76, walking = rider.action === 'ride', beat = walking ? Math.sin(phase * Math.PI * 4) : 0;
-    rider.gait = phase * 2;
     const { x, z, yaw, h } = rider;
     group.position.set(x, h(x, z), z);
     group.rotation.y = yaw + Math.PI;
@@ -51,6 +56,13 @@ export function horse(scene: T.Object3D, rider: Person) {
       tmp.copy(foot.position);
       tmp.y += .084;
       parts.segment(l.pastern, D, tmp, 1);
+    }
+    group.updateMatrixWorld();
+    for (const { s, strap, grip } of straps) {
+      tmp.copy(grip).applyMatrix4(rider.matrices[s < 0 ? 18 : 19]);
+      group.worldToLocal(tmp);
+      const bit = new T.Vector3(-s * .106, -.23, -.272).applyQuaternion(skull.quaternion).add(skull.position);
+      parts.segment(strap, bit, rider.mount > .78 ? tmp : new T.Vector3(-s * .115, 1.423, -.225), 1);
     }
     deform();
   };

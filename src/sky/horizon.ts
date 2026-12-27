@@ -1,4 +1,6 @@
 import { workerError } from '../worker-error.ts';
+import { touch } from '../crew.ts';
+import { trimPeaks } from './ridge.ts';
 import { reference } from './solar.ts';
 import { StorageBufferAttribute, MathUtils, Vector4 } from 'three/webgpu';
 import { If, float, uint, max, mix, smoothstep, storage, uniform } from 'three/tsl';
@@ -8,6 +10,7 @@ import { fine } from '../terrain-stream.ts';
 import { reliefSun } from '../ground-map.ts';
 import type { Float, Vec2 } from '../types.ts';
 
+const soften = !touch && new URLSearchParams(location.search).get('scree') !== '0';
 const n = 240, spans = [2*HILL_HALF, 2*HALF, 2*FAR_HALF];
 // Pack eight azimuths into two words. The floor uses all 16 samplers.
 const attr = new StorageBufferAttribute(new Uint32Array(n*n*6), 1);
@@ -18,7 +21,7 @@ export const horizonReady = new Promise<number>((resolve, reject) => {
   w.onmessage = ({ data }: MessageEvent<{ pixels: Uint8Array; ms: number } | { error: string }>) => {
     if ('error' in data) return fail(new Error(data.error));
     w.terminate();
-    installHorizons(data.pixels);
+    installHorizons(data.pixels, HILL_HALF === 1200);
     resolve(data.ms);
   };
   w.onerror = e => fail(workerError('horizon', e));
@@ -28,7 +31,8 @@ export const horizonReady = new Promise<number>((resolve, reject) => {
 });
 
 // The far layer stays in the visit frame. Replace the two local layers together.
-export function installHorizons(pixels: Uint8Array) {
+export function installHorizons(pixels: Uint8Array, toratau: boolean) {
+  if (soften && toratau) trimPeaks(pixels, n);
   new Uint8Array(attr.array.buffer).set(pixels);
   attr.needsUpdate = true;
 }

@@ -1,3 +1,4 @@
+import { roadWater } from '../fields/rain.ts';
 import { noiseAt } from '../noise-map.ts';
 import { float, mix, select, smoothstep, vec3 } from 'three/tsl';
 import type { Float, Vec3 } from '../types.ts';
@@ -13,12 +14,14 @@ export function unsealed(road: Road, tone: Vec3, camber: Float, stone: Float, cl
   const pale = vec3(.38,.321,.248);
   const clay = mix(vec3(.135,.072,.046), vec3(.265,.181,.11), smoothstep(-.44,.46,blot.add(stone.mul(.3))));
   const stoneRoad = mix(clay, pale, wheel.mul(.67).add(.16));
-  const dirt = mix(vec3(.091,.055,.047),vec3(.184,.121,.09), smoothstep(-.52,.5,blot));
+  // Dry in July: grey-beige dust in the wheel lines, dark only where the ground keeps damp.
+  const dirt = mix(vec3(.142,.103,.072),vec3(.3,.236,.166), smoothstep(-.52,.5,blot.add(wheel.mul(.18))));
   // The same bowl has a dark damp margin and, only in its deepest part,
   // a level patch of reflected sky. More water collects in the wheel line.
   const pit = noiseAt(road.world.mul(1.22), 0).add(blot.mul(.31)).add(clod.mul(.085)).add(wheel.mul(.14)).toVar();
-  const bowl = smoothstep(.51,.78,pit).toVar();
-  const flood = smoothstep(.785,.83,pit);
+  const wet = pit.add(roadWater.mul(.13)).toVar();
+  const bowl = smoothstep(.51,.78,wet).toVar();
+  const flood = smoothstep(.785,.83,wet);
   pool.assign(select(gravel, flood, float(0)));
   loose.mulAssign(float(.75).add(clod.mul(.48)).sub(wheel.mul(.3)).sub(bowl.mul(.4)).clamp());
   const damp = smoothstep(-.28,.42,blot.negate().add(clod.mul(.16)));

@@ -13,7 +13,7 @@ const ray = (a: number, y = 0): V => [cos(a), y, sin(a)];
 // leader bend, terminal drop, mean card edge, main limbs, cards per spray.
 export const profiles: Record<string, [number, number, number, number, number, number, number, number]> = {
   'Oak Sapling': [.14, 2.25, .52, .27, .14, .37, 17, 24],
-  'Lime Young': [.135, 1.94, .14, .23, .21, .39, 19, 25],
+  'Bird Cherry': [.126, 2.4, .2, .31, .48, .39, 21, 25],
   'Aspen Young': [.105, 1.7, .58, .19, .12, .33, 16, 23],
   'Maple Young': [.145, 2.15, .19, .29, .19, .41, 18, 24],
   'Snag': [.42, 2, .68, .43, 0, 0, 0, 0],
@@ -244,7 +244,8 @@ function treeMesh(v: TreeVariant, rand: () => number, stand: boolean) {
     const d = Math.min(.55, Math.max(.25, size * (stand ? 1.23 : 1) * (1 + jitter() * .16)));
     const up = unit(dir), right = unit(cross(up, ray(rand() * 6.28, jitter())));
     const outward = unit([p[0], (p[1] - H + depth * .56) * R / depth + R * .43, p[2]]);
-    const normal = unit(add(outward, cross(right, up), .39));
+    // At crown scale, carry light across adjacent sprays. Preserve folded shrubs.
+    const normal = unit(add(outward, cross(right, up), bent ? .39 : .09));
     const sections = bent ? 2 : 1;
     for (let j = 0; j < sections; j++) for (const [u, y] of [[0, 1], [0, 0], [1, 0], [1, 1]]) {
       const t = (j + y) / sections;
@@ -255,7 +256,7 @@ function treeMesh(v: TreeVariant, rand: () => number, stand: boolean) {
       else if (t) point[1] -= d * (.065 + (u - .5) * .18);
       lp.push(...point);
       // Let the far ends of a spray catch light and curl its sides apart.
-      const fan = add(add(normal, right, (u - .5) * .68), up, (t - .5) * .78);
+      const fan = add(add(normal, right, (u - .5) * (bent ? .68 : .18)), up, (t - .5) * (bent ? .78 : .22));
       ln.push(...unit(fan));
       lu.push(u, t);
     }

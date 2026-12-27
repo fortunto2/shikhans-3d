@@ -1,10 +1,17 @@
+import { floorPictures } from './ground/floor.ts';
+import { touch } from './crew.ts';
+import { prepareAtlas } from './squeeze/atlas.ts';
+import { squeezeFloor } from './squeeze/floor.ts';
+import { stack, scores, format } from './squeeze/encode.ts';
 import { followLitter } from './litter-window.ts';
+import { watchStems } from './forest/stems.ts';
 import { followForest } from './forest-window.ts';
-import { canopyNode, followLand } from './ground-map.ts';
+import { canopyNode, followLand, countryPicture } from './ground-map.ts';
 // The WebGPU mode's forest (src/webgpu-start.ts): the trees' texture arrays, the NaniteForest with its software
 // rasterizer, the impostors (quads, splats, shadow quads) baked and their coverage, and the grass, each material
 // handed to the precompile (src/warmup.ts) as soon as it's final.
-import { endDrawing } from './free-memory.ts';
+import { endDrawing, releaseBaked } from './free-memory.ts';
+import { lowLeaves } from './sound/foliage.ts';
 import * as THREE from 'three/webgpu';
 import { Fn, attribute, cameraViewMatrix, float, mix, normalView, smoothstep, vec4 } from 'three/tsl';
 import { CROWN_BLEED } from './lighting.ts';
@@ -13,7 +20,8 @@ import { canopy } from './forest/look.ts';
 import { createGrass } from './grass.ts';
 import { VARIANTS, type BuiltTree } from './trees.ts';
 import { NaniteForest } from './forest/forest.ts';
-import { makeLeafAlpha, LEAF_DITHER } from './nanite-lib/index.ts';
+import { installStemWidth } from './forest/stem-width.ts';
+import { makeLeafAlpha, LEAF_DITHER, SOFTWARE } from './nanite-lib/index.ts';
 import { bakeImpostors, createAtlas, impostorCoverage, IMPOSTOR_CUT } from './nanite-lib/index.ts';
 import { arrayTexture, layerLookup } from './textures.ts';
 import { BARK_LAYERS, BARK_SIZE } from './forest/bark-look.ts';
@@ -26,9 +34,14 @@ import type { setupGround } from './ground/setup.ts';
 import type { Precompile } from './warmup.ts';
 import type { LoadingScreen } from './loading.ts';
 import type { DemoState } from './harness-api.ts';
+import { mark } from './marks.ts';
 import { rememberedTier } from './auto-remember.ts';
+import { bladesAt } from './low-tiers.ts';
+import { strongCard } from './card.ts';
 import type { LayerData } from './texture-pixels.ts';
 import type { Float, Vec3 } from './types.ts';
+
+installStemWidth(NaniteForest.prototype); // (here, not in stems.ts: that closed a circle of imports, a black page)
 
 export interface ForestSetup {
   renderer: THREE.WebGPURenderer;
@@ -64,26 +77,41 @@ async function layBark(renderer: THREE.WebGPURenderer, into: THREE.DataArrayText
   const { device } = gpuBackend(renderer), enc = device.createCommandEncoder({ label: 'bark' }), size = [BARK_SIZE, BARK_SIZE, 1];
   BARK_LAYERS.forEach((kind, z) => kind !== 'stone' && enc.copyTextureToTexture({ texture: from, origin: [0, 0, z] }, { texture: gpuTexture(renderer, into), origin: [0, 0, z] }, size));
   device.queue.submit([enc.finish()]);
+  from.destroy();
   (renderer.backend as unknown as { generateMipmaps(t: THREE.Texture): void }).generateMipmaps(into);
   await device.queue.onSubmittedWorkDone();
-  from.destroy();
 }
 
 export async function buildForest(o: ForestSetup) {
   const { renderer, scene, camera, ui, demo, params, TREE_COUNT, terrainSize, barkTypes, leafTypes, t0, plantedMs, barkLayers, bark, leafLayers, planting, growing, samples, terrain, shadowsOn, pre } = o;
   const { cover: density, litter, groundFar } = o.ground;
   const { sun, sunDir, fogNear, fogFar, fogColour, skyCapture, cubeCam, makeFadeShadow, treeFarShadow, farShadowOn } = o.lighting;
+  // The colour survey is static. The near map and terrain normals are
+  // streamed later via queue.writeTexture and must keep their formats.
+  if (!gpuTexture(renderer, countryPicture) && stack(renderer, countryPicture)) ui.note('Squeezed country');
   const trees = await growing;
   const buildMs = performance.now() - t0;
   await ui.update(0.77, 'Pressing leaves and bark into texture arrays');
 
   ui.note('Trees: grown');
-  const [barkTex, leafTex] = await Promise.all([arrayTexture(barkLayers, BARK_SIZE), arrayTexture(leafLayers, 1024)]);
+  const compress = format(gpuBackend(renderer).device);
+  const wood: LayerData[] | undefined = compress ? [] : undefined;
+  const leaves: LayerData[] | undefined = compress ? [] : undefined;
+  const [barkTex, leafTex] = await Promise.all([arrayTexture(barkLayers, BARK_SIZE, wood), arrayTexture(leafLayers, 1024, leaves)]);
   barkTex.colorSpace = leafTex.colorSpace = THREE.SRGBColorSpace;
   leafTex.wrapS = leafTex.wrapT = THREE.ClampToEdgeWrapping;
+  if (stack(renderer, leafTex, { layers: leaves, cutout: true })) ui.note('Squeezed leaves ' + gpuTexture(renderer, leafTex).format);
   ui.note('Pictures: laid');
   const forged = await bark;
-  await layBark(renderer, barkTex, forged.texture);
+  if (!stack(renderer, barkTex, { layers: wood, forged: { texture: forged.texture, skip: BARK_LAYERS.indexOf('stone') } })) {
+    await layBark(renderer, barkTex, forged.texture);
+  }
+  if (params.has('squeezecheck')) {
+    const values = await scores();
+    if (values.length > leafTypes.length + barkTypes.length) ui.note('PSNR country ' + values.shift());
+    ui.note('PSNR leaves ' + values.slice(0, leafTypes.length).join(' '));
+    ui.note('PSNR bark ' + values.slice(leafTypes.length).join(' '));
+  }
   ui.note(`Bark: forged in ${forged.ms} ms, ${forged.compiled} of them compiling`);
 
   await ui.update(0.8, `Scattering ${TREE_COUNT.toLocaleString()} trees`);
@@ -93,14 +121,16 @@ export async function buildForest(o: ForestSetup) {
     ts = performance.now();
   };
   const instances = await planting;
-  lap(`Planted ${(instances.a.length / 4).toLocaleString()} trees and bushes in workers, done ${Math.round(plantedMs())} ms in; waited`);
-  const covered = forestDensity(instances, density); // (in a worker, while the forest is built)
+  lap(`Planted ${((instances.packed ?? instances.a).length / 4).toLocaleString()} trees and bushes in workers, done ${Math.round(plantedMs())} ms in; waited`);
+  const densityReady = forestDensity(instances, density); // (in a worker, while the forest is built)
   canopy.at = (p) => canopyNode(density, p, 0).r.min(1);
+  const barkIndex = VARIANTS.map((v) => barkTypes.indexOf(v.bark));
+  const leafIndex = VARIANTS.map((v) => leafTypes.indexOf(v.leaf));
   const forest = new NaniteForest(renderer, trees, instances, {
     bark: barkTex,
     leaf: leafTex,
-    barkLayerOf: layerLookup(VARIANTS.map((v) => barkTypes.indexOf(v.bark))),
-    leafLayerOf: layerLookup(VARIANTS.map((v) => leafTypes.indexOf(v.leaf))),
+    barkLayerOf: layerLookup(barkIndex),
+    leafLayerOf: layerLookup(leafIndex),
     alphaToCoverage: samples > 1 && params.get('a2c') !== '0',
     leafDither: samples === 1 && LEAF_DITHER,
   });
@@ -123,6 +153,14 @@ export async function buildForest(o: ForestSetup) {
     fadeShadow: (pos: Vec3) => makeFadeShadow(treeFarShadow, pos, CROWN_BLEED),
     fog: (pos: Vec3, viewZ: Float) => ({ color: fogColour(pos), factor: smoothstep(fogNear, fogFar, viewZ) }),
   }));
+  // The first frame is at walking height. Queue the high-altitude
+  // rasterizers alongside the detailed floor after reveal.
+  const aerial = pre.on && Number(params.get('swalt') ?? params.get('splatalt') ?? 2000) > 10;
+  const late = aerial ? forest.leafPrepass.deferAuto() : [];
+  if (aerial) {
+    forest.sw.idle = true;
+    forest.sw.resolveMesh!.visible = false;
+  }
   pre.add(forest.group); // (compiling while the ground and the impostors are made)
   // and the culling's compute passes (a dry run; the instance passes' compile is the slowest after the ground's)
   let passes = pre.addComputes(() => {
@@ -136,6 +174,7 @@ export async function buildForest(o: ForestSetup) {
   // the impostors (quads, splats, shadow quads): built and compiled now, against the atlas before it's baked
   // (createAtlas: the bake and the coverage fill it in place)
   const atlas = createAtlas(VARIANTS.length, false);
+  const finishAtlas = prepareAtlas(renderer, atlas);
   const impostorMesh = forest.buildImpostorMesh(atlas, VARIANTS.map((v) => v.impGain));
   impostorMesh.receiveShadow = true;
   // an impostor looks the map up on its sun side (the neighbours' shadows), its own crown's shade is the average
@@ -163,46 +202,93 @@ export async function buildForest(o: ForestSetup) {
   const impostorShadow = forest.buildImpostorShadowMesh(atlas);
   impostorShadow.visible = impostorMesh.visible;
   forest.group.add(impostorShadow);
+  if (aerial) splatMesh.visible = false;
   pre.add(impostorMesh, splatMesh, impostorShadow);
   const sp = forest.splats;
-  passes += pre.addComputes(() => [sp.args, sp.depthPass, sp.idPass].forEach((p) => p && renderer.compute(p)));
+  if (!aerial) passes += pre.addComputes(() => [sp.args, sp.depthPass, sp.idPass].forEach((p) => p && renderer.compute(p)));
   lap('Software rasterizer');
-  litter.plant(instances);
+  // Windowed forests already have a neighbourhood indexer. Mark the
+  // initial population as changed so its first low frame builds local buckets.
+  if (!instances.window) litter.plant(instances);
   lap('Litter map');
   // grass around the viewer (src/grass.ts)
   const grass = createGrass({
-
     cover: density, u: forest.u, receivedShadow: asReceivedShadow(makeFadeShadow(groundFar, undefined, CROWN_BLEED)), sunDir, renderer,
     // (thin from the start where the last visit needed the low-end tiers: auto quality's thinning still tests every cell)
-    dense: [Infinity, 2, 1.5, 1.5][Math.min(3, rememberedTier(o.params, o.harness))],
+    // (not on a strong card: one busy evening left its next visits a thin grass of wedges for good)
+    dense: !touch && strongCard() ? Infinity : bladesAt(Math.min(3, rememberedTier(o.params, o.harness)), false, 1.5),
+    late: pre.on,
   });
   demo.grass = grass;
-  scene.add(grass.group);
+  if (!pre.on) scene.add(grass.group);
   scene.add(forest.group);
-  pre.add(grass.group);
-  passes += pre.addComputes(() => grass.update(camera));
   lap('Grass');
 
   await ui.update(0.82, 'Baking far-field impostors and the sky');
   pre.apart(() => cubeCam.update(renderer, skyCapture));
+  const bakePx = Number(params.get('bakepx') ?? forest.u.impostorPx.value);
   const tb = performance.now();
   pre.apart(() => bakeImpostors(renderer, atlas, trees, {
     bark: barkTex,
     leaf: leafTex,
-    barkLayers: VARIANTS.map((v) => barkTypes.indexOf(v.bark)),
-    leafLayers: VARIANTS.map((v) => leafTypes.indexOf(v.leaf)),
+    barkLayers: barkIndex,
+    leafLayers: leafIndex,
     leafAlpha: makeLeafAlpha(leafTex, attribute('uv', 'vec2')),
-  }, forest.look, Number(params.get('bakepx') ?? forest.u.impostorPx.value))); // (the default switch size, before ?imppx=)
+  }, forest.look, bakePx));
   const bakeMs = performance.now() - tb;
-  await impostorCoverage(renderer, atlas, IMPOSTOR_CUT);
+  if (instances.packed) {
+    for (const t of trees) if (!t.later) t.low = lowLeaves(t); // (what a walker brushes against)
+    releaseBaked(trees);
+  }
+  const coverage = impostorCoverage(renderer, atlas, IMPOSTOR_CUT);
   for (const t of [atlas.renderTarget, atlas.normalsTarget]) endDrawing(renderer, t);
+  finishAtlas();
   // (?impcovside= / ?impcovtop=: a factor per variant instead of VARIANTS' impCov, to calibrate)
   const covParam = (k: 0 | 1, name: string) => params.get(name)?.split(',').map(Number) ?? VARIANTS.map((v) => v.impCov[k]);
   const [covSide, covTop] = [covParam(0, 'impcovside'), covParam(1, 'impcovtop')];
   forest.impostorsBaked(atlas, VARIANTS.map((_, k): [number, number] => [covSide[k], covTop[k]]));
   forest.splats.enabled.value = forest.splats.wanted && impostorMesh.visible ? 1 : 0;
-  ui.note(`Impostor atlas: ${atlas.frames.length} tiles; trees under ${forest.u.impostorPx.value}px tall become 2-triangle quads (bake ${Math.round(bakeMs)} ms, read back ${Math.round(atlas.coverage.ms?.readback ?? 0)} ms, coverage ${Math.round(atlas.coverage.ms?.work ?? 0)} ms)`);
+  // Frame sizes are final at bake. Only the first draw needs the
+  // coverage scales, so let the remaining shader builds overlap readback.
+  const covered = Promise.all([densityReady, coverage.then(() => {
+    ui.note(`Impostor atlas: ${atlas.frames.length} tiles; baked at ${bakePx}px (bake ${Math.round(bakeMs)} ms, read back ${Math.round(atlas.coverage.ms?.readback ?? 0)} ms, coverage ${Math.round(atlas.coverage.ms?.work ?? 0)} ms)`);
+  })]);
   followLand(renderer, density.texture);
-  if (instances.window) followForest(renderer, forest, instances.window, followLitter(forest, litter, instances));
-  return { forest, grass, instances, buildMs, covered, passes };
+  watchStems(forest);
+  if (instances.window) {
+    const changed = followLitter(forest, litter, instances);
+    changed(camera.position.x, camera.position.z);
+    followForest(renderer, forest, instances.window, changed);
+  }
+  /** The first frame is out: the grass's shaders, then the grass itself. */
+  const sow = async (): Promise<void> => {
+    if (!pre.on) return;
+    // One pass at a time on a phone, two elsewhere: each holds up to a hundred megabytes while it is written, and all at once were a gigabyte.
+    const left = [...grass.passes], some = async (): Promise<void> => { for (let p = left.shift(); p; p = left.shift()) await renderer.compileComputeAsync(p); };
+    await Promise.all([pre.after(grass.group), some(), touch ? null : some()]);
+    scene.add(grass.group);
+    grass.plant(o.harness);
+    mark('grass_at');
+  };
+  const afterReveal = async (floor: THREE.Mesh) => {
+    const maps = floorPictures.get(o.ground.floor);
+    if (maps && format(gpuBackend(renderer).device)) {
+      await maps.ready;
+      squeezeFloor(renderer, maps);
+      if (params.has('squeezecheck')) ui.note('PSNR floor ' + await scores());
+    }
+    if (!aerial) return pre.after(floor);
+    const sw = forest.sw;
+    // Use detached meshes. The altitude switch owns the real meshes' visibility.
+    const copies = [...(SOFTWARE ? [sw.resolveMesh!, splatMesh] : []), ...late].map((m) => {
+      const proxy = new THREE.Mesh(m.geometry, m.material);
+      proxy.receiveShadow = m.receiveShadow;
+      proxy.frustumCulled = false;
+      return proxy;
+    });
+    const jobs = (SOFTWARE ? [sw.args, sw.clear, sw.depthPass, sw.idPass, sp.args, sp.depthPass, sp.idPass] : [])
+      .map((pass) => pass && renderer.compileComputeAsync(pass));
+    return Promise.all([pre.after(floor, ...copies), ...jobs]).finally(() => forest.leafPrepass.resumeAuto());
+  };
+  return { forest, grass, instances, buildMs, covered, passes, sow, afterReveal };
 }

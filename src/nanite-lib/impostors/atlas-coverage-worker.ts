@@ -5,6 +5,7 @@ import { select } from '../alpha.ts';
 /** The atlas read back (RGBA, half floats or bytes), its width, how many tiles, the cut-off and the tile size. */
 export interface CoverageJob {
   raw: Uint16Array<ArrayBuffer> | Uint8Array<ArrayBuffer> | Float32Array<ArrayBuffer>;
+  packed: boolean; // one count of covered samples per pixel
   W: number;
   tiles: number;
   cut: number;
@@ -12,10 +13,10 @@ export interface CoverageJob {
   tileH: number;
 }
 
-function coverage({ raw, W, tiles, cut, tileW, tileH }: CoverageJob): { scales: Float32Array<ArrayBuffer>; levels: number } {
+function coverage({ raw, packed, W, tiles, cut, tileW, tileH }: CoverageJob): { scales: Float32Array<ArrayBuffer>; levels: number } {
   const cols = W / tileW;
   // the alpha channel as floats (half floats through a table of all 65536)
-  const n = raw.length >> 2, alpha = new Float32Array(n);
+  const n = packed ? 0 : raw.length >> 2, alpha = new Float32Array(n);
   if (raw instanceof Uint16Array) {
     const table = new Float32Array(65536);
     for (let h = 0; h < 65536; h++) {
@@ -34,7 +35,12 @@ function coverage({ raw, W, tiles, cut, tileW, tileH }: CoverageJob): { scales: 
     let w = tileW, h = tileH;
     let a = new Float32Array(w * h);
     const x0 = (t % cols) * tileW, y0 = Math.floor(t / cols) * tileH;
-    for (let y = 0; y < h; y++) a.set(alpha.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + w), y * w);
+    if (packed) {
+      for (let y = 0; y < h; y++) {
+        const row = (y0 + y) * W + x0;
+        for (let x = 0; x < w; x++) a[y * w + x] = raw[row + x] * 0.25;
+      }
+    } else for (let y = 0; y < h; y++) a.set(alpha.subarray((y0 + y) * W + x0, (y0 + y) * W + x0 + w), y * w);
     let target = 0;
     for (let i = 0; i < a.length; i++) if (a[i] > cut) target++;
     target /= a.length;

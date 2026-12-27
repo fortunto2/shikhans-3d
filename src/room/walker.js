@@ -2,7 +2,7 @@ import { personParts } from '../ride/person.js'
 
 // Adapted from the other valley page's valleyWalker (room/net.js).
 export function walker({T,phone,salt}){
-  const {group,build,oval,rod,loft,bone,batch,joint,segment,pad,white,ink,light,shirt}=personParts(T,null,phone)
+  const {group,build,oval,rod,loft,bone,batch,joint,segment,pad,white,ink,light,shirt}=personParts(T,null,phone,'hiker',salt)
   const teal=[0x217779,0xc15b32,0x506188,0x82455c,0x68713b][salt%5]
   const {torso,head,limbs}=build(()=>{
     oval(pad,0,.31,.176,.162,.236,.091)
@@ -27,15 +27,7 @@ export function walker({T,phone,salt}){
     oval(light,0,-.032,0,.036,.061,.042)
     return h
   })
-  // Dye just the shirt and sleeves, leaving the face and hands untouched.
-  const base=new T.Color(shirt)
-  const dye=new T.Color([0xc2b490,0x894331,0x597a82,0x57634b,0xe5d5ad,0xb1834d,0x626777][salt%7])
   const deform=batch(true)
-  const colors=group.children[0].geometry.getAttribute('color')
-  for(let i=0;i<colors.count;i++){
-    if(Math.abs(colors.getX(i)-base.r)<.0001 && Math.abs(colors.getY(i)-base.g)<.0001)
-      colors.setXYZ(i,dye.r,dye.g,dye.b)
-  }
   group.scale.set(1+.035*(salt%5-2),.96+.024*(salt%4),1)
   function update(dt,v,t){
     const w=Math.min(1,Math.abs(v[7])/2), run=Math.min(1,Math.max(0,(v[7]-3.2)/3)), f=v[8]

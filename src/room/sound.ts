@@ -1,7 +1,9 @@
+import { meeting } from '../sound/nearby.ts';
 import type { Music } from '../music.ts';
 
 // Short noise bursts and narrow cricket pulses, gated by the same switch as birdsong.
 export function sounds(music:Music){
+  if (music.valley) return meeting(music.valley);
   let ctx:AudioContext|undefined, out:GainNode, noise:AudioBuffer;
   let last=-Infinity, chirp=0, snap=0;
   const sync=()=>{

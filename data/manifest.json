@@ -3,6 +3,10 @@
   "bytes": 1048405,
   "sha256": "8ddff11c123ef29fa1abcf96c41ad11956e35e3ad4a68042a35d23d41068cead"
  },
+ "valley/built.bin": {
+  "bytes": 310840,
+  "sha256": "b4fe767e159c93c3a53f5dce87dc070b27dc30e88050605b3a8cd898888c8a16"
+ },
  "valley/colour.jpg": {
   "bytes": 1575444,
   "sha256": "0523b0eb808024839223a22833c23026dab4da32f2854ac0a7cfc12ec700647b"
@@ -35,25 +39,29 @@
   "bytes": 564512,
   "sha256": "092f5feed2ba9a95b621e6589749b51b6d7f8a6f558f04d8e75cb6aac3d2fa4a"
  },
+ "valley/farwood.bin": {
+  "bytes": 1211793,
+  "sha256": "253d2a47f10d3c43468771c0ba30ecf7f1f1bfc7a1f466925f24a0797828ff15"
+ },
+ "valley/fields.bin": {
+  "bytes": 150561,
+  "sha256": "c4c220bc0807072be7d314e7b22d7483ec2149e0fbcd12861159bdb6eaa25980"
+ },
  "valley/hill.bin": {
   "bytes": 1339051,
   "sha256": "a75659e44fc456feb650c0b4b66685a94d15def20f8ef1677165c6e16437f584"
  },
  "valley/kind.jpg": {
-  "bytes": 359642,
-  "sha256": "aaab8b0b5bea7bf43ecd0fed1ea1ab47380bc965a608629813bef2190099f6bb"
+  "bytes": 539133,
+  "sha256": "2cf9989ffbdbcd4ec8d295407a273f7bfb01749358bcf3f9cba4175e2f2d9300"
  },
  "valley/kushtau/colour.jpg": {
   "bytes": 2239940,
   "sha256": "b47c59b62a0cc24a0e3faeaa92b8648d0b2b308b058f018c2f442343d739c5b1"
  },
  "valley/kushtau/cover.bin": {
-  "bytes": 900097,
-  "sha256": "0f3cddfb1799debf6f12fd93764a57c30f01ca6024f9ec3d359f22b8baa653d1"
- },
- "valley/kushtau/far.bin": {
-  "bytes": 1168454,
-  "sha256": "1b1702f579fdf5bd034e7c718305e725f98d7d2dfb037a7610d4bfe982cd165d"
+  "bytes": 843808,
+  "sha256": "2541733e8092e86eb8b96fa6d828e300344534a6b5c7aae302050a108e3493c2"
  },
  "valley/kushtau/farColour.jpg": {
   "bytes": 581586,
@@ -64,8 +72,8 @@
   "sha256": "13a1165d4fffd3b7d9c6ea2d7be96717b72539692e46fdf496b2c4c35f083ae9"
  },
  "valley/kushtau/kind.jpg": {
-  "bytes": 408499,
-  "sha256": "53eccd950b17265a5830ff795b9f9e25ace2efccc61312b7c872a9f080a094b6"
+  "bytes": 663961,
+  "sha256": "cc200b188fd7e839f62286f7c44a86f2eaffc96e21525d09bcf262bcf03a64b8"
  },
  "valley/kushtau/river.json": {
   "bytes": 18464,
@@ -94,10 +102,6 @@
  "valley/shakhtau/cover.bin": {
   "bytes": 984395,
   "sha256": "be7226953b6892018c7a19c473b4f13443e9ba36249d224af46924b1c5534b4f"
- },
- "valley/shakhtau/far.bin": {
-  "bytes": 1172339,
-  "sha256": "e89ccd443d039e848b25a4b4b188cba7b83b93025cfb555080172fdeebaf4f7b"
  },
  "valley/shakhtau/farColour.jpg": {
   "bytes": 580928,
@@ -135,6 +139,10 @@
   "bytes": 431792,
   "sha256": "851cfc7718dce7766e5dd274af060e9eed9229215f74f205ddadc5ac23950626"
  },
+ "valley/years.bin": {
+  "bytes": 693179,
+  "sha256": "cd1fc7eb546d6c7f84451dfbafc44b1398c3587aed3f348b267072d2f5d7d88f"
+ },
  "valley/yuraktau/colour.jpg": {
   "bytes": 1555436,
   "sha256": "c33f87783dab1fb835d2bce8b112e32ba848b0d8094cbe6c8442edf2052bc5e6"
@@ -142,10 +150,6 @@
  "valley/yuraktau/cover.bin": {
   "bytes": 508995,
   "sha256": "a6bed0f52fcd1f53366b31a05cef6456c41b68b37128512e9a5033576a252f83"
- },
- "valley/yuraktau/far.bin": {
-  "bytes": 1133299,
-  "sha256": "a97544672b5a000a4bf0cb3ff425be03281e350ae4e6391b91a07224dabf9fcb"
  },
  "valley/yuraktau/farColour.jpg": {
   "bytes": 571079,
@@ -156,8 +160,8 @@
   "sha256": "1f4a58a5e935de8ca19f5b0c57f257c2638bf6c10747bd0498e3788ae579eb59"
  },
  "valley/yuraktau/kind.jpg": {
-  "bytes": 118590,
-  "sha256": "dd6bd4d3df7e49c544e9568d8b066418c5fb59e3df0aa5c0c1fe3f75b9fdb895"
+  "bytes": 188196,
+  "sha256": "8794d69d7ffe249c6ce02fe0fdd4358cd4567fbef2277d0ab3624d56a7292992"
  },
  "valley/yuraktau/river.json": {
   "bytes": 10368,
@@ -212,7 +216,7 @@
   "sha256": "9e0dc8690e4d154f60374283af8a4a7d9ef88bbac3aaec98d327320b795e6fdc"
  },
  "people/valley.bin": {
-  "bytes": 1484560,
-  "sha256": "b82d339aca2d71f14033cd46eba71be9b4cd8f4f3a4c9a2b79f5cfbcd05f699f"
+  "bytes": 2194692,
+  "sha256": "2a5a65afe5ca9237abdea70ed008a02044170d0ad38ce927fe397fb53eeeb61f"
  }
 }

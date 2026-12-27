@@ -1,5 +1,5 @@
 [package]
-name = "shikhans-desktop"
+name = "shihans-desktop"
 version = "1.0.0"
 edition = "2024"
 license-file = "../LICENSE"
@@ -7,7 +7,7 @@ description = "The whole page in one file: serves itself to this computer only a
 publish = false
 
 [[bin]]
-name = "shikhans"
+name = "shihans"
 path = "src/main.rs"
 
 [target.'cfg(windows)'.build-dependencies]

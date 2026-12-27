@@ -1,3 +1,5 @@
+import { sandbed } from '../fields/sand.ts';
+import { drift, windClock, windNode } from '../wind/field.ts';
 import { ripple } from './ripples.ts';
 import { debris } from './detail.ts';
 import { reflectBank } from './reflection.ts';
@@ -13,7 +15,7 @@ import { curve } from '../planet.ts';
 import type { Sky } from '../ground/floor.ts';
 
 export function river(sky: Sky) {
-  const screenMix = uniform(0);
+  const screenMix = uniform(0), airShift = uniform(drift);
   const geo = new THREE.BufferGeometry(), vertices: number[] = [], indices: number[] = [], flows: number[] = [], widths: number[] = [];
   for (const a of course) {
     const i = vertices.length / 3;
@@ -50,11 +52,11 @@ export function river(sky: Sky) {
         return ripple(q.add(vec2(broad, pocket).mul(.65)));
       };
       const t = time.mul(.19).fract(), w = mix(advect(t), advect(t.add(.5).fract()), t.mul(2).sub(1).abs());
-      const wind = noiseAt(p.mul(.062).add(time.mul(.024))).mul(.45).add(.65);
-      const chop = ripple(p.mul(3.7).add(time.mul(.64)));
+      const wind = windNode(p.x,p.y,windClock).length().mul(.15).min(1.65);
+      const chop = ripple(p.mul(3.7).sub(airShift.mul(.15)));
       const boil = eddy.mul(smoothstep(.36, .56, broad)).mul(eddy.length().mul(29).sub(time.mul(2)).sin())
         .mul(float(1).sub(smoothstep(.22, .47, eddy.length()))).mul(.052);
-      const slope = w.mul(.092).add(chop.mul(.048)).mul(wind).mul(float(1).sub(pocket.mul(.58))).add(boil);
+      const slope = w.mul(.062).add(chop.mul(.077).mul(wind)).mul(float(1).sub(pocket.mul(.58))).add(boil);
       const n = vec3(slope.x, 1, slope.y).normalize(), r = reflect(v, n);
       const f = float(1).add(v.dot(n)).clamp().pow(5).mul(.87).add(.067).add(smoothstep(120, 500, positionWorld.sub(cameraPosition).length()).mul(.061));
       const sun = r.dot(lightDirection).max(0);
@@ -65,7 +67,7 @@ export function river(sky: Sky) {
       const scene = screen ? reflectBank(r, environment, flow, a.z, attribute<'float'>('radius', 'float'), depth, slope) : null;
       const water = scene ? mix(deep, scene.bottom, depth.mul(-3.8).exp().mul(.84).mul(screenMix)) : deep;
       const mirror = scene ? mix(environment, scene.colour, screenMix) : environment;
-      return mix(water, mirror, f).add(vec3(1, .77, .45).mul(glitter));
+      return mix(sandbed(p,b.x,water,a.w.mul(a.z)), mirror, f).add(vec3(1, .77, .45).mul(glitter));
     })();
     return mat;
   }

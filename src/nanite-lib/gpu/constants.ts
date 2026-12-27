@@ -10,22 +10,30 @@ export const FADE_HI = 1.12; // impostor cross-fade band: [1, FADE_HI] x imposto
 export const SHADOW_TAU_MUL = Number(new URLSearchParams(location.search).get('shadowtau') ?? 5);
 export const MAX_TRIS = 128;
 export const WG = 64;
-export const MAX_ITEMS = 1 << 20; // max 64-cluster work items per view (dispatched 2D: 65535 workgroups per dimension)
+/** A phone: its screen has a fifth of the pixels these limits were made for, and its GPU process has to live beside the page. */
+export const SMALL = matchMedia('(pointer: coarse)').matches || new URLSearchParams(location.search).get('touch') === '1';
+/**
+ * The software rasterizer and its splats (softraster.ts, splats.ts). They only run from 2 km above the ground, where they save a
+ * desktop half a millisecond; on a phone their list and visibility buffer were 42 MB held for a height it hardly ever flies at.
+ * There the same clusters and impostors go to the hardware.
+ */
+export const SOFTWARE = !SMALL;
+export const MAX_ITEMS = SMALL ? 1 << 19 : 1 << 20; // max 64-cluster work items per view (dispatched 2D: 65535 workgroups per dimension)
 export const MAX_DIM = 65535;
-export const LIST_CAP = 1 << 20; // max visible clusters per list
+export const LIST_CAP = SMALL ? 1 << 19 : 1 << 20; // max visible clusters per list
 // max clusters to retest in phase 2 (Lucy forest `lucyhorizon` at 4K, zoomed at tau 8: 1.06M; what's past it is never drawn)
-export const RETEST_CAP = 1 << 21;
+export const RETEST_CAP = SMALL ? 1 << 20 : 1 << 21;
 // max clusters in the software rasterizer's list (its ids pack slot << 7: up to 2^25). Zoomed 5x at tau 1 over the Lucy forest
 // 1.17M clusters were listed, 128M triangles: past 2^20 the rest were dropped, statues in pieces until auto quality
 // raised tau (the user: "a visible redraw cycle from near to far"). 32 MB.
-export const SW_CAP = 1 << 22;
+export const SW_CAP = SOFTWARE ? 1 << 22 : 1;
 // marks an impostor in the phase 2 retest list (tree indices are below it); a tree in the cross-fade band is listed
 // both as geometry and as an impostor
 export const IMP_BIT = 0x80000000;
 // marks a splatted impostor's id in the software rasterizer's visibility buffer (cluster ids are below 2^27)
 export const SPLAT_BIT = 0x80000000;
 export const HZB_LEVELS = 13;
-export const HZB_LEVEL0_MAX = 2048 * 2048; // level 0 texels (half resolution): screens up to 4096 x 4096
+export const HZB_LEVEL0_MAX = SMALL ? 1024 * 1024 : 2048 * 2048; // level 0 texels (half resolution): screens up to 4096 x 4096
 export const HZB_FLOATS = Math.ceil(HZB_LEVEL0_MAX * 1.34) + 64;
 
 /** min() of two uints (the TSL typings' min() takes floats and vectors only). */

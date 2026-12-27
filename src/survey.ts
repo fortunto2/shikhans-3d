@@ -15,6 +15,13 @@ export function closest(z: number): HillKey {
 }
 export const folder = (key: HillKey) => key === 'toratau' ? './valley/' : './valley/' + key + '/';
 
+/** Global z of the land whose plants are planted again for a past year (years/grove.ts), and the metres its woods fade out over inside it. Wood painted
+ * past it was shade and woodland herbs without a tree: the eye opened there and the picture washed out (Rustam, 26 Dec 2026). */
+export function replanted() {
+  const { min, max } = bounds('shakhtau'), z = HILLS.shakhtau.at[1];
+  return { north: z + min, south: z + max, fade: 80 };
+}
+
 // Overlaps have exactly one owner. The dividing latitude is well outside
 // both fine squares, so the same seed and the same road map own a returning tree.
 export function bounds(key: HillKey) {

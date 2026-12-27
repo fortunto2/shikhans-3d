@@ -1,3 +1,6 @@
+import { pitFloor } from './lake/chalk.ts';
+import { dither } from './nanite-lib/gpu/shading.ts';
+import { gpuOnly } from './nanite-lib/gpu/gpu-only.ts';
 import { verge } from './road.ts';
 import { trampled } from './lake/ford.ts';
 import { riverMask } from './river/map.ts';
@@ -10,14 +13,14 @@ import { pressed } from './life/bugs-nod.ts';
 import { rememberFlowers } from './life/bugs-flowers.ts';
 import { crownLight } from './light/crowns.ts';
 import { floretAtlas } from './ground/floret-atlas.ts';
-import { gust } from './meadow/wind.ts';
+import { stem as stalkWind } from './meadow/wind.ts';
 import * as THREE from 'three/webgpu';
 import {
   Fn, If, uniform, instanceIndex, attribute, float, vec2, vec3, vec4, uint, uvec4, int, sin, cos, mix, smoothstep, select, sqrt, hash, texture, varying, storage, mrt, cross,
   normalLocal, normalViewGeometry, cameraProjectionMatrix, cameraViewMatrix, atomicAdd,
 } from 'three/tsl';
 import { curve, detailPos, viewerPos } from './planet.ts';
-import { ARGS, BLADE, bladeSeed, isRep, ringInputs, type KeepContext, type KeepRing } from './grass-keep.ts';
+import { risen, ARGS, BLADE, bladeSeed, isRep, ringInputs, type KeepContext, type KeepRing } from './grass-keep.ts';
 import { canopyNode, groundNode, heightNode, normalNode, steepness } from './ground-map.ts';
 import { noiseAt } from './noise-map.ts';
 import { rootable } from './ground/stone.ts';
@@ -37,22 +40,27 @@ const THICK = Number(new URLSearchParams(location.search).get('flowers') ?? 0.94
 // The close mesh has four-card forks, leaves and a cutout atlas.
 // Touch uses three forks instead of four.
 export const detailedHead = (count: number) => count >= 12;
+// Stay within the tile test in grass.ts. Both grids address the same rooted
+// plant through leafOf, so the complementary masks can use its true distance.
+const OVERLAP = .8;
 export type FlowerRing = KeepRing & { florets: number; thins: boolean };
 
 /** Lists the ring's plants: root, half(height, size), half(lean), half(species + 0.5, seed), half(flutter, sky). */
 export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
-  const inp = ringInputs(r), listAttr = new THREE.StorageBufferAttribute(new Uint32Array(cap * BLADE * 4), 4), list = storage(listAttr, 'uvec4', cap * BLADE);
+  const inp = ringInputs(r), listAttr = gpuOnly(cap * BLADE * 4, 4), list = storage(listAttr, 'uvec4', cap * BLADE);
   const ctr = ctx.counters.atomic.element(r.k * ARGS + 1);
   const pass = Fn(() => {
     If(instanceIndex.lessThan(inp.count), () => {
       const { ci, rnd, at, share } = bladeSeed(r, inp, instanceIndex);
       If(rnd(21).lessThan(share.mul(THICK)), () => { // (the rest is settled before any lookup)
-        const base = vec3(at.x, heightNode(at).sub(0.02), at.y).toVar(), d = base.sub(detailPos).length().mul(rnd(22).mul(0.16).add(0.92)).toVar();
+        const base = vec3(at.x, heightNode(at).sub(0.02), at.y).toVar(), d = base.sub(detailPos).length().toVar();
         const cv = canopyNode(ctx.cover, at, 0).r, soilMap = groundNode(at, 0, false).toVar(), kind = vec4(soilMap.xy, riverMask(at, soilMap.z), soilMap.w).toVar(), slope = steepness(normalNode(at, 0));
         // (none on the road, in the water and on bare rock; a few between the stones of a scree; hardly any in the wood's shade)
         const stony = smoothstep(0.12, 0.3, kind.w).max(smoothstep(0.55, 0.8, slope)).toVar();
-        const soil = rootable(at, kind, slope).max(stony.mul(0.22).mul(float(1).sub(smoothstep(0.3, 0.5, kind.y)))).mul(float(1).sub(smoothstep(0.3, 0.5, kind.z)))
+        let soil = rootable(at, kind, slope).max(stony.mul(0.22).mul(float(1).sub(smoothstep(0.3, 0.5, kind.y)))).mul(float(1).sub(smoothstep(0.3, 0.5, kind.z)))
           .mul(float(1).sub(trampled(at, rnd(22).sub(0.5)))).mul(smoothstep(.15, .72, verge(at).gap)).mul(float(1).sub(smoothstep(1, 1.5, slope)));
+        const patchEdge = globalThis.window?.pastureAt?.(at).short;
+        if (patchEdge) soil = soil.mul(smoothstep(0, 3, patchEdge));
         const shade = smoothstep(0.08, 0.4, cv);
         const room = soil.mul(float(1).sub(shade.mul(0.92)));
         const damp = noiseAt(at.mul(0.48), 0);
@@ -70,8 +78,8 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
           .mul(mix(0.64, 1.15, smoothstep(0.44, 0.92, bloom)));
         const behind = inp.view.mul(vec4(curve(base), 1)).z.greaterThan(1);
         const herb = rnd(23).greaterThanEqual(keep).toVar(), leafy = detailedHead(r.florets) ? room.mul(0.18).add(carpet) : float(0);
-        const floating = r.level ? float(0) : pads(kind.z.min(soilMap.z), damp, noiseAt(at.mul(0.071).add(95), 0), d).mul(stays);
-        If(rnd(23).lessThan(keep.add(leafy).max(floating)).and(d.lessThan(r.radius)).and(d.greaterThanEqual(r.inner)).and(behind.not()), () => {
+        const floating = r.level ? float(0) : pads(kind.z.min(soilMap.z), damp, noiseAt(at.mul(0.071).add(95), 0), d).mul(stays).mul(pitFloor(at).oneMinus());
+        If(rnd(23).lessThan(keep.add(leafy).max(floating)).and(d.lessThan(r.radius)).and(d.greaterThanEqual(r.inner*OVERLAP)).and(behind.not()), () => {
           const s = speciesAt(at, rnd(24).sub(0.5), stony, patch).toVar(), shape = shapes.element(int(s));
           const age = rnd(25), grown = r.thins || !r.level ? float(1) : float(1).sub(smoothstep(r.radius * 0.7, r.radius, d));
           const woodland = rnd(23).greaterThanEqual(keep.add(room.mul(0.18)));
@@ -134,6 +142,7 @@ export function flowerGeometry(florets: number): THREE.BufferGeometry {
 
 export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttribute, cap: number, u: Pick<ForestUniforms, 'time' | 'prevTime' | 'wind'>, receivedShadow: unknown, sunDir: THREE.Vector3): THREE.MeshLambertNodeMaterial {
   const sun = uniform(sunDir);
+  const share = varying(vec2(0), 'vFlowerShare');
   const tangent = varying(vec3(0), 'vPetalTangent');
   const blade = varying(vec4(0), 'vLeafDetail');
   const vColour = varying(vec3(0), 'vFlower'), vSky = varying(float(1), 'vFlowerSky');
@@ -142,7 +151,10 @@ export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttri
   const position = Fn(() => {
     const fl = attribute<'vec4'>('fl', 'vec4'), low = fl.x.equal(3), petiole = fl.x.equal(4), part = select(low, float(1), select(petiole, float(0), fl.x)), along = select(low, fl.y.fract(), fl.y), x = fl.z, y = fl.w;
     const b0 = list.element(instanceIndex.mul(BLADE)), b1 = list.element(instanceIndex.mul(BLADE).add(1)), hs = unpackHalf(b0.w), lean2 = unpackHalf(b1.x), who = unpackHalf(b1.y), misc = unpackHalf(b1.z);
-    const base = vec3(uintAsFloat(b0.x), uintAsFloat(b0.y), uintAsFloat(b0.z)).toVar(), height = hs.x.toVar(), size = hs.y.toVar(), seed = who.y.toVar();
+    const base = vec3(uintAsFloat(b0.x), uintAsFloat(b0.y), uintAsFloat(b0.z)).toVar(), height = hs.x.mul(risen.max(0.001)).toVar(), size = hs.y.mul(risen.max(0.001)).toVar(), seed = who.y.toVar();
+    const distance = base.sub(detailPos).length();
+    const inside = (radius:number) => smoothstep(radius*OVERLAP,radius,distance).oneMinus();
+    share.assign(vec2(r.inner ? inside(r.inner) : float(0), inside(r.radius)));
     const i = int(who.x), petal = petals.element(i), heart = hearts.element(i), shape = shapes.element(i), form = petal.w, R = shape.z.mul(size).toVar(), L = shape.w.toVar();
     const axis = (t: Float): Vec3 => vec3(lean2.x, 0, lean2.y).mul(t.mul(t).mul(height).mul(0.28)).add(up.mul(t.mul(height)));
     const eye = viewerPos.sub(base).toVar(), far = eye.length().toVar(), side = vec3(eye.z, 0, eye.x.negate()).normalize();
@@ -250,9 +262,14 @@ export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttri
       blade.assign(vec4(0));
     });
     const t = select(fallen.or(floating), float(0), local.y.div(height.max(0.001)).clamp(0, 1.2));
-    const windAt = (time: Float): Vec3 => { // (the grass's gusts, on a stiffer stalk)
-      const roll = gust(base.xz, time), flutter = sin(time.mul(4.1).add(misc.x.mul(6.28))).mul(0.25);
-      return vec3(0.83, 0, 0.55).mul(t.mul(t).mul(height).mul(u.wind).mul(roll.mul(roll).mul(seed.mul(0.24).add(0.17)).add(flutter.mul(0.23)).add(0.025)));
+    const windAt = (time: Float): Vec3 => {
+      const sway = stalkWind(base.xz, time, misc.x.fract(), float(.82), u.wind.mul(seed.mul(.52).add(.7)), height, true);
+      const bend = sway.mul(t.mul(t).mul(height));
+      if (!close) return bend;
+      // The centre stays pinned to the pedicel, only the rim flicks up.
+      const rim = select(part.greaterThan(1.5), x.mul(x).add(y.mul(y)), float(0));
+      const flutter = sin(time.mul(23).add(seed.mul(31)).add(along.mul(37))).mul(rim);
+      return bend.add(n.mul(flutter.mul(half.y).mul(sway.x.abs().add(u.wind.mul(.035))).mul(.42)));
     };
     if (close) {
       const weight = pressed.z.mul(float(1).sub(smoothstep(0.001, 0.012, base.xz.sub(pressed.xy).length())));
@@ -290,6 +307,8 @@ export function flowerMaterial(r: FlowerRing, listAttr: THREE.StorageBufferAttri
   })();
   const mat = new THREE.MeshLambertNodeMaterial({ side: THREE.DoubleSide });
   mat.positionNode = position;
+  const sample = dither();
+  mat.maskNode = sample.greaterThanEqual(share.x).and(sample.lessThan(share.y));
   mat.colorNode = vColour;
   if (close) shadeClose(mat, blade, tangent, vColour);
   mat.aoNode = vSky;

@@ -1,4 +1,4 @@
-import { Crew, hands } from './crew.ts';
+import { Crew, hands, touch } from './crew.ts';
 import { VARIANTS } from './variants.ts';
 import { loadModel, type BarkSource, type DagRequest, type DagResult, type LeafMask, type LeafSource, type LoadedModel, type ModelHeader, type NaniteType } from './nanite-lib/index.ts';
 import type { LoadingScreen } from './loading.ts';
@@ -38,6 +38,8 @@ export type DagReply = (DagResult & { src?: TreeSource; growMs?: number }) | { i
 export interface BuiltTree extends NaniteType {
   variant: TreeVariant;
   src: TreeSource;
+  /** The middles of its low leaf cards, kept when the cards themselves are freed (src/sound/foliage.ts). */
+  low?: { points: Float32Array; radius: number };
   /**
    * A model still downloading (its arrays are empty, its radius a bound from the header): the sizes the forest
    * reserves for it in its buffers, its coarse copy as soon as that's in (the model itself, a file without one), and
@@ -46,8 +48,11 @@ export interface BuiltTree extends NaniteType {
   later?: { verts: number; indices: number; clusters: number; coarse: Promise<BuiltTree>; tree: Promise<BuiltTree> };
 }
 
+// A bush becomes its flat picture at a third of a tree's size: at twenty pixels it was a dark disc on the open steppe
+// that turned into leaves as one came near. Free on the M5 (edge +0.1 ms, bushes -0.2); not measured on a phone.
+const BUSH_PX = Number(new URLSearchParams(location.search).get('bushpx') ?? (touch ? 1 : 0.35));
 /** The renderer's names for a variant's type. */
-const typeOf = (v: TreeVariant): { name: string; noImpostor: boolean; unfold: boolean } => ({ name: v.preset, noImpostor: isModel(v), unfold: isModel(v) });
+const typeOf = (v: TreeVariant): { name: string; noImpostor: boolean; unfold: boolean; impostorPx: number } => ({ name: v.preset, noImpostor: isModel(v), unfold: isModel(v), impostorPx: isBush(v) ? BUSH_PX : 1 });
 
 /** A bound on a model's radius around its axis from its header's box (positions at height 1, base at y = 0). */
 function boundRadius(h: ModelHeader, height: number): number {
@@ -118,7 +123,10 @@ export async function buildAllTrees(ui: LoadingScreen, leafMask: (leaf: string) 
         resolve({ ...e.data, radius: src.radius, height: src.height, variant: v, ...typeOf(v), src });
       };
       w.onerror = (e) => reject(workerError(`dag-worker (${v.preset})`, e));
-      const leafErr = Number(q.get('leaferr') ?? NaN), barkAttr = (q.get('barkattr') ?? '').split(',').filter(Boolean).map(Number);
+      // Full-size blades stay near the eye. Tall crowns can switch earlier
+      // than shrubs and saplings whose sprays stay visible from the path.
+      const leafErr = Number(q.get('leaferr') ?? (v.height <= 12 ? .12 : .084));
+      const barkAttr = (q.get('barkattr') ?? '').split(',').filter(Boolean).map(Number);
       const attr = barkAttr.length ? { barkAttr: [barkAttr[0], barkAttr[1] ?? barkAttr[0]] } : {};
       const barkErr = q.get('barkerr') === 'sum' ? { barkErr: 'sum' } : {};
       w.postMessage({ id, grow: { ...v, seed: (v.seed + SALT) >>> 0 }, ...(mask ? { leafMask: mask } : {}), ...(leafErr > 0 ? { leafErr } : {}), ...attr, ...barkErr });

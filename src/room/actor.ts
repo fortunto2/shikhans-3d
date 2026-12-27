@@ -22,12 +22,12 @@ export function dispose(root:T.Object3D) {
   });
 }
 
-export function figure(kind:number, salt:number, cover:Vec4) {
-  const root=new T.Group(), phone=true;
+export function figure(kind:number, salt:number, cover:Vec4,phone=true) {
+  const root=new T.Group();
   let animate:(dt:number,r:Row,t:number)=>void=()=>{};
   let time=0, still=false, elapsed=0, next=0;
   if(kind===2){
-    const frame=bicycle(T,phone), rider=makeRider({T,phone});
+    const frame=bicycle(T,phone), rider=makeRider({T,phone,salt});
     frame.group.position.z=rider.group.position.z=.56;
     root.add(frame.group,rider.group);
     let spin=0;
@@ -63,8 +63,8 @@ export function figure(kind:number, salt:number, cover:Vec4) {
     animate=rig.update;
   }
   root.userData.airborne=kind===0||kind===6;
-  const before=illuminate(root,cover);
-  return {root,kind,pose(dt:number,r:Row,y:number,distance:number){
+  const before=illuminate(root,cover,.35,.7); // (people stand close to each other: only what touches the lens goes)
+  return {root,kind,busy:0,pose(dt:number,r:Row,y:number,distance:number){
     // Keep the vehicle moving every frame, but skin its limbs only at
     // film cadence beyond arm’s reach. Settle motion history on a held pose.
     elapsed+=dt;
@@ -75,7 +75,10 @@ export function figure(kind:number, salt:number, cover:Vec4) {
     // equal to this pose after the last moving frame for temporal resolve.
     const idle=kind===1 && r[7]===0 && r[5]!==1;
     if(idle && still && root.position.x===r[1] && root.position.y===y && root.position.z===r[2] &&
-       root.userData.yaw===r[4] && root.userData.gesture===r[5]) return;
+       root.userData.yaw===r[4] && root.userData.gesture===r[5]){
+      elapsed=0; // (or his first step after a minute's rest was a minute long)
+      return;
+    }
     still=idle;
     root.userData.yaw=r[4];
     root.userData.gesture=r[5];

@@ -10,7 +10,8 @@ const lines = storage(new StorageBufferAttribute(data, 4), 'vec4', data.length /
 
 // Capsule distance gives round ends and continuous coverage through bends.
 // Pick the nearest edge, so wider roads own the middle of a crossing.
-export function roadAt(p: Vec2) {
+export function roadAt(p: Vec2, finish = false) {
+  const rival = float(5).toVar();
   const world = p.add(vec2(...hill.at)).toVar();
   const ij = world.sub(vec2(WEST, NORTH)).div(CELL).floor().toVar();
   const id = uint(ij.y.mul(COLS).add(ij.x).clamp(0, COLS*ROWS-1)).toVar();
@@ -20,10 +21,20 @@ export function roadAt(p: Vec2) {
     const at = cells.element(i).toVar(), a = lines.element(at).toVar(), b = lines.element(at.add(1)).toVar();
     const q = world.sub(a.xy), axis = a.zw, right = vec2(axis.y.negate(), axis.x);
     const s = q.dot(axis).clamp(0, b.x).toVar(), d = q.sub(axis.mul(s)).length().toVar();
-    const edge = d.sub(b.w);
+    // The same route in the third century is a narrow path.
+    const path = globalThis.document?.documentElement?.dataset?.chapter === 'hold';
+    const width = path ? b.w.min(.68) : b.w;
+    const edge = d.sub(width);
+    // Ignore the next segment of the same wheel line. Different
+    // directions or unrelated survey stations mark a real junction.
+    if (finish) {
+      const crossing = right.dot(across).abs().lessThan(.94).or(b.z.notEqual(hit.z))
+        .or(b.y.add(s).sub(hit.y).abs().greaterThan(5));
+      rival.assign(select(crossing, rival.min(best.max(edge)), rival));
+    }
     If(edge.lessThan(best), () => {
       best.assign(edge);
-      hit.assign(vec4(select(q.dot(right).lessThan(0), d.negate(), d), b.y.add(s), b.z, b.w));
+      hit.assign(vec4(select(q.dot(right).lessThan(0), d.negate(), d), b.y.add(s), path ? float(3) : b.z, width));
       across.assign(right);
     });
   });
@@ -46,7 +57,9 @@ export function roadAt(p: Vec2) {
     });
     gap.addAssign(noiseAt(world.mul(3.7), 0).mul(.19).add(broad.mul(select(asphalt, float(.74), select(gravel, float(.15), float(.11))))));
   });
-  return { gap, side, along, kind, width, r, asphalt, gravel, track, across, world };
+  // (asphalt keeps its surface: there a mapped line's own bend or split read as a crossing and left a brown blot)
+  const junction = finish ? select(asphalt, float(0), smoothstep(1.65,.04,rival.sub(best)).mul(smoothstep(1.2,-.08,rival))) : float(0);
+  return { junction, gap, side, along, kind, width, r, asphalt, gravel, track, across, world };
 }
 export type Road = ReturnType<typeof roadAt>;
 

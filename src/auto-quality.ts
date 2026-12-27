@@ -53,8 +53,14 @@ const RICH_UNDER = 0.6, RICH_TAU = 0.7;
  * How far down it goes. A strong card is only ever this slow because something else uses it too (another tab, a video, a render), and
  * the last tiers at half the resolution read as a broken page: it stops at the second while it still gives 25 pictures a second.
  */
-const floorOf = (auto: { strong?: boolean; frameMs?: number }): { tier: number; scale: number } =>
+const floorOf = (auto: { strong?: boolean; phone?: boolean; frameMs?: number }): { tier: number; scale: number } =>
+  // (a phone stops at the third with the grass and the real ground still there: its owner took 30 sharp pictures a second over 60 of a lawn)
+  auto.phone && !((auto.frameMs ?? 0) > 45) ? { tier: 3, scale: 0.7 } :
   auto.strong && !((auto.frameMs ?? 0) > 40) ? { tier: 2, scale: Math.SQRT1_2 } : { tier: MAX_TIER, scale: 0.5 };
+/** How long a phone looks for its level (ms). */
+const CALM_AFTER = 12000;
+/** The first seconds of a phone's world carry the grass and the last shaders: they say nothing about its frames (ms). */
+const PHONE_WAITS = 4000;
 /** Far over the budget (x2): the wait between steps (ms). */
 const HURRY_MS = 700;
 /**
@@ -81,7 +87,7 @@ export function createAutoQuality(
   zoom: { zoom: number; zoomTarget: number } | null,
   setTier: (tier: number) => void = () => {},
 ): { step: (dt: number) => void; followZoom: () => void; log: (text: string) => void; hold: (tier: number) => void } {
-  let lastAdjust = 0;
+  let lastAdjust = 0, began = Infinity; // (the first picture's time)
   // the unzoomed (tau, scale) while zoomed
   let saved: [number, number] | null = null;
   let zoomState = false, wasOn = auto.on, lastZoom = zoom?.zoom ?? 1, written = tau.value;
@@ -140,6 +146,10 @@ export function createAutoQuality(
 
   const step = (over: number, timed: boolean): void => {
     const now = performance.now();
+    // (a phone, once the first seconds are over: only what is far off moves anything, and not twice in a row. Rustam on his iPhone: the picture
+    // keeps being redrawn, it is better with the automatic quality off)
+    if (auto.phone && now - began < PHONE_WAITS) return;
+    if (auto.phone && !zoomState && now - began > CALM_AFTER && ((over < 1.4 && over > 0.45) || now - lastAdjust < 4000)) return;
     if (over <= 1.1) underAt = now; // (a tier for what lasts: each is seen, and a second's swing isn't worth one)
     // far from the budget (after a jump in cost: the zoom, a turn): bigger, quicker steps; x1.3 a half second was
     // seconds of slow frames, and /1.1 seconds of lost detail after
@@ -162,7 +172,7 @@ export function createAutoQuality(
     // over the budget, the resolution above the base goes first (it's the extra: full detail came before it)
     if (over > limit && auto.scale > 1) setScale(Math.max(1, auto.scale * (far ? 0.75 : 0.85)));
     else if (over > limit && tau.value < auto.maxTau) tau.value = Math.min(auto.maxTau, tau.value * Math.min(far ? 1.6 : 1.3, over));
-    else if (!zoomState && over > limit && tier < floor.tier && tau.value >= (tier >= LITE_TIER ? LOW_MAX_TAU : auto.maxTau) && (tier === 0 || auto.scale <= floor.scale + 0.005 || futile)) {
+    else if (!zoomState && over > limit && tier < floor.tier && tau.value >= (tier >= LITE_TIER ? LOW_MAX_TAU : auto.maxTau) && (tier === 0 || (auto.phone && tier === 1) || auto.scale <= floor.scale + 0.005 || futile)) {
       const wait = hurry ? HURRY_MS : TIER_MS;
       if (now - tierAt < wait || now - underAt < wait) return;
       // (back down soon after coming back up: held there. Within 3 s it was a minute; the AMD PC flying between the statues and
@@ -178,7 +188,7 @@ export function createAutoQuality(
       if (timed && !zoomState && now - lastAdjust < (hurry ? HURRY_MS : SETTLE)) return;
       const before = median(Math.max(lastAdjust + 200, now - SETTLE), now);
       if (timed && !(before > 0)) return; // (not measured since the last change yet)
-      const to = Math.max(floor.scale, auto.scale * (zoomState ? (far ? 0.75 : 0.85) : Math.SQRT1_2));
+      const to = Math.max(floor.scale, auto.scale * (zoomState ? (far ? 0.75 : 0.85) : auto.phone && !hurry ? 0.85 : Math.SQRT1_2));
       // (a small last step saves too little to read: no trial. It's on the way to the lowest anyway)
       if (timed && !hurry && 1 - (to / auto.scale) ** 2 > 0.4) trial = { from: auto.scale, before, at: now };
       // (back up too soon after coming down, it hunts, and each step is seen: the longer if it came straight back)
@@ -218,6 +228,7 @@ export function createAutoQuality(
     // on the AMD PC, the cost was put down to tier 4, and it was held at 5 and 50% for the rest of the flight)
     else if (now - tierAt < 4000) return;
     // (from the lite tier on, the resolution comes back first: the user's "blurry because resolution is low")
+    else if (auto.phone && tier === 1 && auto.scale >= 1) return; // (the full tier is its owner's choice: 45 ms of the GPU)
     else if ((tier > 1 && !(tier >= LITE_TIER && auto.scale < 1)) || (tier === 1 && auto.scale >= 1)) {
       // (well under: the tier's saving comes back on top, and the steps above don't undo each other)
       const fits = !(lastQ + costs.saving(tier - 1) > frameOf(auto) * 0.9);
@@ -310,8 +321,16 @@ export function createAutoQuality(
     },
     current: () => ({ tier, scale: auto.scale, tau: tau.value }),
     still: (now) => !zoomState && now - lastAdjust >= 8000 && now - tierAt >= 8000,
-    // (an Apple desktop GPU carries most of it from the first frame: a small step down, not the floor)
-    lite: () => (START_LITE && frameOf(auto) >= 12 ? (auto.strong ? 1 : auto.phone ? 3 : MAX_TIER) : 0),
+    first: () => {
+      if (!START_LITE || frameOf(auto) < 12) return null;
+      // (an iPhone starts with the picture it is meant to have and goes down only when it cannot hold it: begun at the coarsest one it stayed
+      // there for good, 72% sharp at 18 ms of 24, and its owner turned the sharpness up by hand, 26 Dec 2026)
+      if (auto.phone) return { tier: 1, scale: 1, tau: 2.5, lite: false };
+      // (an Apple desktop GPU carries most of it from the first frame: a small step down, not the floor)
+      if (auto.strong) return { tier: 1, scale: 0.85, tau: 4, lite: false };
+      // (coarse at once: from tau 1 the lite start's first frames drew 814k triangles at 20-30 fps)
+      return { tier: MAX_TIER, scale: 0.5, tau: Math.max(tau.value, auto.maxTau), lite: true };
+    },
   });
 
   // Frames behind the display with the main thread idle: the GPU is behind, whatever its timers say. The AMD PC after 2-3
@@ -323,7 +342,11 @@ export function createAutoQuality(
   const slowGpu = (): boolean => frameOf(auto) >= 12 || tier >= 1;
   const paces: [number, number][] = []; // (time, ms since the frame before) over the last second
   let paced = 0; // (the median of them)
-  const behindMs = (): number => {
+  const trimPaces = (now: number): void => {
+    while (paces.length && paces[0][0] < now - 1000) paces.shift();
+  };
+  const behindMs = (now: number): number => {
+    trimPaces(now);
     paced = 0;
     if (paces.length < 20) return 0;
     const v = paces.map(([, d]) => d).sort((a, b) => a - b), display = frameOf(auto);
@@ -337,17 +360,19 @@ export function createAutoQuality(
   // (the under-read factor's excess halves in this long, ms)
   const UNDER_HALF = 180000;
   const perFrame = (dt: number): void => {
-    remember(performance.now());
+    const now = performance.now();
+    if (began === Infinity) began = now;
+    remember(now);
     // (a preset or a manual tau: they're auto quality's to give up; Profile GPU only holds it still, and measures what's on)
     if (!auto.on && !auto.holding && tier > 0) setTierTo(0);
     if (auto.on && !saved && tau.value < minTau()) tau.value = minTau(); // (switched on from a finer preset)
     // frame time, always: under 20 fps it lowers the quality whatever the GPU timings say (a Mac's readback stalled
     // after two steps and left it at 6 fps with tau 1.69); without timestamp queries it's the only signal (vs 60 fps)
     auto.frameMs = auto.frameMs ? auto.frameMs * 0.95 + dt * 50 : dt * 1000;
-    const timed = gpuBackend(renderer).trackTimestamp, now = performance.now();
+    const timed = gpuBackend(renderer).trackTimestamp;
     if (auto.on && (!timed || auto.frameMs > 50)) step(auto.frameMs / (zoomState ? ZOOM_FLOOR : timed ? 50 : 16.7), false);
     if (!timed) return;
-    while (paces.length && paces[0][0] < now - 1000) paces.shift();
+    trimPaces(now);
     paces.push([now, dt * 1000]);
     if (auto.busy && now - (auto.busySince ?? 0) < 1000) return; // (a readback that never settles is dropped)
     auto.busy = true;
@@ -387,7 +412,7 @@ export function createAutoQuality(
       // GPU timings drift by 30% on their own)
       if (futile && ((m > 0 && Math.abs(m / futile.gpu - 1) > 0.5 && t - futile.at > 10000) || t - futile.at > 60000)) futile = null;
       // (the median of the last second: a single low sample after a change took a tier back, eased from nothing)
-      const behind = behindMs();
+      const behind = behindMs(t);
       // (how much the timers under-read when the frames fell behind, kept and eased back to 1 over minutes: going by the timers
       // alone between those times, it went straight back up and behind again, tier 3 -> 1 -> 3 and 50% -> 69% -> 50% every
       // half a minute on the AMD PC, with 30-40 ms from submit to done throughout)

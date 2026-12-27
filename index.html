@@ -20,27 +20,30 @@
       /* the panel, as on the flight page: ways to move and three doors, one open at a time (src/menu.ts) */
       #ui { position: fixed; z-index: 4; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); width: min(920px, calc(100vw - 28px)); display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
       #ui > * { pointer-events: auto; }
-      #bar, .pop { border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
+      #bar, #line, .pop { border: 1px solid var(--line); border-radius: 12px; box-sizing: border-box; }
       #bar { display: flex; justify-content: space-between; gap: 10px; padding: 9px 10px; background: var(--panel); }
-      #bar button, .pop button { background: transparent; white-space: nowrap; }
+      /* the year and the hour, always in sight */
+      #line { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 2px 12px; background: var(--panel); } #line > div { display: flex; align-items: center; gap: 8px; min-width: 0; }
+      #line input { flex: 1; min-width: 0; height: 36px; margin: 0; accent-color: var(--go); touch-action: none; } #line button { min-height: 30px; padding: 3px 9px; font-size: 13px; } #line output { min-width: 4ch; font-variant-numeric: tabular-nums; }
+      #bar button, #line button, .pop button { background: transparent; white-space: nowrap; }
       .seg { display: flex; } .seg button { border-radius: 0; margin-left: -1px; flex-shrink: 0; } .seg button:first-child { border-radius: 7px 0 0 7px; margin-left: 0; } .seg button:last-child { border-radius: 0 7px 7px 0; }
       #modes { min-width: 0; overflow-x: auto; touch-action: pan-x; scrollbar-width: none; } #doors { display: flex; gap: 6px; flex-shrink: 0; } #b_hour { min-width: 66px; font-variant-numeric: tabular-nums; }
-      .pop { align-self: flex-end; width: min(420px, 100%); padding: 14px 16px; max-height: min(680px, calc(100dvh - 150px)); overflow: auto; background: var(--sheet); }
+      .pop { align-self: flex-end; width: min(420px, 100%); padding: 14px 16px; max-height: min(680px, calc(100dvh - 200px)); overflow: auto; background: var(--sheet); }
       .pop h2 { margin: 16px 0 6px; color: var(--dim); font: inherit; } .pop > h2:first-child, .pop > div:first-child > h2:first-child { margin-top: 0; }
       .pop small, .pop p { display: block; margin: 8px 0 0; color: var(--dim); font-size: 12px; line-height: 1.45; } .pop a { color: var(--ink); } .pop summary { margin-top: 14px; cursor: pointer; }
       .pop input { display: block; width: 100%; height: 28px; margin: 0 0 6px; accent-color: var(--go); touch-action: none; }
       .row { display: flex; flex-wrap: wrap; gap: 6px; } #places { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } #places button { text-align: left; } #places .hill:nth-of-type(4) { margin-bottom: 8px; } #places .hill:nth-of-type(3) { margin-bottom: 8px; }
-      :is(#bar, .pop) button:is([aria-pressed='true'], [aria-expanded='true'], [aria-current]) { background: var(--ink); color: var(--bg); }
+      :is(#bar, #line, .pop) button:is([aria-pressed='true'], [aria-expanded='true'], [aria-current]) { background: var(--ink); color: var(--bg); }
       #b_menu { position: fixed; z-index: 4; right: max(14px, env(safe-area-inset-right)); bottom: max(14px, env(safe-area-inset-bottom)); } body:not(.folded) #b_menu, body.folded :is(#ui, #top) { display: none; } body.touch #b_menu { top: max(12px, env(safe-area-inset-top)); bottom: auto; }
       #top { top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left)); }
-      #tip { position: fixed; z-index: 3; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 74px); border-radius: 12px; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 9px 14px; background: var(--panel); text-align: center; pointer-events: none; transition: opacity 0.8s; }
+      #tip { position: fixed; z-index: 3; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 124px); border-radius: 12px; transform: translateX(-50%); width: max-content; max-width: 88vw; padding: 9px 14px; background: var(--panel); text-align: center; pointer-events: none; transition: opacity 0.8s; }
       #tip.gone { opacity: 0; } body.choosing #tip { visibility: hidden; }
       #card { position: fixed; z-index: 4; top: 60px; left: 12px; max-width: min(380px, 88vw); padding: 12px 14px; background: var(--panel); } body.choosing #card { visibility: hidden; } #card { max-height: calc(100dvh - 140px); overflow: auto; box-sizing: border-box; } #card h2 { margin: 0 0 8px; font: inherit; font-weight: 600; } #card p { margin: 0 0 10px; color: var(--dim); } #card ol { margin: 0 0 12px; padding-left: 20px; } #card li { margin: 0 0 10px; } #card .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } #card li .row { margin-top: 6px; } #card code { user-select: all; overflow-wrap: anywhere; font-size: 12px; }
       body.touch #tip { bottom: auto; top: 64px; }
       body.touch.choosing :is(#tip, #hud, #corner, .touch-stick, .touch-pad), body:has(#card:not([hidden])) #tip { visibility: hidden; }
       body.touch #ui { bottom: max(8px, env(safe-area-inset-bottom)); width: calc(100vw - 16px); } body.touch #bar { flex-direction: column; gap: 6px; padding: 8px; }
-      body.touch #doors button { flex: 1; padding-inline: 4px; } body.touch #doors #b_hide { flex: 0 0 44px; } body.touch .pop { width: auto; align-self: stretch; max-height: calc(100dvh - 190px); }
-      @media (max-height: 460px) { body.touch #bar { flex-direction: row; } body.touch .pop { max-height: calc(100dvh - 90px); } body.touch .touch-pad { display: grid; grid-template-columns: 1fr 1fr; } }
+      body.touch #doors button { flex: 1; padding-inline: 4px; } body.touch #doors #b_hide { flex: 0 0 44px; } body.touch .pop { width: auto; align-self: stretch; max-height: calc(100dvh - 240px); }
+      @media (max-height: 460px) { body.touch #bar { flex-direction: row; } body.touch .pop { max-height: calc(100dvh - 140px); } body.touch .touch-pad { display: grid; grid-template-columns: 1fr 1fr; } }
       body:not(.is-ready) :is(#top, #ui, #b_menu, #tip) { visibility: hidden; }
       body.captured #top { opacity: 0.35; }
       #corner { position: fixed; top: 64px; right: 12px; z-index: 3; }
@@ -85,16 +88,16 @@
       body:not(.touch) .perf > span, body:not(.touch) .perf small { font-size: 0.82rem; }
       body:not(.touch) .perf .perf__copy { font-size: 0.74rem; }
       body:not(.touch) .perf svg { height: 40px; }
-      .touch-stick { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); width: 148px; height: 148px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 45%); background: rgb(8 14 20 / 34%); touch-action: none; user-select: none; -webkit-user-select: none; }
+      .touch-stick { position: fixed; left: max(12px, env(safe-area-inset-left)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 174px); width: 148px; height: 148px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 45%); background: rgb(8 14 20 / 34%); touch-action: none; user-select: none; -webkit-user-select: none; }
       .touch-stick.on { background: rgb(8 14 20 / 48%); }
       .touch-stick i { position: absolute; width: 40px; height: 40px; display: grid; place-items: center; color: #e8eef2; font: 600 17px/1 ui-monospace, monospace; pointer-events: none; }
       .touch-stick .n { left: 52px; top: 2px; } .touch-stick .s { left: 52px; bottom: 2px; } .touch-stick .w { left: 2px; top: 52px; } .touch-stick .e { right: 2px; top: 52px; }
       .touch-knob { position: absolute; left: 48px; top: 48px; width: 48px; height: 48px; border-radius: 50%; background: rgb(255 255 255 / 45%); pointer-events: none; }
-      .touch-pad { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); display: flex; flex-direction: column; gap: 10px; }
+      .touch-pad { position: fixed; right: max(14px, env(safe-area-inset-right)); bottom: calc(max(8px, env(safe-area-inset-bottom)) + 174px); display: flex; flex-direction: column; gap: 10px; }
       .touch-btn { width: 58px; height: 58px; border-radius: 50%; border: 2px solid rgb(255 255 255 / 45%); background: rgb(8 14 20 / 45%); color: #e8eef2; font: 600 16px/1 system-ui, sans-serif; touch-action: none; padding: 0; user-select: none; -webkit-user-select: none; }
       .touch-btn.on { background: rgb(166 220 142 / 60%); }
       body:not(.is-ready) :is(.touch-stick, .touch-pad) { visibility: hidden; }
-      @media (max-height: 460px) { body.touch #tip { top: 62px; max-width: calc(100vw - 180px); } :is(.touch-stick, .touch-pad) { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 74px); } .touch-stick { width: 128px; height: 128px; } .touch-stick .n, .touch-stick .s { left: 42px; } .touch-stick .w, .touch-stick .e { top: 42px; } .touch-knob { left: 38px; top: 38px; } .touch-btn { width: 50px; height: 50px; } }
+      @media (max-height: 460px) { body.touch #tip { top: 62px; max-width: calc(100vw - 180px); } :is(.touch-stick, .touch-pad) { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); } .touch-stick { width: 128px; height: 128px; } .touch-stick .n, .touch-stick .s { left: 42px; } .touch-stick .w, .touch-stick .e { top: 42px; } .touch-knob { left: 38px; top: 38px; } .touch-btn { width: 50px; height: 50px; } }
       .loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; gap: 14px; padding: 24px; box-sizing: border-box; background: var(--bg); transition: opacity 900ms, visibility 900ms; }
       .is-ready .loading { visibility: hidden; opacity: 0; pointer-events: none; }
       .loading > * { width: min(460px, 86vw); margin: 0; }
@@ -107,14 +110,17 @@
       .loading__error[hidden], .loading__log, .has-error .loading__track { display: none; }
       .loading__error code { display: block; margin-top: 10px; color: var(--dim); font-size: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
       .loading__error a { display: inline-block; margin-top: 12px; }
+      .loading__quest { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-top: 14px; border-top: 1px solid var(--line); box-sizing: border-box; font-size: 13px; }
+      .loading__quest a { flex-shrink: 0; } .has-error .loading__quest { display: none; }
     </style>
   </head>
   <body>
-    <nav id="top"><a class="btn" data-home href="/fly/"></a></nav>
+    <nav id="top"><a class="btn" data-home href="/fly/"></a><a class="btn" data-quest="menu" href="/hold/"></a></nav>
     <div id="ui">
       <div class="pop" id="p_go" hidden><div id="places"></div><div id="world"></div></div>
       <div class="pop" id="p_hour" hidden><div id="clock"></div></div>
       <div class="pop" id="p_set" hidden></div>
+      <div id="line"><div id="l_year"></div><div id="l_hour"></div></div>
       <div id="bar"><div class="seg" id="modes"></div><div id="doors"><button type="button" id="b_places"></button><button type="button" id="b_hour"></button><button type="button" id="b_set"></button><button type="button" id="b_hide">×</button></div></div>
     </div>
     <button type="button" id="b_menu"></button>
@@ -128,6 +134,7 @@
       <div class="loading__track"><i data-loading-bar></i></div>
       <small><span data-loading-status></span><span data-loading-progress>0%</span></small>
       <ol class="loading__log" data-loading-log></ol>
+      <div class="loading__quest"><p data-quest-about></p><a class="btn" data-quest="start" href="/hold/"></a></div>
       <div class="loading__error" data-loading-error hidden>
         <span data-loading-error-hint></span>
         <code data-loading-error-detail></code>

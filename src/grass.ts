@@ -14,22 +14,25 @@ import { sunPath } from './sky/hours.ts';
 // Each ring's grid is split into TILES x TILES tiles, and only the cells of the tiles in view and in the ring are
 // tested (on the CPU, per frame).
 import { crownLight } from './light/crowns.ts';
-import { gust } from './meadow/wind.ts';
+import { airborne } from './wind/airborne.ts';
+import { bladeMotion, unpack } from './wind/pack.ts';
 import * as THREE from 'three/webgpu';
 import {
-  Fn, instanceIndex, attribute, uniform, float, vec2, vec3, vec4, sin, cos, mix, clamp, smoothstep, varying,
+  Fn, If, instanceIndex, attribute, uniform, float, vec2, vec3, vec4, sin, cos, mix, clamp, smoothstep, varying,
   normalLocal, cameraProjectionMatrix, cameraViewMatrix, mrt, normalViewGeometry, abs, sign, storage, select,
 } from 'three/tsl';
 import { curve, viewerPos, detailShift } from './planet.ts';
 import { roadDistanceNode } from './road.ts';
-import { heightAt } from './valley.ts';
+import { heightAt, HILL } from './valley.ts';
+import { weight } from './terrain-stream.ts';
 import {
-  BLADE, ARGS, patchAt, ringCapacity, buildKeepPass, makeGrassCounters, countersPasses, ringInputs, bladeOf, bladeSeed, grassShare, grassThin, type KeepContext, type KeepRing, type RingInputs,
+  BLADE, ARGS, patchAt, ringCapacity, buildKeepPass, makeGrassCounters, countersPasses, ringInputs, bladeOf, bladeSeed, risen, grassShare, grassThin, type KeepContext, type KeepRing, type RingInputs,
 } from './grass-keep.ts';
 import { computeBatch, uintAsFloat, unpackHalf, unpackUnorm4 } from './three-gaps.ts';
 import { buildFlowerPass, flowerGeometry, flowerMaterial, detailedHead, FLOWER_RINGS, type FlowerRing } from './flowers.ts';
 import type { Bool, Float, Vec2, Vec3 } from './types.ts';
 import type { ForestUniforms } from './forest/look.ts';
+import { touch } from './crew.ts';
 
 const params = new URLSearchParams(location.search);
 const TILES = Number(params.get('grasstiles') ?? 8); // tiles a side per ring
@@ -37,7 +40,7 @@ const TILES = Number(params.get('grasstiles') ?? 8); // tiles a side per ring
 /** The rings: cell size (m), outer radius (m) and segments per blade (2 x segs + 1 vertices, 2 x segs - 1 triangles:
  * the far rings' blades are a few pixels tall and need no curve, and most blades are there); each fades in over the
  * last 20% of the ring inside it. */
-const TOUCH = matchMedia('(pointer: coarse)').matches;
+const TOUCH = touch;
 const SCALE = Number(params.get('grass') ?? (TOUCH ? 0.5 : 1)); // ring radii, x (0 = no grass)
 const RINGS = [
   { cell: 0.09, radius: 13, segs: 4 },
@@ -48,9 +51,11 @@ const RINGS = [
 ]; // (each ring's cells twice the last's: they share blades, src/grass-keep.ts)
 /** The turf at your feet: short forest bristles and a deeper meadow understorey in the ground's own colour, so that it is not a flat picture between the blades (Rustam, 2026-12-25; `?turf=` cell, m, 0 none). */
 const TURF = { cell: Number(params.get('turf') ?? (TOUCH ? 0.045 : 0.034)), radius: TOUCH ? 10 : 7, segs: 2 };
-/** Blades per square metre, x (`?grassdense=`; the cells shrink by its root): 6 on desktops, 5 on touch screens (at 1 a blade was 3 cm wide, at 3 the second ring showed bare ground);
+/** Past it a sparser one of wider bristles: with the turf ending at seven metres, a mown circle walked along with the viewer (Rustam, 26 Dec 2026; `?turffar=` its reach, m, 0 none). */
+const TURF_FAR = { cell: 0.085, radius: Number(params.get('turffar') ?? (TOUCH ? 0 : 26)), segs: 1 };
+/** Blades per square metre, x (`?grassdense=`; the cells shrink by its root): 6 on desktops, 9 on touch screens, whose rings reach half as far (at 5 the blades from 10 m on were broad wedges with bare ground between; Rustam, 2026-12-26);
  * the WebGL mode tests every cell in the vertex shader, so fewer there (WEBGL_DENSE). */
-const denseOf = (webgl: boolean): number => Number(params.get('grassdense') ?? (TOUCH ? 5 : webgl ? WEBGL_DENSE : 6));
+const denseOf = (webgl: boolean): number => Number(params.get('grassdense') ?? (webgl ? (TOUCH ? 5 : WEBGL_DENSE) : TOUCH ? 9 : 6));
 const WEBGL_DENSE = 4;
 
 export interface GrassContext {
@@ -66,6 +71,8 @@ export interface GrassContext {
    * shader and the dropped blades collapsed onto their root (the vertex invocations cost, kept or not: hence fewer
    * blades there). */
   webgl?: boolean;
+  /** Not planted yet: nothing is kept or drawn until `plant` (its ten compute passes and nine materials held a phone's first frame for up to 20 s). */
+  late?: boolean;
   /** Blades per m² unless `?grassdense=` says: a weak GPU's last visit settled at a low-end tier (src/auto-quality.ts's
    * `rememberedTier` in auto-remember.ts), so it's built thin. Thinning a dense grass (`thin`) still tests every cell in the keep pass: on
    * the AMD PC density 1.5 was 11.6 ms where density 6 thinned to the same blades was 13.1. */
@@ -87,7 +94,7 @@ const shown = uniform(SCALE > 0 ? 1 : 0); // the grass is drawn (the menu's swit
 export function underGrass(p: Vec2, cover: Float, dist: Float): Float {
   if (!(SCALE > 0)) return float(1); // (no grass; smoothstep(0, 0, x) doesn't compile)
   const [from, to] = farSpan(RINGS.length - 1);
-  const blades = smoothstep(0.1, 0.9, roadDistanceNode(p)).mul(float(1).sub(cover.mul(0.6))).mul(smoothstep(0.05, 0.45, patchAt(p)).mul(0.5).add(0.5));
+  const blades = smoothstep(0.1, 0.9, roadDistanceNode(p)).mul(smoothstep(.14, .5, cover).oneMinus()).mul(smoothstep(0.05, 0.45, patchAt(p)).mul(0.5).add(0.5));
   return float(1).sub(blades.mul(float(1).sub(smoothstep(from, to, dist))).mul(shown).mul(TOUCH ? 0.06 : 0.5));
 }
 
@@ -110,13 +117,13 @@ function bladeGeometry(SEGS: number, instanced: boolean): THREE.BufferGeometry {
 
 /** A blade's shape, as the keep test made it (src/grass-keep.ts bladeOf). */
 interface BladeFields {
-  base: Vec3; height: Float; width: Float; lean2: Vec2; tilt: Float; bendK: Float; flutter: Float; through: Float; tip: Vec3; rootDark: Float;
+  current?: Vec3; previous?: Vec3; base: Vec3; height: Float; width: Float; lean2: Vec2; tilt: Float; bendK: Float; flutter: Float; through: Float; tip: Vec3; rootDark: Float;
 }
 
 function bladeMaterial(ctx: GrassContext, keepCtx: KeepContext, spec: KeepRing, inp: RingInputs,
   cap: number, keep: ReturnType<typeof buildKeepPass> | null, motion: boolean) {
   const { sunDir } = keepCtx, { k } = spec, { u } = ctx;
-  const windDir = vec3(0.83, 0, 0.55);
+
   const vColour = varying(vec3(0), 'vGrassColour'); // the blade's tip colour
   const vBlade = varying(vec3(0), 'vGrassBlade'); // (along 0..1, across -1..1)
   const vLight = varying(vec3(0), 'vGrassLight'); // (sun through the blade, the root's darkening, the sky's share under the trees)
@@ -132,10 +139,11 @@ function bladeMaterial(ctx: GrassContext, keepCtx: KeepContext, spec: KeepRing, 
       return { ...b, height: on(b.height), width: on(b.width), lean2: b.lean };
     }
     const b0 = list.element(instanceIndex.mul(BLADE)), b1 = list.element(instanceIndex.mul(BLADE).add(1));
-    const hw = unpackHalf(b0.w), arc = unpackHalf(b1.y), misc = unpackHalf(b1.z), look = unpackUnorm4(b1.w);
+    const hw = unpackHalf(b0.w), arc = unpackUnorm4(b1.x), look = unpackUnorm4(b1.w);
     return {
-      base: vec3(uintAsFloat(b0.x), uintAsFloat(b0.y), uintAsFloat(b0.z)), height: hw.x, width: hw.y, lean2: unpackHalf(b1.x),
-      tilt: arc.x, bendK: arc.y, flutter: misc.x, through: misc.y, tip: look.xyz, rootDark: look.w,
+      base: vec3(uintAsFloat(b0.x), uintAsFloat(b0.y), uintAsFloat(b0.z)), height: hw.x, width: hw.y, lean2: arc.xy.mul(2).sub(1).normalize(),
+      tilt: arc.z, bendK: arc.w.mul(1.4), current: unpack(b1.y), previous: unpack(b1.z),
+      flutter: float(b1.y.shiftRight(24)).div(51), through: float(b1.z.shiftRight(24)).div(255), tip: look.xyz, rootDark: look.w,
     };
   };
   const position = Fn(() => {
@@ -144,7 +152,7 @@ function bladeMaterial(ctx: GrassContext, keepCtx: KeepContext, spec: KeepRing, 
     const f = fields();
     const base = f.base.toVar(), lean2 = f.lean2;
     const xz = base.xz;
-    const height = f.height;
+    const height = f.height.mul(risen);
     // a blade (0), an ear on a thin stem (1), feather grass: a thin stem and a long soft plume (2)
     const sp = f.flutter.div(2).floor().toVar(), head = smoothstep(0.55, 0.65, t);
     // A narrow stalk carries a much wider spray of spikelets.
@@ -161,32 +169,36 @@ function bladeMaterial(ctx: GrassContext, keepCtx: KeepContext, spec: KeepRing, 
     const tilt = f.tilt, bendK = f.bendK;
     const mid = tilt.add(bendK.mul(t).mul(0.5)), ang = tilt.add(bendK.mul(t));
     const local = across.mul(side.mul(width).mul(0.5)).add(lean.mul(t.mul(height).mul(sin(mid)))).add(vec3(0, t.mul(height).mul(cos(mid)), 0));
-    // wind: gusts rolling across the field plus a flutter per blade, bending with the square of t
-    // Broad gusts keep their direction but neighbouring tufts differ in stiffness.
-    // Use only the root and packed phase so both TAA positions agree.
-    const stiffness = sin(xz.x.mul(2.7).add(xz.y.mul(1.6))).mul(0.22)
-      .add(f.flutter.fract().mul(0.45)).add(0.57);
-    const windAt = (time: Float): Vec3 => {
-      const roll = gust(xz, time);
-      const flutter = sin(time.mul(5.3).add(f.flutter.fract().mul(6.28))).mul(0.25);
-      // A short crest followed by a longer release. Drop the tips with
-      // the gust instead of stretching the blade across the field.
-      const crest = roll.mul(roll).mul(roll);
-      const sway = crest.mul(0.41).add(flutter.mul(0.39)).add(0.036).mul(stiffness).mul(u.wind);
-      return windDir.sub(vec3(0, sway.mul(0.48), 0)).mul(sway.mul(t).mul(t).mul(height));
+    const reach = t.mul(t).mul(height);
+    const bend = f.current ?? bladeMotion(xz, height, f.flutter, u, u.time);
+    const offset = bend.mul(reach);
+    // Reuse a sparse fraction of the close seed-bearing stems. Their
+    // world seed survives compaction and keeps both velocity samples paired.
+    const loose = sp.greaterThan(.5).and(f.flutter.fract().lessThan(.016)).and(u.wind.greaterThan(0));
+    const point = (time: Float, delta: Vec3) => {
+      const p = local.add(delta).toVar();
+      if (k === 0) If(loose, () => { p.assign(airborne(base, height, lean2.x, t, side, time, u.wind)); });
+      return curve(base.add(p));
     };
-    const world = curve(base.add(local).add(windAt(u.time)));
+    const world = point(u.time, offset);
+    // As the blade rolls down it exposes a paler, waxy reverse.
+    const silver = smoothstep(.007, .073, bend.y.negate()).mul(smoothstep(.02, .54, t));
+
     // the blade's upper face along the arc (more to the sky the further it's bent over), lit like a surface: bent
     // most of the way up, rounded across the width (smooth shading over each blade instead of flat facets)
-    const face = vec3(0, 1, 0).mul(sin(ang)).sub(lean.mul(cos(ang)));
+    // Derivative of the t² offset rotates each face relative to its own
+    // original lean. Blades pointing into the gust rise before folding.
+    const roll = lean.xz.dot(bend.xz).mul(t).mul(1.65);
+    const face = vec3(0, 1, 0).mul(sin(ang).add(roll)).sub(lean.mul(cos(ang))).normalize();
     normalLocal.assign(mix(face, vec3(0, 1, 0), 0.6).add(across.mul(side.mul(0.5))).normalize());
     vBlade.assign(vec3(t, side, sp));
     // sun through the blade: the face we see turned away from the sun (less under the canopy: f.through)
     const seen = face.mul(sign(face.dot(viewerPos.sub(base.add(local)))));
     vLight.assign(vec3(clamp(seen.dot(sunDir).negate(), 0, 1).mul(f.through), f.rootDark, float(1).sub(canopyNode(ctx.cover, xz, 0).r.min(1).mul(0.3))));
-    vColour.assign(select(sp.greaterThan(0.5), mix(vec3(0.36, 0.44, 0.15), f.tip, select(sp.equal(2), smoothstep(0.25, 0.55, t), head)), f.tip));
+    vColour.assign(select(sp.greaterThan(0.5), mix(vec3(0.36, 0.44, 0.15), f.tip, select(sp.equal(2), smoothstep(0.25, 0.55, t), head)), f.tip).mul(vec3(.86, .94, 1.36).mul(silver).add(1)));
+    if (k === 0) If(loose, () => { vColour.assign(vec3(.95,.85,.59)); vBlade.assign(vec3(.8,side,0)); });
     if (motion) { // (the TAA's motion vectors)
-      const prevWorld = curve(base.add(local).add(windAt(u.prevTime)));
+      const prevWorld = point(u.prevTime, (f.previous ?? bladeMotion(xz, height, f.flutter, u, u.prevTime)).mul(reach));
       const viewProj = cameraProjectionMatrix.mul(cameraViewMatrix);
       vClip.assign(viewProj.mul(vec4(world, 1)));
       vPrevClip.assign(viewProj.mul(vec4(prevWorld, 1)));
@@ -233,7 +245,7 @@ export function createGrass(ctx: GrassContext) {
   const scale = SCALE;
   const group = new THREE.Group();
   group.name = 'grass';
-  if (!(scale > 0)) return { group, update() {}, thin() {}, async stats() { return []; } };
+  if (!(scale > 0)) return { group, passes: [], sampleable: (_ring: number) => false, plant() {}, update() {}, thin() {}, async stats() { return []; } };
   const webgl = Boolean(ctx.webgl);
   const dense = params.has('grassdense') || !ctx.dense ? denseOf(webgl) : Math.min(ctx.dense, denseOf(webgl));
   const motion = ctx.motion ?? !webgl;
@@ -241,9 +253,14 @@ export function createGrass(ctx: GrassContext) {
   const FLOWERS = webgl ? [] : FLOWER_RINGS.map((r) => {
     // Keep the detailed ring above the leaf-geometry threshold on touch.
     const florets = TOUCH && r.level === 0 ? (detailedHead(r.florets) ? 12 : 5) : r.florets;
-    return { ...r, geo: flowerGeometry(florets), florets };
+    // Only the detailed ring carries woodland herbs. On phones trade
+    // four metres of far blooms for 7 m of herbs, including enough
+    // space for bugs-flowers.ts to read back the whole near list.
+    const radius = TOUCH ? (detailedHead(r.florets) ? 14 : r.level ? 74 : r.radius) : r.radius;
+    return { ...r, radius, geo: flowerGeometry(florets), florets };
   });
-  const counters = makeGrassCounters([...[...RINGS, ...(webgl || TURF.cell <= 0 ? [] : [TURF])].map((r) => (r.segs * 2 - 1) * 3), ...FLOWERS.map((r) => r.geo.index!.count)]);
+  const TURFS = webgl || TURF.cell <= 0 ? [] : [TURF, ...(TURF_FAR.radius > 0 ? [TURF_FAR] : [])];
+  const counters = makeGrassCounters([...[...RINGS, ...TURFS].map((r) => (r.segs * 2 - 1) * 3), ...FLOWERS.map((r) => r.geo.index!.count)]);
   const sunDir = uniform(ctx.sunDir);
   const keepCtx = { cover: ctx.cover, scale, counters, sunDir };
   const u = ctx.u;
@@ -251,17 +268,16 @@ export function createGrass(ctx: GrassContext) {
   const rings: (KeepRing & { N: number; inp: RingInputs; pass: THREE.ComputeNode | null; mesh: THREE.Mesh; listed: number })[] = [];
   const caps: number[] = [];
   const cellOf = (k: number): number => RINGS[k].cell / Math.sqrt(dense);
-  const TURFS = webgl || TURF.cell <= 0 ? [] : [TURF];
   [...RINGS, ...TURFS].forEach((ring, k) => {
-    const turf = k === RINGS.length;
-    const cell = turf ? TURF.cell : cellOf(k), radius = ring.radius * scale;
+    const turf = k >= RINGS.length;
+    const cell = turf ? ring.cell : cellOf(k), radius = ring.radius * scale;
     const inner = k === 0 || turf ? 0 : RINGS[k - 1].radius * scale;
     const S = Math.ceil((Math.ceil((radius * 2) / cell) + 1) / TILES); // cells a side per tile
     const N = S * TILES;
     const spec: KeepRing = { k, ...(turf ? { turf, level: 0 } : {}), cell, radius, inner, nextCell: RINGS[k + 1] ? cellOf(k + 1) : null, S, tiles: TILES, toGround: k === RINGS.length - 1 ? farSpan(k) : null };
     const cap = ringCapacity(spec);
     caps.push(cap);
-    const keep = webgl ? null : buildKeepPass(keepCtx, spec, cap);
+    const keep = webgl ? null : buildKeepPass(keepCtx, spec, cap, u);
     const inp = keep ?? ringInputs(spec);
 
     const mat = bladeMaterial(ctx, keepCtx, spec, inp, cap, keep, motion);
@@ -292,6 +308,11 @@ export function createGrass(ctx: GrassContext) {
   });
   const { reset, clampCount } = countersPasses(counters, caps);
 
+  // Preserve the exact sampling positions. Only the height bounds survive
+  // turns, never the frustum decisions or the list of visible tiles.
+  const heights = rings.map(() => ({
+    x: NaN, z: NaN, grid: HILL.h, blend: NaN, bounds: new Float64Array(2 * TILES * TILES),
+  }));
   /** Lowest and highest ground over the square [x0, x0 + w] x [z0, z0 + w]. */
   const heightRange = (x0: number, z0: number, w: number): [number, number] => {
     let lo = Infinity, hi = -Infinity;
@@ -304,16 +325,31 @@ export function createGrass(ctx: GrassContext) {
   };
   const frustum = new THREE.Frustum(), box = new THREE.Box3(), viewProj = new THREE.Matrix4();
 
+  let planted = !ctx.late, last = 0;
+  risen.value = planted ? 1 : 0;
   return {
     group,
+    /** The compute passes, to compile ahead of `plant`. */
+    passes: [reset, ...rings.flatMap((r) => r.pass ?? []), clampCount],
+    /** The shaders are in: the grass comes up out of the ground (`atOnce`: it stands there already). */
+    plant(atOnce = false): void {
+      planted = true;
+      last = performance.now();
+      if (atOnce) risen.value = 1;
+    },
     /** Thins the blades down to `density` (as `?grassdense=`; a screen's own density or less stays as it is). */
     thin(density: number): void {
       grassThin.target = Math.min(1, density / dense);
     },
     /** Moves each ring's grid to the viewer (whole cells) and picks the tiles to draw. */
     update(camera: THREE.Camera): void {
-      shown.value = group.visible ? 1 : 0;
-      if (!group.visible) return;
+      if (planted && risen.value < 1) {
+        const now = performance.now();
+        risen.value = Math.min(1, risen.value + Math.min(100, now - last) / 1800);
+        last = now;
+      }
+      shown.value = group.visible ? risen.value : 0;
+      if (!group.visible || !planted) return;
       const toThin = grassThin.target - grassShare.value; // (over ~1.5 s at 60 fps: blades grow and sink by their chance, no pop)
       if (toThin) grassShare.value += Math.sign(toThin) * Math.min(Math.abs(toThin), 1 / 90);
       camera.updateMatrixWorld();
@@ -321,6 +357,13 @@ export function createGrass(ctx: GrassContext) {
       const c = camera.position.clone().add(detailShift); // (detailPos: the grid and the keep test's distances)
       for (const r of rings) {
         const ox = Math.floor(c.x / r.cell) - (r.N >> 1), oz = Math.floor(c.z / r.cell) - (r.N >> 1);
+        const cache = heights[r.k], blend = weight.value;
+        const refresh = cache.x !== ox || cache.z !== oz || cache.grid !== HILL.h ||
+          cache.blend !== blend || (blend > 0 && blend < 1);
+        cache.x = ox;
+        cache.z = oz;
+        cache.grid = HILL.h;
+        cache.blend = blend;
         r.inp.origin.value.set(ox, oz);
         r.inp.view.value.copy(camera.matrixWorldInverse);
         const w = r.S * r.cell;
@@ -331,7 +374,9 @@ export function createGrass(ctx: GrassContext) {
             // every blade is dropped past the radius and inside 80% of the inner ring's (by 3D distance, see `keep`;
             // by the distance along the ground alone, from high up every tile under the camera was tested, all of it
             // dropped: 20% of a phone's GPU time 8 km up, when every tested blade was drawn)
-            const [lo, hi] = heightRange(x0, z0, w);
+            const index = 2 * (ty * TILES + tx);
+            if (refresh) cache.bounds.set(heightRange(x0, z0, w), index);
+            const lo = cache.bounds[index], hi = cache.bounds[index + 1];
             const near = Math.hypot(Math.max(x0 - c.x, 0, c.x - x0 - w), Math.max(z0 - c.z, 0, c.z - z0 - w), Math.max(0, c.y - hi - 1, lo - c.y));
             if (near >= r.radius) continue;
             const far = Math.hypot(Math.max(c.x - x0, x0 + w - c.x), Math.max(c.z - z0, z0 + w - c.z), Math.max(c.y - lo, hi + 1 - c.y));
@@ -347,6 +392,8 @@ export function createGrass(ctx: GrassContext) {
       }
       if (!webgl) computeBatch(ctx.renderer, [reset, ...rings.filter((r) => r.listed > 0).map((r): [THREE.ComputeNode, number] => [r.pass!, r.listed * r.S * r.S]), clampCount]);
     },
+    /** The list can be read back only once a frame has filled it: asked before, the insects switched themselves off till a reload. */
+    sampleable: (ring: number) => planted && !webgl && (rings[ring]?.listed ?? 0) > 0,
     /** Each ring's blades kept last frame, and its list's size (reads the GPU's counters back). */
     async stats() {
       if (webgl) return rings.map((r, k) => ({ ring: k, cells: r.listed * r.S * r.S, kept: -1, cap: caps[k] })); // (no counters)

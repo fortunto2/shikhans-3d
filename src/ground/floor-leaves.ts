@@ -19,24 +19,33 @@ interface Kind {
   shape(along: number, w: number, half: number, id: number): number | null;
 }
 
-const leafBlade = (wide: number, profile: (t: number) => number) => (t: number, w: number, half: number, id: number): number | null => {
-  const width = half * wide * (0.85 + id * 0.3) * profile(t);
-  if (width <= 0) return null;
-  const across = w / width;
-  if (Math.abs(across) >= 1) return null;
-  const rib = Math.max(0, 1 - Math.abs(w) / 0.25);
-  const vein = Math.max(0, 1 - Math.abs(((t * 3.5 - Math.abs(across) * 1.4) % 1 + 1) % 1 - 0.5) / 0.08);
-  return across * across * (0.24 + id * 0.39) + t * t * id * 0.28 + rib * 0.12 - vein * 0.04; // (cupped, raised midrib, veins pressed in)
-};
+// Sample the outline more finely than the largest leaf in the map.
+// This keeps the lobed oak from evaluating two waves per texel.
+function leafBlade(wide: number, outline: (t: number) => number): Kind['shape'] {
+  const widths = Float32Array.from({ length: 513 }, (_, i) => outline(i / 256 - 1));
+  return (t, w, half, id) => {
+    const width = half * wide * (0.85 + id * 0.3) * widths[Math.round(t * 256 + 256)];
+    if (width <= 0) return null;
+    const across = w / width;
+    if (Math.abs(across) >= 1) return null;
+    const rib = Math.max(0, 1 - Math.abs(w) / 0.25);
+    const vein = Math.max(0, 1 - Math.abs(((t * 3.5 - Math.abs(across) * 1.4) % 1 + 1) % 1 - 0.5) / 0.08);
+    // One raised lip, curled more on dry leaves. Scale the cup
+    // with the blade so the smallest do not turn into spikes.
+    const edge = across * across;
+    const lip = edge * edge * (.27 + across * (id - .5) * .5);
+    return (edge * (.22 + id * .31) + lip + t * t * id * .35) * half / 4 + rib * .12 - vein * .04;
+  };
+}
 const tipTaper = (t: number): number => Math.pow(Math.sin((t + 1) * Math.PI / 2), 0.85) * (t < 0 ? 1 : 1 - t * 0.25);
 
 const KINDS: Record<LeafKind, Kind> = {
   // oak: long, with round lobes down both sides
-  oak: { cells: 80, shares: [0.6, 0.5, 0.4], half: [2.5, 4], shape: leafBlade(0.42, (t) => tipTaper(t) * (0.62 + 0.38 * Math.abs(Math.cos(t * Math.PI * 2.6)))) },
+  oak: { cells: 117, shares: [.92, .82, .70], half: [1.5, 4.5], shape: leafBlade(0.42, (t) => tipTaper(t) * (0.62 + 0.38 * Math.abs(Math.cos(t * Math.PI * 2.6)))) },
   // ash: small narrow leaflets, pointed at both ends
-  ash: { cells: 80, shares: [0.6, 0.5, 0.4], half: [2.6, 4], shape: leafBlade(0.3, (t) => Math.pow(Math.sin((t + 1) * Math.PI / 2), 1.1)) },
+  ash: { cells: 117, shares: [.92, .82, .70], half: [1.5, 4.35], shape: leafBlade(.34, (t) => Math.pow(Math.sin((t + 1) * Math.PI / 2), 1.1)) },
   // aspen: round, heart-shaped at the stalk, a short point at the tip
-  aspen: { cells: 72, shares: [0.6, 0.5, 0.4], half: [2.4, 3.6], shape: leafBlade(0.61, (t) => Math.max(0, 1 - t * t) * (1 - 0.25 * t) * (1 - Math.max(0, t - 0.45) * 0.9) * (t < -0.75 ? 0.75 + (t + 1) : 1)) },
+  aspen: { cells: 102, shares: [.92, .82, .70], half: [1.5, 4.5], shape: leafBlade(0.61, (t) => Math.max(0, 1 - t * t) * (1 - 0.25 * t) * (1 - Math.max(0, t - 0.45) * 0.9) * (t < -0.75 ? 0.75 + (t + 1) : 1)) },
   // conifer sprays: a stem with short needles off both sides, leaning forward, shorter to the tip (cm, 2.5 m tile)
   pine: {
     cells: 40, shares: [0.9, 0.85, 0.8, 0.75], half: [3.5, 6],
@@ -58,35 +67,37 @@ const KINDS: Record<LeafKind, Kind> = {
 /** One kind's layer: RGBA texels, `size` square (floor-worker.ts: a worker each). */
 export function leafLayer(kind: LeafKind, size: number, seed: number): Uint8ClampedArray<ArrayBuffer> {
   const K = KINDS[kind], n = size * size, tileCm = LEAF_TILE[kind] * 100, cm = tileCm / size;
-  const layers = K.shares.map((sh, li) => makeScatter(seed + li * 2, K.cells, sh));
   const height = new Float32Array(n), key = new Float32Array(n);
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const u = x / size, v = y / size;
-      let h = 0, kk = 0;
-      layers.forEach((layer, li) => {
-        const near = layer.near(u, v), cell = tileCm / layer.cells;
-        for (let j = 0; j < near.count; j++) {
-          const id = near.k[j], z = layer.size[id], half = K.half[0] + z * (K.half[1] - K.half[0]);
-          const px = -near.dx[j] * cell, py = -near.dy[j] * cell;
-          if (px * px + py * py >= half * half) continue;
-          const cs = layer.cos[id], sn = layer.sin[id];
-          const a = px * cs + py * sn, w0 = -px * sn + py * cs;
-          const t = a / half;
+  // Walk each fallen leaf once. The denser broadleaf layers would
+  // otherwise repeat 27 neighbour tests at every texel in every worker.
+  K.shares.forEach((share, li) => {
+    const layer = makeScatter(seed + li * 2, K.cells, share);
+    const step = size / K.cells;
+    for (let id = 0; id < K.cells ** 2; id++) {
+      if (!layer.on[id]) continue;
+      const cx = (id % K.cells + layer.cx[id]) * step;
+      const cy = (Math.floor(id / K.cells) + layer.cy[id]) * step;
+      const z = layer.size[id], half = K.half[0] + z * (K.half[1] - K.half[0]);
+      const cs = layer.cos[id], sn = layer.sin[id], radius = half / cm;
+      const r = (Math.imul(id + li * 7919 + seed, 2654435761) >>> 0) / 4294967296;
+      const rank = .1 + .9 * Math.min(.999, (li + r) / K.shares.length);
+      for (let y = Math.ceil(cy - radius); y < cy + radius; y++) {
+        const py = (y - cy) * cm, row = ((y + size) % size) * size;
+        const span = Math.sqrt(Math.max(0, half * half - py * py)) / cm;
+        for (let x = Math.ceil(cx - span); x < cx + span; x++) {
+          const px = (x - cx) * cm, t = (px * cs + py * sn) / half;
           if (Math.abs(t) >= 1) continue;
-          const relief = K.shape(t, w0, half, layer.id[id]);
+          const relief = K.shape(t, -px * sn + py * cs, half, layer.id[id]);
           if (relief === null) continue;
-          const top = 0.82 + li * 0.4 + z * 0.15 + relief;
-          if (top <= h) continue;
-          h = top;
-          const r = ((Math.imul(id + li * 7919 + seed, 2654435761) >>> 0) / 4294967296);
-          kk = 0.1 + 0.9 * clamp(li / K.shares.length + r / K.shares.length, 0, 0.999);
+          const i = row + (x + size) % size;
+          const top = .82 + li * .4 + z * .15 + relief;
+          if (top <= height[i]) continue;
+          height[i] = top;
+          key[i] = rank;
         }
-      });
-      height[y * size + x] = h;
-      key[y * size + x] = kk;
+      }
     }
-  }
+  });
   // normals from the heights (a leaf's edge falls off a little: its neighbours without a leaf count 0.3 cm lower)
   const out = new Uint8ClampedArray(n * 4), strength = 1 / (2 * cm);
   const at = (x: number, y: number, own: number) => {

@@ -1,8 +1,10 @@
+import { readPlant } from './nanite-lib/gpu/plant-record.ts';
 // The canopy cover map's pixels (placement.ts CoverMap), plain TypeScript for its worker (cover-worker.ts): ~1.1 s of
 // a phone's main thread while loading, and the shader compiles wait for the main thread (they yield to it).
 import { autumnOfPhase, fallOf, NEEDLES } from './autumn-cpu.ts';
 
 export interface CoverJob {
+  packed?: Uint32Array<ArrayBuffer>;
   a: Float32Array<ArrayBuffer>; // the trees' instances (x, y, z, scale)
   b: Float32Array<ArrayBuffer>; // (cos, sin, type, wind phase + autumn)
   /** Per type: 0 not counted (bushes), 1 broadleaf, 2 conifer. */
@@ -15,16 +17,20 @@ export interface CoverJob {
 /**
  * Red canopy cover, green the fallen leaves' amount, blue their autumn level / 2 (RGBA bytes, N x N).
  */
-export function coverPixels({ a, b, kinds, N, extent, crown: crownM2 }: CoverJob): Uint8Array<ArrayBuffer> {
+export function coverPixels({ a, b, packed, kinds, N, extent, crown: crownM2 }: CoverJob): Uint8Array<ArrayBuffer> {
   const cell = (extent * 2) / N;
   const cov = new Float32Array(N * N), fall = new Float32Array(N * N), hue = new Float32Array(N * N);
   const crown = crownM2 / (cell * cell); // (scaled by tree size; low sun: long shadows)
-  for (let i = 0; i < a.length; i += 4) {
-    const kind = kinds[b[i + 2]];
+  const tmp = new Float32Array(8);
+  for (let o = 0; o < (packed ?? a).length; o += 4) {
+    if (packed) readPlant(packed, o, tmp);
+    const i = packed ? 0 : o;
+    const pos = packed ? tmp : a, info = packed ? tmp : b, j = packed ? 4 : i;
+    const kind = kinds[info[j + 2]];
     if (!kind) continue; // (cover is the trees' canopy)
-    const x = Math.floor((a[i] / (extent * 2) + 0.5) * N), z = Math.floor((a[i + 2] / (extent * 2) + 0.5) * N);
+    const x = Math.floor((pos[i] / (extent * 2) + 0.5) * N), z = Math.floor((pos[i + 2] / (extent * 2) + 0.5) * N);
     if (x < 0 || z < 0 || x >= N || z >= N) continue;
-    const w = crown * a[i + 3] * a[i + 3], turn = autumnOfPhase(b[i + 3]);
+    const w = crown * pos[i + 3] * pos[i + 3], turn = autumnOfPhase(info[j + 3]);
     const f = w * (kind === 2 ? NEEDLES : fallOf(turn)); // (the grass thins under the needles too)
     cov[z * N + x] += w;
     fall[z * N + x] += f;

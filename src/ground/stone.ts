@@ -5,12 +5,18 @@ import { If, float, int, max, mix, pow, positionWorld, select, smoothstep, textu
 import type { Float, Vec2, Vec3, Vec4 } from '../types.ts';
 import { FAR, forgeFar } from '../forge/far.ts';
 import { gpuBackend, gpuTexture } from '../nanite-lib/three-gaps.ts';
+import { centre } from '../survey.ts';
+import { historyWeight } from '../years/pigment.ts';
+import { season } from '../autumn.ts';
 import { quarryNode } from './quarry.ts';
 import { openness } from '../ground-map.ts';
 import { noiseAt } from '../noise-map.ts';
 import { CLOSE, SCREE_END, growLichen, layClose, sunward, type Close } from './close-stone.ts';
+import { touch } from '../crew.ts';
 
-const SIZE = matchMedia('(pointer: coarse)').matches ? 512 : 1024;
+const tora = centre('toratau'), shakh = centre('shakhtau');
+const paleRock = new URLSearchParams(location.search).get('scree') !== '0';
+const SIZE = touch ? 512 : 1024;
 const COUNT = Object.keys(FAR).length;
 const MEAN = { wall: vec3(...FAR.wall.mean), limestone: vec3(...FAR.limestone.mean), scree: vec3(...FAR.scree.mean), sod: vec3(...FAR.sod.mean) };
 const tiles = new THREE.StorageArrayTexture(SIZE, SIZE, COUNT * 2);
@@ -30,7 +36,7 @@ export function loadStone(renderer: THREE.WebGPURenderer, seed: number): void {
 }
 
 /** How much the ground is bare rock, before the edge is drawn (over ~0.5 it is): by the map, the slope and a little noise. The grass keeps off by the same. */
-const rockRaw = (g: Vec4, slope: Float, n1: Float, n2: Float): Float => g.y.add(smoothstep(0.95, 1.5, slope).mul(0.7)).add(n1.mul(0.35)).add(n2.mul(0.15));
+const rockRaw = (g: Vec4, slope: Float, n1: Float, n2: Float): Float => g.y.add(smoothstep(0.95, 1.5, slope).mul(g.y.min(0.24))).add(n1.mul(0.44)).add(n2.mul(0.31));
 const looseRaw = (g: Vec4, n1: Float, n2: Float): Float => g.w.add(n1.mul(0.4)).add(n2.mul(0.2));
 /** What of the ground at `p` grass can root in (compute: no derivatives): bare rock stays clear, isolated damp pockets hold soil. */
 export function rootable(p: Vec2, g: Vec4, slope: Float): Float {
@@ -93,20 +99,37 @@ export function bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean,
     return sum;
   };
   // (near, these pictures are blurred blots of 2 cm a pixel: the close tiles carry the rock there)
-  const far = float(1).sub(on).toVar(), rough = vec3(1).toVar(), fine = float(1).sub(smoothstep(160, 280, dist)).mul(float(1).sub(on)).toVar();
-  // (calmer and paler than they were drawn: brown and white blots at 50 m turned into cream stone at 40)
-  const calm = (c: Vec3): Vec3 => { const l = c.dot(vec3(0.3, 0.5, 0.2)).max(0.02); return mix(vec3(l), c, 0.45).div(l).mul(pow(l, float(0.72))); };
+  // Bring the smaller distant tile in only after the parallax layer
+  // has finished. Three full sets fading at once cost most at 30 m.
+  const far = float(1).sub(on).toVar(), rough = vec3(1).toVar();
+  const middle = smoothstep(CLOSE, CLOSE * 2.2, dist).toVar();
+  const fine = float(1).sub(smoothstep(160, 280, dist)).mul(middle).toVar();
+  const calm = (c: Vec3): Vec3 => {
+    const l = c.dot(vec3(0.3, 0.5, 0.2)).max(0.02);
+    return mix(vec3(l), c, .45).div(l).mul(pow(l, middle.mul(.25).add(.47)));
+  };
   If(far.greaterThan(0.01), () => { rough.assign(mix(vec3(1), calm(layer(29, 1.03, far)), far)); });
   If(fine.greaterThan(0.01), () => { rough.mulAssign(mix(vec3(1), calm(layer(3.7, 0.6, fine)).mul(0.6).add(0.4), fine)); });
-  // pale grey reef limestone, warmer where it is weathered, dark streaks down the steep faces
-  const vein = noiseAt(vec2(w.x.sub(w.z).mul(0.035), bed.mul(0.21).add(n1.mul(0.38))), 0).toVar();
+  // Sample runoff along the local direction of steepest descent. The
+  // short steps keep adjacent facets connected around convex corners.
+  const run = n.xz.mul(.76).toVar(), at = p.mul(.21);
+  const vein = noiseAt(at.add(run), 0).add(noiseAt(at.sub(run), 0))
+    .mul(.29).add(n1.mul(.84)).toVar();
   const split = float(1).sub(smoothstep(0.002, 0.024, vein.abs())).mul(smoothstep(0.03, 0.28, n3.add(n1)));
-  const band = smoothstep(0.06, 0.49, vein).mul(far).mul(0.46);
-  const lime = mix(vec3(0.49, 0.48, 0.442), vec3(0.67, 0.66, 0.616), n1.add(0.5));
-  const stone = lime.mul(rough).mul(float(1).sub(band).sub(split.mul(0.36).mul(on))).toVar();
+  // Dark rills cut the weathered grey surface, fading before they
+  // become subpixel. Leave the dry convex faces cream.
+  const band = smoothstep(.04, .46, vein.negate().add(n3.mul(.53))).mul(far)
+    .mul(smoothstep(.22, .85, slope)).mul(smoothstep(550, 1750, dist).oneMinus()).toVar();
+  // (as pale as on Rustam's photograph of 2012, from the same place and with the sun on the same side: forest/photopair.py)
+  const lime = mix(vec3(0.5, 0.485, 0.42), vec3(0.82, 0.81, 0.69), n1.add(0.5));
+  const stone = lime.mul(rough).mul(float(1).sub(split.mul(.36).mul(on))).toVar();
+  stone.mulAssign(mix(vec3(1), vec3(.62, .66, .71), band));
+  // Preserve the ochre cast of the small colonies through the handover.
+  const oxide = far.mul(middle.oneMinus()).mul(smoothstep(-.25, .37, vein.add(n3)));
+  stone.mulAssign(mix(vec3(1), paleRock ? vec3(1, .99, .94) : vec3(1.04, .87, .69), oxide));
   if (close) If(on.greaterThan(0), () => {
     stone.mulAssign(close.colour);
-    growLichen(close, stone, w, n, float(1), dist);
+    growLichen(close, stone, w, n, smoothstep(-.58, .12, vein).mul(paleRock ? .10 : .37).add(paleRock ? .17 : .63), dist);
     lean.addAssign(close.lean.mul(rock));
   });
   If(quarryNode(w.xz), () => { stone.mulAssign(vec3(0.74, 0.77, 0.84)); });
@@ -128,7 +151,7 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
     on.assign(close.on);
   });
   // (near, the edge follows the relief: what stands out of the turf is stone, what lies low is earth)
-  const stands = close ? close.height.sub(0.55).mul(on) : float(0), soft = mix(float(0.15), float(0.05), on);
+  const stands = close ? close.height.sub(0.55).mul(on) : float(0), soft = mix(float(0.29), float(0.13), on);
   const rock = smoothstep(float(0.5).sub(soft), float(0.5).add(soft), hard.add(stands.mul(0.53)).add(n2.mul(on).mul(0.12))).toVar();
   const loose = smoothstep(float(0.525).sub(soft.mul(1.2)), float(0.525).add(soft.mul(1.2)), chips.add(stands.mul(0.7))).mul(float(1).sub(rock)).toVar();
   const turf = float(1).sub(rock).sub(loose).max(0).toVar();
@@ -148,15 +171,38 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
     const ground = (meadow.mul(grain).mul(tone.add(1))).mul(mix(vec3(1), vec3(1.16, 1.02, 0.74), smoothstep(0.02, 0.3, tone))).toVar();
     // bare earth where the grass gives way to the stone
     ground.assign(mix(ground, vec3(0.135, 0.108, 0.075).mul(n2.mul(0.5).add(1)), smoothstep(0.3, 0.46, max(hard, chips.sub(0.06))).mul(on).mul(0.8)));
+    // Dry steppe over the shallow Toratau soil, grading into the fields.
+    // Preserve local luminance variation and leave the blade palette alone.
+    const local = p.sub(vec2(tora.x, tora.z)).toVar();
+    const north = smoothstep(-30, 115, local.y.negate().add(local.x.min(0).mul(.48))).toVar();
+    const reach = local.mul(vec2(1, north.mul(-.49).add(1))).length();
+    const upland = smoothstep(52, 155, w.y).toVar();
+    const hill = float(1).sub(smoothstep(225, 950, reach)).mul(upland.mul(.37).add(.63));
+    const straw = mix(vec3(.89, 1, .44), vec3(1.42, 1.53, .6), n3.add(.5));
+    const shade = mix(vec3(.52, .46, .34), vec3(.83, .78, .57), n3.add(.5));
+    // (the photographs are of September: a summer slope is a third of the way there)
+    ground.assign(mix(ground, mix(straw, shade, north).mul(ground.g), hill.mul(mix(float(0.34), float(1), season))));
     c.addAssign(ground.mul(turf));
   });
   If(loose.greaterThan(0.01), () => {
-    const uv = vec2(p.x.mul(0.86).add(p.y.mul(0.51)), p.y.mul(0.86).sub(p.x.mul(0.51))).div(11);
+    // Sort fine and coarse fractions independently. Offset the two
+    // rotations by different low-frequency fields to break parallel rows.
+    const fan = smoothstep(1020, 1280, p.sub(vec2(shakh.x,shakh.z)).length()).oneMinus().mul(historyWeight).toVar();
+    const foot = smoothstep(20,68,w.y).oneMinus().add(n3.mul(.38)).clamp().toVar();
+    const uv = vec2(p.x.mul(0.86).add(p.y.mul(0.51)), p.y.mul(0.86).sub(p.x.mul(0.51))).div(11)
+      .add(vec2(n3,n1).mul(fan).mul(vec2(.24,.091)));
     const wide = mix(paint(2, uv, dx.xz.div(11), dy.xz.div(11), patches(p, 11)).div(MEAN.scree), vec3(1), on.mul(0.85));
-    const chip = vec3(0.52, 0.485, 0.416).mul(mix(flat(2, 3.4, MEAN.scree, loose.mul(float(1).sub(on)), 1.12), vec3(1), on).add(wide).mul(0.5)).toVar();
+    const fines = mix(flat(2, 3.4, MEAN.scree, loose.mul(float(1).sub(on)), 1.12), vec3(1), on);
+    const coarse = mix(float(.5), mix(float(.12), float(.64), foot), fan);
+    // (cream, not lilac: against the cliffs' the photographs of 2012 have it an eighth poorer in blue, as bright)
+    const base = vec3(0.328, 0.322, 0.248);
+    const pale = smoothstep(430, 510, p.sub(vec2(tora.x, tora.z)).length()).oneMinus();
+    const chip = (paleRock ? mix(base, vec3(.455, .449, .372), pale) : base).mul(mix(fines, wide, coarse)).toVar();
     if (close) If(on.greaterThan(0), () => {
-      // Wash follows the hill radius. Low grains disappear under fines first.
-      const wash = noiseAt(vec2(p.y.add(p.x.mul(0.42)).mul(1.4), p.length().mul(0.29)).add(n2.mul(0.42)), 0).toVar();
+      // Short uphill and downhill samples share the same run, even on
+      // a second ridge where the direction to the summit is misleading.
+      const q = p.mul(1.17).add(n2.mul(.42)), flow = n.xz.mul(.61);
+      const wash = noiseAt(q.add(flow), 0).add(noiseAt(q.sub(flow), 0)).mul(.63).toVar();
       const fine = smoothstep(0.02, 0.47, wash.add(n2.mul(0.46)).sub(stands.mul(0.89))).mul(on).toVar();
       const damp = smoothstep(0.14, 0.6, wash.negate().sub(stands).add(n1)).mul(on);
       chip.mulAssign(mix(close.colour, vec3(0.92, 0.81, 0.65).mul(n2.mul(0.28).add(1)), fine.mul(0.69)));
@@ -164,6 +210,15 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
       growLichen(close, chip, w, n, float(0.12), dist);
       lean.addAssign(close.lean.mul(loose).mul(float(1).sub(fine.mul(0.59))));
     });
+    // From afar it lies in runs down the slope, five metres wide, sprinkled with pale blocks. (Even, it was a dull skirt: half the photographs' contrast.)
+    const down = n.xz.div(n.xz.length().max(0.05)).mul(0.21).toVar(), at = p.mul(0.21);
+    const far = dist.mul(0.0015).max(1).log2(); // (the mip of a pixel's own width: from two kilometres they crawled)
+    const runs = noiseAt(at.add(down.mul(4)), far).add(noiseAt(at.sub(down.mul(4)), far)).add(noiseAt(at.add(down.mul(12)), far)).add(noiseAt(at.sub(down.mul(12)), far)).mul(0.25);
+    const blocks = smoothstep(0.17, 0.36, n2).mul(smoothstep(60, 140, dist)).mul(float(1).sub(smoothstep(420, 900, dist)));
+    chip.mulAssign(runs.mul(1.25).mul(on.mul(-0.7).add(1)).add(1).add(blocks.mul(0.5)).max(0.4));
+    const west = p.sub(vec2(tora.x - 350, tora.z - 57)).length();
+    const clay = smoothstep(.858, .99, g.w).mul(float(1).sub(smoothstep(150, 205, west)));
+    if (!paleRock) chip.mulAssign(mix(vec3(1), vec3(1.07, .97, .78), clay));
     c.addAssign(chip.mul(loose));
   });
   If(rock.greaterThan(0.01), () => { c.addAssign(bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean, close }).mul(rock)); });
@@ -172,5 +227,6 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
     close.sun.assign(mix(float(1), close.sun.mul(sunward(n)), bare));
     close.open.assign(mix(float(1), close.open, bare));
   }
-  colour.assign(c.mul(mix(float(0.42), float(1.06), open)));
+  // Deep cracks keep a cool film beneath the pale outer faces.
+  colour.assign(c.mul(mix(vec3(.13, .17, .23), vec3(1.04), open)));
 }

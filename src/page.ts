@@ -1,5 +1,10 @@
+import { trackFloor } from './years/rail.ts';
+import { bindYears } from './years/index.ts';
 import { bindRoom } from './room/main.ts';
+import { onRescue } from './rescue.ts';
 import { savePose, takePose } from './stood.ts';
+import { falls } from './phone-guard.ts';
+import { startMarks } from './marks.ts';
 import type { Theme } from './theme.ts';
 import { flightProbe } from './valley-flight.ts';
 // The page over the picture: ways to move, places to go, the hour, settings (src/menu.ts); and our own counter (no cookies, no names).
@@ -7,8 +12,9 @@ import * as THREE from 'three/webgpu';
 import type { FlyControls } from './controls.ts';
 import type { Music } from './music.ts';
 import { createCard } from './card.ts';
-import { createClock } from './clock.ts';
+import { createClock, createYears } from './clock.ts';
 import { button, createMenu, put } from './menu.ts';
+import { sights } from './years/sights.ts';
 import { createSettings, type Look } from './settings.ts';
 import { EN, T } from './text.ts';
 import { modes } from './ride/controller.ts';
@@ -25,7 +31,7 @@ const ON: Record<HillKey, Spots> = { toratau: {
 }, kushtau: {
   shore: [HILLS.kushtau.spawn.x, HILLS.kushtau.spawn.z, 1.7, HILLS.kushtau.spawn.yaw, 5], slope: [-500, 1000, 20, -40, 2], top: [-78, 2, 1.7, 90, -4], air: [-2600, 1500, 350, -60, -12],
 }, shakhtau: {
-  lake: [HILLS.shakhtau.spawn.x, HILLS.shakhtau.spawn.z, 1.7, HILLS.shakhtau.spawn.yaw, 0], pit: [300, 300, 60, 25, -14], field: [-596, -1204, 1.7, -139, 2], air: [-1500, 1300, 350, -50, -16],
+  lake: sights.lake[1], pit: [300, 300, 60, 25, -14], field: [-596, -1204, 1.7, -139, 2], air: [-1500, 1300, 350, -50, -16],
 }, yuraktau: {
   meadow: [HILLS.yuraktau.spawn.x, HILLS.yuraktau.spawn.z, 1.7, HILLS.yuraktau.spawn.yaw, 5], top: [-2, -12, 1.7, 90, -6], air: [-1200, 900, 220, -50, -14],
 } };
@@ -39,6 +45,7 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   const modesRow = $('modes'), places = $('places'), set = $('p_set'), tip = $('tip'), menu = createMenu();
   const go = (fly: boolean): void => {
+    controls.settle();
     if (controls.rides?.leave(!fly)) {
       if (fly && controls.camera.position.y <= heightAt(controls.camera.position.x,controls.camera.position.z)+controls.eye+.1) controls.lift = 1.6;
       return;
@@ -58,15 +65,31 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
   };
   const walk = button(modesRow, T.walk, () => go(false)), fly = button(modesRow, T.fly, () => go(true));
   const rides = controls.rides;
+  const hint = (text: string, ms: number): void => {
+    tip.textContent = text;
+    tip.classList.remove('gone');
+    clearTimeout(hide);
+    hide = window.setTimeout(() => tip.classList.add('gone'), ms);
+  };
   const buttons = rides ? modes.map(mode => button(modesRow,T.modes[mode],() => {
     menu.open(null);
     rides.select(mode);
-    tip.textContent = (touch ? T.guidanceTouch : T.guidance)[mode];
-    tip.classList.remove('gone');
-    clearTimeout(hide);
-    hide = window.setTimeout(() => tip.classList.add('gone'),4500);
+    hint((touch ? T.guidanceTouch : T.guidance)[mode], 4500);
   })) : [];
-  createClock($('clock'), $('b_hour'), (h) => say('hour_chosen', { placement: String(Math.round(h) % 24) }));
+  const ground=controls.groundAt;
+  if(ground)controls.groundAt=(x,z)=>Math.max(ground(x,z),trackFloor(x,z));
+  bindYears(controls);
+  const yearKey=createYears($('l_year'), $('clock'), {
+    open: () => { if ($('p_hour').hidden) menu.open('p_hour'); },
+    year: (year) => say('year_chosen', { placement: String(year) }),
+    see: (name) => {
+      const trip = ++trips; // (its ground may come late: by then one may have gone elsewhere)
+      return () => {
+        if (trip === trips && travel(sights[name][0], 'year_' + name, sights[name][1])) hint(T.sights[name][1], 12000);
+      };
+    },
+  });
+  createClock($('l_hour'), $('clock'), $('b_hour'), (h) => say('hour_chosen', { placement: String(Math.round(h) % 24) }));
   bindRoom(controls,menu);
   createSettings(set, look, (what) => say('setting_changed', { placement: what }));
   const card = createCard(touch, EN);
@@ -95,16 +118,20 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
   };
   show();
   if (!harness) setInterval(show, 250);
-  let selected = HILL_KEY, jumping = false;
+  let selected = HILL_KEY, jumping = false, trips = 0;
   const tabs = new Map<HillKey, HTMLButtonElement>(), spots: HTMLButtonElement[] = [];
-  function travel(key: HillKey, name: string, [x, z, up, yaw, pitch]: NonNullable<Spots['top']>) {
-    if (jumping) return;
+  function travel(key: HillKey, name: string, [x, z, up, yaw, pitch]: NonNullable<Spots['top']>): boolean {
+    if (jumping) return false;
     jumping = true;
+    trips++;
+    clearTimeout(hide);
+    tip.classList.add('gone'); // (the line about the last place)
     menu.open(null);
     rides?.leave(false);
     x += HILLS[key].at[0] - HILLS[HILL_KEY].at[0];
     z += HILLS[key].at[1] - HILLS[HILL_KEY].at[1];
     void jump(controls.dom as HTMLCanvasElement, () => {
+      controls.leap();
       controls.camera.position.set(x, heightAt(x, z) + up, z);
       controls.yaw = THREE.MathUtils.degToRad(yaw);
       controls.pitch = THREE.MathUtils.degToRad(pitch);
@@ -115,6 +142,12 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
     }).finally(() => (jumping = false));
     at(key);
     say('place_visited', { placement: name });
+    return true;
+  }
+  /** ... and what is known, or told, about it. */
+  function visit(key: HillKey, spot: string, pose: NonNullable<Spots['top']>, name = spot) {
+    const tale = (T.tales[key] as Record<string, string>)[spot];
+    if (travel(key, name, pose) && tale) hint(tale, 12000);
   }
   /** The hill one is at: its places in the list, its name on the button, in the title and in the address. */
   function at(key: HillKey) {
@@ -140,13 +173,13 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
     for (const b of spots.splice(0)) b.remove();
     const key = selected;
     for (const [name, pose] of Object.entries(ON[key])) {
-      const b = button(places, T.spots[name as keyof Spots], () => travel(key, name, pose));
+      const b = button(places, T.spots[name as keyof Spots], () => visit(key, name, pose));
       spots.push(b);
       tabs.get('yuraktau')!.after(...spots);
     }
   }
   for (const key of Object.keys(HILLS) as HillKey[]) {
-    const b = button(places, T.hills[key], () => travel(key, key, Object.values(ON[key])[0]));
+    const b = button(places, T.hills[key], () => visit(key, ...Object.entries(ON[key])[0], key));
     b.className = 'hill';
     tabs.set(key, b);
   }
@@ -154,9 +187,15 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
   // the same place in another world: the seed goes into the address, so a link shows what its sender saw
   const world = $('world');
   put(world, 'h2', `${T.world} № ${SEED}`);
-  button(world, T.anew, () => {
-    const c = controls, p = c.camera.position, url = new URL(location.href);
+  const stay = (): void => {
+    const c = controls, p = c.camera.position;
+    c.settle();
     savePose([p.x + HILLS[HILL_KEY].at[0] - HILLS[selected].at[0], p.y, p.z + HILLS[HILL_KEY].at[1] - HILLS[selected].at[1], c.yaw, c.pitch, c.walking]);
+  };
+  onRescue(stay);
+  button(world, T.anew, () => {
+    const url = new URL(location.href);
+    stay();
     url.searchParams.set('seed', String(1 + Math.floor(Math.random() * 9999)));
     say('world_grown', { placement: touch ? 'phone' : 'desktop' });
     location.assign(url);
@@ -170,10 +209,7 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
   const note = put(world, 'p', `${T.note} ${SEED}. `), made = document.createElement('a');
   made.href = 'credits.txt';
   made.textContent = T.credits;
-  const code = document.createElement('a');
-  code.href = 'https://github.com/fortunto2/shikhans-3d';
-  code.textContent = T.code;
-  note.append(made, ' ', code);
+  note.append(made);
   tip.textContent = touch ? T.tipTouch : T.tip;
   let hide = 0;
   const gone = (): void => { if (rides?.state) return; clearTimeout(hide); hide = window.setTimeout(() => tip.classList.add('gone'), touch ? 2500 : 9000); };
@@ -181,7 +217,8 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
   addEventListener('pointerdown', gone, { once: true });
   controls.onKey = (code, e) => {
     if (e.ctrlKey || e.metaKey) return;
-    if (code === 'Digit1') go(false);
+    if (code === 'BracketLeft' || code === 'BracketRight') { e.preventDefault(); yearKey(code); }
+    else if (code === 'Digit1') go(false);
     else if (code === 'Digit2') go(true);
     else if (/^Digit[3-7]$/.test(code)) buttons[Number(code.slice(-1))-3]?.click();
     else if (code === 'KeyM') music.on = !music.on;
@@ -202,11 +239,11 @@ export function createPage({ summit, controls, music, theme, touch, harness, loo
     if (document.hidden || !document.body.classList.contains('is-ready') || !seen || now - seen > 60000) return void ((last = now), card.frameMs());
     if (now - (last ||= now) < 30000) return;
     last = now;
-    say('forest_played', { placement: controls.walking ? 'walk' : 'fly', cell: `${Math.round(here.x / 500)},${Math.round(here.z / 500)}`, hill: here.key }, { seconds: 30, frame_ms: card.frameMs(), ...quality() });
+    say('forest_played', { placement: controls.walking ? 'walk' : 'fly', cell: `${Math.round(here.x / 500)},${Math.round(here.z / 500)}`, hill: here.key }, { seconds: 30, frame_ms: card.frameMs(), ...(startMarks.grass_at ? { grass_at: startMarks.grass_at } : {}), ...quality() });
   }, 2000);
   const ready = setInterval(() => {
     if (!document.body.classList.contains('is-ready')) return;
     clearInterval(ready);
-    say('forest_loaded', { placement: touch ? 'phone' : 'desktop', card: card.maker, hill: HILL_KEY }, { load_seconds: +(performance.now() / 1000).toFixed(1), ...steps() });
+    say('forest_loaded', { placement: touch ? (falls ? 'phone_lite' : 'phone') : 'desktop', card: card.maker, hill: HILL_KEY }, { load_seconds: +(performance.now() / 1000).toFixed(1), ...steps() });
   }, 200);
 }

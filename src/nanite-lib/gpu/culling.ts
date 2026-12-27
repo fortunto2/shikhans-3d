@@ -1,3 +1,4 @@
+import { gpuOnly } from './gpu-only.ts';
 import { appendSprigs, CARD_CAP, rankSprigs } from './sprig-list.ts';
 import { SPRIG_TOTAL, patchArgs } from './constants.ts';
 // NaniteRenderer methods: the culling passes (per view: instances -> work items -> clusters -> draw lists).
@@ -35,13 +36,11 @@ export const cullingMethods = {
    * index in the view (its slice of the view's counters).
    */
   _buildSet(this: NaniteRenderer, v: ViewBase, tauOf: (type: Uint) => Float, occ: Occ, k: number): CullSet {
-    const sb = (arr: Uint32Array, item: number) => new THREE.StorageBufferAttribute(arr, item);
     const u = this.u;
     const base = k * SET_STRIDE;
-    const itemsAttr = sb(new Uint32Array(MAX_ITEMS * 2), 2);
     const dispatchAttr = new THREE.IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1, 0]), 4);
-    const listAttr = sb(new Uint32Array(LIST_CAP * 4), 2); // the bark list, then the leaf list
-    const items = storage(itemsAttr, 'uvec2', MAX_ITEMS);
+    const listAttr = gpuOnly(LIST_CAP * 4, 2); // the bark list, then the leaf list
+    const items = storage(this.itemsAttr, 'uvec2', MAX_ITEMS); // (each set lists and reads its own before the next one writes)
     const dispatchA = storage(dispatchAttr, 'uint', 4).toAtomic();
     const ctrA = v.ctr.atomic;
     const barkCount = ctrA.element(base + ARGS.bark + 1), leafCount = ctrA.element(base + ARGS.leaf + 1);
@@ -166,16 +165,15 @@ export const cullingMethods = {
       for (const k of [ARGS.bark, ARGS.leaf]) ctrRW.element(base + k + 1).assign(minU(ctrRW.element(base + k + 1), k === ARGS.leaf ? limit : LIST_CAP));
     })().compute(1, [1]);
     const rank = patches ? rankSprigs(v, k, listAttr) : undefined;
-    return { rank, base, itemsAttr, dispatchAttr, listAttr, ctr: v.ctr, stat, append, emit, reset, clampDispatch, clusters, clampDraw };
+    return { rank, base, dispatchAttr, listAttr, ctr: v.ctr, stat, append, emit, reset, clampDispatch, clusters, clampDraw };
   },
 
   /** The main view's occlusion retest lists (phase 1 failures, tested again in phase 2) and their small passes. */
   _buildRetest(this: NaniteRenderer, ctr: ViewBase['ctr']): Retest {
-    const sb = (arr: Uint32Array, item: number) => new THREE.StorageBufferAttribute(arr, item);
     const n = this.instanceCount;
     const ctrA = ctr.atomic;
-    const treesAttr = sb(new Uint32Array(n), 1);
-    const clustersAttr = sb(new Uint32Array(RETEST_CAP * 2), 2);
+    const treesAttr = gpuOnly(n, 1);
+    const clustersAttr = gpuOnly(RETEST_CAP * 2, 2);
     const treeDispatch = new THREE.IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1, 0]), 4);
     const clusterDispatch = new THREE.IndirectStorageBufferAttribute(new Uint32Array([0, 1, 1, 0]), 4);
     const trees = storage(treesAttr, 'uint', n);
@@ -232,7 +230,7 @@ export const cullingMethods = {
       // auto quality couldn't touch: a Mac at 4 fps). The main view lists only what passes phase 2's occlusion
       // test (~2k at ground level, of ~240k in view).
       // (the shadow view's: trees that cast their impostor's shadow, see buildImpostorShadowMesh)
-      impListAttr: new THREE.StorageBufferAttribute(new Uint32Array(this.instanceCount), 1),
+      impListAttr: gpuOnly(this.instanceCount, 1),
       chunkValues,
       chunkList: uniformArray<'vec4'>(chunkValues, 'vec4'),
       impRetest: uniform(0, 'uint'),

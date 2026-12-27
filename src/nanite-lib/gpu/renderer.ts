@@ -16,17 +16,19 @@
 // What's the application's comes in through `look` (gpu/look.ts: a world-space curve, vertex motion, colours) and the
 // types, instances and textures it passes (NaniteType, NaniteInstances, NaniteTextures in gpu/types.ts).
 import * as THREE from 'three/webgpu';
-import { uniform, bitcast, float } from 'three/tsl';
+import { uniform, bitcast, float, vec4 } from 'three/tsl';
 import type { StorageBufferNode, UniformArrayNode } from 'three/webgpu';
 import { SoftRaster } from './softraster.ts';
 import { Splats } from './splats.ts';
 import { LeafPrepass } from './prepass.ts';
+import { gpuOnly } from './gpu-only.ts';
 import { SHADOW_TAU_MUL, PHASE2_LAYER, CD_STRIDE, makeCounters, patchArgs, ARGS, STATS, ITEM_COUNT, RETEST, SW, IMP_ARGS, SPLAT, LIST_CAP, MAX_ITEMS, SW_CAP, RETEST_CAP } from './constants.ts';
 import { cullingMethods } from './culling.ts';
 import { hzbMethods } from './hzb.ts';
 import { drawMethods } from './draw.ts';
 import { billboardMethods } from './billboards.ts';
 import { bufferMethods, type NaniteArrays } from './buffers.ts';
+import { vertex } from './vertex-record.ts';
 import { computeBatch } from '../three-gaps.ts';
 import { InstanceChunks, CHUNK } from './chunks.ts';
 import { defaultLook, type NaniteLook } from './look.ts';
@@ -70,10 +72,11 @@ export class NaniteRenderer {
   readonly look: NaniteLook;
   // GPU data (see _buildBuffers in buffers.ts and the accessors)
   arrays!: NaniteArrays; // (their CPU copies: a late model is written into them)
-  vtx!: StorageBufferNode<'vec4'>;
+  vtx!: StorageBufferNode<'vec4'> | StorageBufferNode<'uint'>;
   idx!: StorageBufferNode<'uint'>;
   cData!: StorageBufferNode<'vec4'>;
-  inst!: StorageBufferNode<'vec4'>;
+  packed?: Uint32Array;
+  inst!: StorageBufferNode<'vec4'> | StorageBufferNode<'uvec4'>;
   /** Optional producer for a bounded set of resident instance ranges. */
   streamInstances?: (eye: THREE.Vector3) => void;
   instA!: Float32Array; // (the instances' (x, y, z, scale) and (cos, sin, type, phase): a late model refits the chunks)
@@ -95,6 +98,7 @@ export class NaniteRenderer {
   stats!: { clusters: number; verts: number; tris: number; types: TypeStats[] };
   hzb!: Hzb;
   hzbReady = false;
+  readonly itemsAttr = gpuOnly(MAX_ITEMS * 2, 2); // the work items of whichever set is being culled: phase 1, the shadow's, phase 2 in turn
   readonly mainFrustum = new THREE.Frustum(); // (this frame's camera frustum: the shadow view's casters must reach it)
   /** The impostors' colour gains per tree type (live uniforms: harness --typematch=calibrate adjusts them). */
   impGains: { side: UniformArrayNode<'vec3'>; top: UniformArrayNode<'vec3'> } | null = null;
@@ -165,11 +169,19 @@ export class NaniteRenderer {
   // ------------------------------------------------------------------ buffer accessors (node -> node)
   /** Tree i's position and scale. */
   _a(i: Uint) {
-    return this.inst.element(i.mul(2));
+    if (!this.packed) return (this.inst as StorageBufferNode<'vec4'>).element(i.mul(2));
+    const p = (this.inst as StorageBufferNode<'uvec4'>).element(i);
+    return vec4(float(p.x.bitAnd(0xffffff)).sub(8388608).div(512),
+      float(p.z.bitAnd(0x3ffff)).sub(32768).div(256), float(p.y.bitAnd(0xffffff)).sub(8388608).div(256),
+      float(p.z.shiftRight(18)).div(4096));
   }
   /** Tree i's rotation (cos, sin), type and the application's float (the forest's wind phase). */
   _b(i: Uint) {
-    return this.inst.element(i.mul(2).add(1));
+    if (!this.packed) return (this.inst as StorageBufferNode<'vec4'>).element(i.mul(2).add(1));
+    const p = (this.inst as StorageBufferNode<'uvec4'>).element(i);
+    const phase = p.x.shiftRight(24).bitOr(p.y.shiftRight(29).shiftLeft(8));
+    return vec4(float(p.w.bitAnd(16383)).sub(8191).div(8191), float(p.w.shiftRight(14).bitAnd(16383)).sub(8191).div(8191),
+      float(p.y.shiftRight(24).bitAnd(31)), float(p.w.shiftRight(28)).add(float(phase).add(.5).div(2048)).mul(Math.PI * 2));
   }
   /** Cluster c's k-th vec4: 0 LOD sphere, 1 parent LOD sphere, 2 culling sphere, 3 (err, parent err, level, kind). */
   _cd(c: Uint, k: number) {
@@ -189,7 +201,8 @@ export class NaniteRenderer {
   }
   /** Vertex vi: (x, y, z, u) for k = 0, (nx, ny, nz, v) for k = 1. */
   _vtx(vi: Uint, k: number) {
-    return this.vtx.element(vi.mul(2).add(k));
+    if (this.arrays.vtx instanceof Uint32Array) return vertex(this.vtx as StorageBufferNode<'uint'>, vi, k);
+    return (this.vtx as StorageBufferNode<'vec4'>).element(vi.mul(2).add(k));
   }
 
   // ------------------------------------------------------------------ per frame

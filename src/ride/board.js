@@ -1,7 +1,7 @@
 import {personParts} from './person.js'
 export function makeSup({T, env, phone=false}) {
   const {sin,cos,PI,abs,max,min,sqrt}=Math,tau=2*PI
-  const wake=new T.Group(),parts=personParts(T,env,phone)
+  const wake=new T.Group(),parts=personParts(T,env,phone,'sup')
   const {group,cloth,V,mix,ease,white,teal,pad,ink,orange,skin,light,hair,shirt,shorts,sides,bone,loft,oval,rod,batch,segment,joint,dir,up,build,pos,col}=parts
   deck(T,parts)
   const water=tracesFor(T,phone,wake,ease)
@@ -33,16 +33,7 @@ export function makeSup({T, env, phone=false}) {
     for(let i=0;i<5;i++)oval(light,s*(i*.018-.035),-.055,-.179+.005*i,.011,.014,.025-i*.002,8)
     return foot
   }
-  function grip(s){
-    loft([[-.049,.029,.031],[0,.054,.054],[.065,.056,.055],[.153,.046,.049],[.19,.049,.048],[.211,.04,.039],[.23,.043,.042],[.244,.034,.034],[.264,.034,.035]],shirt)
-    loft([[.24,.031,.03],[.297,.032,.031],[.34,.028,.027]],light)
-    const hand=bone()
-    oval(skin,s*.02,0,.009,.034,.05,.038,14,.78)
-    for(let i=0;i<4;i++)oval(light,0,.033-i*.021,-.017,.033,.011,.015,10,.8)
-    oval(light,-s*.017,.019,.016,.016,.031,.014)
-    return hand
-  }
-  const {torso,head,limbs}=build(vest,hat,barefoot,grip)
+  const {torso,head,limbs}=build(vest,hat,barefoot)
   const paddle=bone(),length=1.92
   loft([[0,.055,.006,0,-.07],[.021,.091,.007,0,-.066],[.11,.096,.011,0,-.05],[.31,.074,.014,0,-.014],[.435,.028,.015],[.48,.014,.014]],0x18484f,18,.64)
   loft([[.052,.096,.009,0,-.061],[.068,.098,.01,0,-.058]],orange,18,.64)

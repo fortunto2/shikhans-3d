@@ -1,7 +1,10 @@
+import {local,screeAt,paint,waterShare,strength,woodland,corridor} from './years/skin.ts';
+import { active, inPatch, onGrid, yearFrame, moving } from './years/index.ts';
 import { roadLine } from './road/clearance.ts';
 import { carved, makeCourse, receive, setBox } from './river/course.ts';
 import { grab } from './grab.ts';
 import { centre, NORTH, SOUTH } from './survey.ts';
+import { plantRoads } from './plant-roads.ts';
 import { HILLS, hill as place, HILL_KEY, setHill, type HillKey } from './hill.ts';
 // The country round a hill (hill.ts; exported from the flight page by ../export.py): relief, woodland, water, roads.
 // Plain TypeScript, no three.js: the planting workers read it too. Origin: the middle of the hill's square; x east,
@@ -38,8 +41,9 @@ const page = typeof document !== 'undefined', loaded = page ? ['strip.bin', 'hil
  * When work that needs no download may start. Safari's downloads (HTTP/3) starve while a dozen workers compute: 5 MB took 1.5 s on an idle
  * Mac, 4 s beside ten busy workers and 10 s beside the whole start. There the files come first; other browsers do both at once.
  */
-export const quiet: Promise<unknown> = page && 'GestureEvent' in window ? Promise.all(loaded).catch(() => null) : Promise.resolve();
-export const packedSurface = () => Promise.all([loaded[2], loaded[3]]);
+export const quiet: Promise<unknown> = page && 'GestureEvent' in window ? Promise.all(loaded).then(() => {}, () => {}) : Promise.resolve();
+/** The canopy and the roads as downloaded, for the ground's picture. Asked once, last: the packed files are let go with it (5 MB). */
+export const packedSurface = () => Promise.all(loaded.splice(0).slice(2, 4));
 // The atlas was baked against the same strip by land/banks.mjs.
 function pageFiles(): Promise<ArrayBuffer[]> {
   const grids = loaded.map(file => file.then(unpack));
@@ -60,11 +64,13 @@ export function supplyValley(key: HillKey, data: ArrayBuffer[]) {
   setBox();
   deliver(data);
 }
+let roadRuns: Uint32Array | undefined;
 const files: Promise<ArrayBuffer[]> = page ? pageFiles() : new Promise(resolve => {
   deliver = resolve;
-  self.addEventListener('message', (e: MessageEvent<{ valley?: ArrayBuffer[]; hill: HillKey }>) => {
+  self.addEventListener('message', (e: MessageEvent<{ valley?: ArrayBuffer[]; hill: HillKey; roadRuns?: Uint32Array }>) => {
     if (!e.data.valley) return;
     e.stopImmediatePropagation();
+    roadRuns = e.data.roadRuns;
     supplyValley(e.data.hill, e.data.valley);
   });
 });
@@ -82,6 +88,22 @@ export const handValley = (w: Worker, relief = false, fine = true, country = fal
   });
   w.postMessage({ hill: HILL_KEY, valley });
 });
+/** Prepare one snapshot for the initial planting batch. Never change
+ * the page's own grids or keep the snapshot in a module-level promise. */
+export function plantingSurvey(compact: boolean, remaining: number) {
+  if (!compact) return (w: Worker) => handValley(w);
+  const snapshot = files.then(all => {
+    const valley = all.slice(), roads = plantRoads(new Uint8Array(all[3]));
+    if (roads) valley[3] = roads.data.buffer;
+    return { hill: HILL_KEY, valley, roadRuns: roads?.offsets };
+  });
+  return (w: Worker) => snapshot.then(data => {
+    // Only the private snapshot can move. The page streams its original.
+    const move = --remaining === 0 && data.roadRuns;
+    w.postMessage(data, move ? [move.buffer, data.valley[3]] : []);
+  });
+}
+
 const middle: Grid = { n: 1121, rows: 1561, step: 40, low: -20, h: none };
 /** Workers wait for their data here, never in a top-level await that would lose messages. */
 export const valleyReady: Promise<void> = full.then(([w, p, c, r, f, d, river, country]) => {
@@ -115,8 +137,15 @@ function cubic(g: Grid, x: number, z: number): number {
   const a = row(j - 1), b = row(j), c1 = row(j + 1), d = row(j + 2);
   return (b + 0.5 * t * (c1 - a + t * (2 * a - 5 * b + 4 * c1 - d + t * (3 * (b - c1) + d - a)))) / 64 + g.low;
 }
+export let fineKey = HILL_KEY;
 let focus = { x: 0, z: 0 };
 export let fineWeight = 1, reliefVersion = 0, maskVersion = 0;
+// Grass bounds key on the survey view. Retain the same storage, and only
+// invalidate slower relief consumers once the visitor reaches the new stop.
+yearFrame.add(()=>{
+  if(fineKey==='shakhtau') HILL.h=HILL.h.subarray();
+  if(!moving())reliefVersion++;
+});
 const maskChanges = new Uint32Array(16);
 export function masksChanged(z: number, radius: number, since: number) {
   for (let row = Math.floor((z - radius) / 800); row <= Math.floor((z + radius) / 800); row++)
@@ -125,7 +154,13 @@ export function masksChanged(z: number, radius: number, since: number) {
 }
 export function fadeFine(weight: number) { if (weight === 1 && fineWeight !== 1) reliefVersion++; fineWeight = weight; }
 export function installFine(key: HillKey, heights: ArrayBuffer, detail: ArrayBuffer) {
+  // Both startup messages hold the same two buffers. Workers already
+  // have their own copies. Subsequent visits load their own fine survey.
+  const dropFine = (all: ArrayBuffer[]) => { all[1] = all[5] = bytes0.buffer; };
+  void files.then(dropFine);
+  void full.then(dropFine);
   reliefVersion++;
+  fineKey = key;
   focus = centre(key);
   HILL_HALF = HILLS[key].half;
   STRIP_REACH = Math.max(Math.abs(focus.x), Math.abs(focus.z)) + HILL_HALF;
@@ -147,8 +182,12 @@ const ease = (a: number, b: number, x: number): number => {
 export const hillShare = (x: number, z: number): number => 1 - ease(HILL_HALF - 60, HILL_HALF - 5, Math.max(Math.abs(x), Math.abs(z)));
 /** How much of the known land's grid counts there (the coarse country past it). */
 export const wideShare = (x: number, z: number): number => 1 - ease(HALF - 500, HALF - 40, Math.max(Math.abs(x + place.at[0]), HALF + NORTH - z - place.at[1], HALF + z + place.at[1] - SOUTH));
-/** Ground height (m) at world (x, z). */
-export function heightAt(x: number, z: number): number {
+/** Sinkholes are cut into the finished ground (src/built/sink.ts does the same in the shader). Workers leave it unset: they plant round them. */
+let sunk: ((x: number, z: number) => number) | undefined;
+export const sinkWith = (depth: typeof sunk): void => { sunk = depth; };
+/** Ground height (m) at world (x, z), as it is drawn. */
+export const heightAt = (x: number, z: number): number => sunk ? unsunk(x, z) - sunk(x + place.at[0], z + place.at[1]) : unsunk(x, z);
+function unsunk(x: number, z: number): number {
   if (page && countryStep) {
     const edge = Math.max(Math.abs(x + place.at[0]) - HALF, NORTH - z - place.at[1], z + place.at[1] - SOUTH);
     if (edge > -40) {
@@ -189,7 +228,19 @@ function countryAt(x: number, z: number): number {
   const y = cubic(middle, x, z + 8800);
   return t <= 0 ? y : y + (cubic(FAR, x, z) - y) * t;
 }
+const stripAtShakh = (x:number,z:number) => cubic(WIDE,x+HILLS.shakhtau.at[0],z+HILLS.shakhtau.at[1]+10400);
 export function relief(x: number, z: number, fine = true, weight = 1): number {
+  if(active) {
+    const a=x+place.at[0]-HILLS.shakhtau.at[0], b=z+place.at[1]-HILLS.shakhtau.at[1];
+    if(inPatch(a,b)){
+      const k=fine && fineKey==='shakhtau'?weight:0;
+      const local=k>0?onGrid(a,b,false,hill):0;
+      return k===1 ? local : local*k + onGrid(a,b,true,stripAtShakh)*(1-k);
+    }
+  }
+  return surveyHeight(x,z,fine,weight);
+}
+export function surveyHeight(x: number, z: number, fine = true, weight = 1): number {
   const q = wideShare(x, z);
   if (q < 1) return q <= 0 ? countryAt(x, z) : countryAt(x, z) * (1 - q) + wideAt(WIDE, x, z) * q;
   if (!fine) return wideAt(WIDE, x, z);
@@ -208,18 +259,44 @@ function available(z: number) {
 const localZ = (z: number) => page ? z - Math.floor((z + HALF) / (HALF * 2)) * (HALF * 2) : z;
 /** One channel of the cover map at (x, z), between its points. */
 export function coverAt(x: number, z: number, ch: 0 | 3): number {
+  if(active){
+    const a=x+place.at[0]-HILLS.shakhtau.at[0],b=z+place.at[1]-HILLS.shakhtau.at[1];
+    if(ch===3 && local(paint,a,b,4)>.05)return (local(paint,a,b,1)*255*strength+measuredCover(x,z,ch)*(1-strength))*waterShare;
+    if(ch===0){
+      const trees=woodland(paint,x+place.at[0],z+place.at[1])*strength*15;
+      if(local(paint,a,b,0)>.4)return 0;
+      if(local(paint,a,b,4)>.45)return local(paint,a,b,3)*15;
+      return Math.max(trees,measuredCover(x,z,ch));
+    }
+  }
+  return measuredCover(x,z,ch);
+}
+function measuredCover(x:number,z:number,ch:0|3){
   if (!available(z)) return 0;
   const m = COVER.n - 1, u = Math.min(m - 1e-6, Math.max(0, x / COVER.step + m / 2)), v = Math.min(m - 1e-6, Math.max(0, localZ(z) / COVER.step + m / 2));
   const i = Math.floor(u), j = Math.floor(v), f = u - i, t = v - j, o = (j * COVER.n + i) * 4 + ch, d = COVER.d, s = COVER.n * 4;
   return (d[o] * (1 - f) + d[o + 4] * f) * (1 - t) + (d[o + s] * (1 - f) + d[o + s + 4] * f) * t;
 }
 export const kindAt = (x: number, z: number): number => {
+  if(active){
+    const a=x+place.at[0]-HILLS.shakhtau.at[0],b=z+place.at[1]-HILLS.shakhtau.at[1];
+    const restored=local(paint,a,b,4)>.45;
+    if(restored && coverAt(x,z,3)>127)return 4;
+    if(local(paint,a,b,0)>.45 || local(paint,a,b,2)>.48)return 2;
+    if(screeAt(a,b)>.43)return 1;
+    if(restored)return 0;
+  }
   if (!available(z)) return 0;
   const m = COVER.n - 1, i = Math.min(m, Math.max(0, Math.round(x / COVER.step + m / 2))), j = Math.min(m, Math.max(0, Math.round(localZ(z) / COVER.step + m / 2)));
   return COVER.d[(j * COVER.n + i) * 4 + 1];
 };
 /** Metres past the nearest road's edge, below 0 on it (27.8 = that or more). */
 export function roadDistance(x: number, z: number): number {
+  if(strength>.5){
+    const u=x+place.at[0],v=z+place.at[1];
+    const a=u-HILLS.shakhtau.at[0],b=v-HILLS.shakhtau.at[1];
+    if(!corridor(u,v) || local(paint,a,b,0)>.5 || local(paint,a,b,4)>.5)return 27.8;
+  }
   // Keep stones off narrow bends even where the raster misses a path.
   const precise = roadLine?.(x, z);
   if (precise !== undefined && precise < 4) return precise;
@@ -227,6 +304,11 @@ export function roadDistance(x: number, z: number): number {
   const m = ROAD.n, u = ((x + HALF) / (HALF * 2)) * m - 0.5, v = ((localZ(z) + HALF) / (HALF * 2)) * m - 0.5;
   if (u < 0 || u >= m - 1 || (!page && (v < 0 || v >= m - 1))) return 27.8;
   const i = Math.floor(u), j = Math.floor(v), f = u - i, t = v - j, o = (j & (m - 1)) * m + i, next = ((j + 1) & (m - 1)) * m + i, d = ROAD.d;
+  if (roadRuns) {
+    const runs = roadRuns;
+    const at = (k: number) => d[runs[k >>> 6] + (k & 63)];
+    return ((at(o) * (1 - f) + at(o+1) * f) * (1 - t) + (at(next) * (1 - f) + at(next+1) * f) * t - 32) / 8;
+  }
   return ((d[o] * (1 - f) + d[o + 1] * f) * (1 - t) + (d[next] * (1 - f) + d[next + 1] * f) * t - 32) / 8;
 }
 /** Where a visitor starts: a meadow west of the hill, the evening sun at their back. */

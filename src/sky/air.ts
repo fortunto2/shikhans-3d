@@ -91,6 +91,10 @@ const samples = Array.from({ length: 256 }, (_, i) => {
 const sun = new THREE.Vector3(), radiance = new THREE.Vector3();
 const aerosolColour = new THREE.Vector3(1, 0.84, 0.63);
 const twilightFill = new THREE.Vector3(0.055, 0.095, 0.20);
+/** The share of the sky that is cloud. Their light is the sun's, scattered: without it the shade of a noon full of white clouds was lit by
+ * bare blue alone, three and a half times as much blue as red, and grey steel read navy. As bright as the blue they cover. */
+const CLOUDS = Number(new URLSearchParams(location.search).get('cloudlight') ?? 0.4);
+const cloud = new THREE.Vector3(), LUMA = [0.2126, 0.7152, 0.0722];
 export function updateProbe(probe: THREE.LightProbe): void {
   sun.copy(sunPath.value);
   if (sun.y < 0) sun.setY(0).normalize();
@@ -98,6 +102,7 @@ export function updateProbe(probe: THREE.LightProbe): void {
   sh.zero();
   const row = Math.sqrt(sun.y) * (N - 1), light = direct(sun.y);
   const lo = 4 * Math.floor(row), hi = 4 * Math.ceil(row), t = row % 1;
+  cloud.set(light[0], light[1], light[2]).multiplyScalar(1 / Math.max(1e-4, LUMA[0] * light[0] + LUMA[1] * light[1] + LUMA[2] * light[2])).addScalar(1).multiplyScalar(0.5);
   const bounce = 0.13 + 0.12 * Math.sqrt(sun.y);
   for (const { dir, basis, rows } of samples) {
     if (!rows.length) {
@@ -111,6 +116,8 @@ export function updateProbe(probe: THREE.LightProbe): void {
       ).multiplyScalar(0.9 + 0.45*k*k);
       const aerosol = THREE.MathUtils.lerp(rows[lo+3], rows[hi+3], t);
       radiance.addScaledVector(aerosolColour, aerosol*(0.5 + 5*k**14)).multiplyScalar(0.53);
+      const l = LUMA[0] * radiance.x + LUMA[1] * radiance.y + LUMA[2] * radiance.z;
+      radiance.multiplyScalar(1 - CLOUDS).addScaledVector(cloud, CLOUDS * l);
     }
     for (let j = 0; j < 9; j++) sh.coefficients[j].addScaledVector(radiance, basis[j] * Math.PI / 64);
   }

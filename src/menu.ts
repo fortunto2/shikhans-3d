@@ -36,7 +36,7 @@ export interface Menu { open(door: Door | null): void; fold(on?: boolean): void;
 export function createMenu(): Menu {
   const room = put($('ui'),'div','','pop');
   room.id = 'p_room';
-  $('bar').before(room);
+  $('line').before(room);
   const people = put($('top'),'button',T.people);
   people.id = 'b_room';
   people.type = 'button';
@@ -56,6 +56,12 @@ export function createMenu(): Menu {
     b.addEventListener('click', () => (open($(k).hidden ? k : null), b.blur()));
   }
   open(null);
+  const build=()=>{ open(null); window.dispatchEvent(new Event('hill-build')); };
+  button($('p_go'), T.buildHill,build);
+  addEventListener('keydown',e=>{
+    if(e.code==='KeyB' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey &&
+      !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) build();
+  });
   $('b_set').textContent = T.settings;
   $('b_hide').title = T.hide;
   $('b_hide').setAttribute('aria-label', T.hide);

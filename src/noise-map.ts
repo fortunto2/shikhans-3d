@@ -42,9 +42,9 @@ const tile = ((): THREE.DataTexture => {
   return m;
 })();
 /** The noise at `p`; `level`: a mip level where there are no derivatives (compute, a branch). */
-export function noiseAt(p: Vec2, level?: number): Float {
+export function noiseAt(p: Vec2, level?: number | Float): Float {
   const t = texture(tile, p.div(CELLS));
-  return (level === undefined ? t : t.level(float(level))).x.mul(255 / 127).sub(128 / 127);
+  return (level === undefined ? t : t.level(typeof level === 'number' ? float(level) : level)).x.mul(255 / 127).sub(128 / 127);
 }
 /** The noise at `p` and its slope along x and z, per unit of `p` (in uniform control flow: the mips come from the derivatives). */
 export const noiseSlope = (p: Vec2): Vec3 => texture(tile, p.div(CELLS)).xyz.mul(255 / 127).sub(128 / 127).mul(vec3(1, 4, 4));

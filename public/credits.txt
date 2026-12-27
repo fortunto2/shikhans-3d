@@ -1,7 +1,8 @@
-The forest at Toratau, shikhans.rustman.org/forest/
+The forest at Toratau, shihans3d.com/next/
 
 Relief: surveyed heights of the hill, public elevation data around it. Ledges, cracks, blocks, loose stones, lichen, the places of the shells in the rock and the kinds of trees are invented, after photographs and a film of the hill.
 Rock, scree, shells, lichen and bark up close, leaves and needles: no pictures, the page makes them from a seed on your device. Far rock and turf pictures, tree shapes: our own.
+Roads, buildings, lakes, fields, the quarry's ropeway, Kushtau's ski lifts and pistes: © OpenStreetMap contributors, Open Database License (openstreetmap.org/copyright).
 Birdsong: from ez-tree's demo app (MIT).
 
 ----------------------------------------------------------------------

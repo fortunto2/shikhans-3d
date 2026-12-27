@@ -1,4 +1,16 @@
-# Help
+# Make it with us
+
+The valley is live at [shihans3d.com](https://shihans3d.com). What would help most now:
+
+| What | Who can do it |
+|---|---|
+| Proofread the Bashkir texts, and translate the game's interface into Bashkir (`src/text.ts`) | a Bashkir speaker, no code |
+| Old photographs of Shakhtau before the quarry: the far side of the hill is still a guess | anyone with a family album |
+| Tell what is wrong with the place: a road, a wood, a field, a name | anyone who has walked there |
+| Try it on your computer or phone and send the card's name, the seconds to start and a screenshot | anyone |
+| A faster first start on iPhone, where compiling the shaders takes 8 to 25 seconds | WebGPU, Safari |
+| Banks of the river, wood edges, plants by zone of the hill | TypeScript, three.js TSL |
+
 
 Pull requests and issues in English, Russian or Bashkir are welcome.
 

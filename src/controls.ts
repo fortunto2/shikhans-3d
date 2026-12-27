@@ -1,3 +1,4 @@
+import { Eye } from './eye.ts';
 import * as THREE from 'three/webgpu';
 
 // Free-fly camera: click to capture the mouse, WASD move, Space up, Ctrl down, Shift faster. Holding the right mouse
@@ -31,6 +32,16 @@ export class FlyControls {
   readonly keys = new Set<string>();
   readonly analog = new THREE.Vector3(); // touch input (src/touch.ts): x strafe, y up/down, z forward, each -1..1
   readonly velocity = new THREE.Vector3();
+  /** How far the eye still is from the walker's head after he gets off a ride; only used for presentation. */
+  readonly trail = new THREE.Vector3();
+  /** What `follow` has added to the camera for the frame on the screen: whoever wants the walker's own place calls `settle` first. */
+  private readonly shown = new THREE.Vector3();
+  /** He was put somewhere else: the next frame drops the picture's history, however short the way (src/taa.ts sees only the long ones). */
+  cut = false;
+  /** From the eye to a rider seen from behind, 0 on foot: leaves in between give way. */
+  readonly sight = new THREE.Vector3();
+  /** Pushes a walker out of what is solid (trunks, walls), after every short piece of his way. */
+  solid: ((p: THREE.Vector3) => void) | null = null;
   // Walking: on the ground you walk at eye height with gravity; Space jumps, Space again in the air takes off into
   // flight, and flying down onto the ground lands you walking again (the user). Off under the harness (its views
   // are placed in the air). `groundAt`: the terrain height at (x, z).
@@ -128,7 +139,90 @@ export class FlyControls {
     }
   }
 
+  /** The camera back in the walker's head, where everything but the picture looks for him: the room's others, the saved place, a ride's start. */
+  settle(): void {
+    this.camera.position.sub(this.shown);
+    this.shown.set(0, 0, 0);
+  }
+
+  /** Call before he is put somewhere else: nothing trails him there. */
+  leap(): void {
+    this.settle();
+    this.trail.set(0, 0, 0);
+    this.picture.reset(this.camera.position);
+    this.cut = true;
+  }
+
+  private readonly picture = new Eye();
+  liftEye(dy: number): void {
+    this.camera.position.y += dy;
+    this.picture.lift(dy);
+  }
+  private readonly anchor = new THREE.Vector3();
+  private swivel = 0;
+  private dyaw = 0;
+  private dpitch = 0;
+  mount(yaw:number,pitch:number) {
+    this.dyaw = Math.atan2(Math.sin(yaw-this.yaw),Math.cos(yaw-this.yaw));
+    this.dpitch = pitch-this.pitch;
+    this.swivel = Math.max(.55,Math.abs(this.dyaw)*.78);
+  }
+
+  private remaining = 0;
+  private crest = 0;
+  trailFrom(p: { x:number; y:number; z:number }) {
+    this.trail.copy(this.camera.position).sub(p);
+    this.remaining = 1;
+    this.crest = 0;
+    // Clear a convex bank in one arc. Clamping only after the eye hits it
+    // makes the ground kick the camera up in the middle of the move.
+    if (this.groundAt) for (let i=1;i<16;i++) {
+      const t=i/16, {x,y,z}=this.trail;
+      const need=this.groundAt(p.x+x*t,p.z+z*t)+.8-p.y-y*t;
+      if (need>0) this.crest=Math.max(this.crest,need/(4*t*(1-t)));
+    }
+  }
+
+  private seat: unknown = null;
+  /** Last of a frame's movement: the eye trails the walker for the picture alone. */
+  follow(dt: number): void {
+    const p=this.camera.position, seat=this.rides?.state ?? this.walking;
+    const moved=seat!==this.seat;
+    this.seat=seat;
+    this.anchor.copy(p);
+    this.offset(dt);
+    const riding=this.sight.lengthSq()>0;
+    if (riding) this.sight.addScaledVector(p,.85);
+    if (this.picture.track(p,dt,this.cut || !this.walkEnabled,moved,this.groundAt)) this.cut=true;
+    if (riding) this.sight.addScaledVector(p,-.85);
+    if (this.cut) this.swivel=0;
+    if (this.swivel>0) {
+      this.swivel=Math.max(0,this.swivel-dt);
+      const t=THREE.MathUtils.smoothstep(this.swivel,0,Math.max(.55,Math.abs(this.dyaw)*.78));
+      this.camera.rotation.set(this.pitch+t*this.dpitch,this.yaw+t*this.dyaw,0,'YXZ');
+    }
+    this.shown.subVectors(p,this.anchor);
+  }
+
+  private offset(dt:number) {
+    if (this.trail.lengthSq() < 1e-4) return;
+    if (this.rides?.state || !this.walking) return void this.trail.set(0, 0, 0); // (another ride, a flight: they set the eye themselves)
+    // Arrive and leave at rest. Exponential decay threw the eye forward at 45 m/s.
+    const long = this.trail.lengthSq()>14*14;
+    const t = this.remaining = Math.max(0,(this.remaining || 1) - dt/(long ? 1.5 : 1.45));
+    const u=long ? (t<.5 ? 2*t*t : 1-2*(1-t)**2) : t*t*(3-2*t);
+    const p = this.camera.position, off = this.shown.copy(this.trail).multiplyScalar(u);
+    off.y += this.crest*4*u*(1-u);
+    if (!t) this.trail.set(0,0,0);
+    if (this.groundAt) {
+      const margin = p.y+off.y-this.groundAt(p.x+off.x,p.z+off.z)-.65;
+      if (margin<.15) off.y += margin<-.15 ? -margin : (.15-margin)**2/.6;
+    }
+    p.add(off);
+  }
+
   update(dt: number): void {
+    this.settle();
     const k = this.keys;
     const jumpHeld = k.has('Space') || this.analog.y > 0.5;
     const jump = jumpHeld && !this.wasJump; // (pressed this frame)
@@ -184,8 +278,13 @@ export class FlyControls {
       return;
     }
     this.vy -= 22 * dt;
-    p.x += this.velocity.x * dt;
-    p.z += this.velocity.z * dt;
+    // (20 cm at a time: a runner in a slow frame goes 90, and stepped over a pine)
+    const n = Math.max(1, Math.ceil((Math.hypot(this.velocity.x, this.velocity.z) * dt) / 0.2));
+    for (let i = 0; i < n; i++) {
+      p.x += (this.velocity.x * dt) / n;
+      p.z += (this.velocity.z * dt) / n;
+      this.solid?.(p);
+    }
     p.y += this.vy * dt;
     const g = this.groundAt!(p.x, p.z) + this.eye;
     // land, and keep to the ground walking downhill (no hops off every slope)

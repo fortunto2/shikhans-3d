@@ -1,3 +1,4 @@
+import { limeWater } from './chalk.ts';
 import { trampled } from './ford.ts';
 // Minor waters live on the levelled terrain. The mask is a fractional
 // cover over a 10 m cell, so a tenth of the transition is about a metre.
@@ -20,7 +21,11 @@ export function waterOf(p: Vec2, mask: Float, distance: Float, wet: Float) {
   const clay = mix(vec3(0.19, 0.123, 0.065), vec3(0.044, 0.038, 0.021), smoothstep(0, 0.51, edge))
     .mul(churn.mul(0.54).add(1));
   const silt = mix(vec3(0.073, 0.062, 0.027), vec3(0.009, 0.017, 0.014), smoothstep(0.49, 0.95, edge));
-  return (ground: Vec3) => mix(mix(ground, clay, mud), silt, wet);
+  // Ground limestone in the quarry: a grey shore, and a pale green water one does not see far into.
+  const chalk = limeWater(p).toVar(), deep = smoothstep(0.49, 1.02, mask.add(noiseAt(q.mul(0.031)).mul(0.16)));
+  const flour = mix(vec3(0.41, 0.38, 0.31), vec3(0.2, 0.188, 0.142), smoothstep(0, 0.51, edge)).mul(churn.mul(0.24).add(1));
+  const milk = mix(vec3(0.235, 0.232, 0.165), vec3(0.088, 0.122, 0.087), deep);
+  return (ground: Vec3) => mix(mix(ground, mix(clay, flour, chalk), mud), mix(silt, milk, chalk), wet);
 }
 
 export function ripple(p: Vec2): Vec3 {

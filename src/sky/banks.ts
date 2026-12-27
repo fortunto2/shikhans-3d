@@ -1,5 +1,6 @@
 // Half-size depth pass, before temporal resolve. Eye and delta are in bent world space.
 import { Fn, If, Loop, Break, int, float, mix, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { drift } from '../wind/field.ts';
 import { Vector2, MathUtils } from 'three/webgpu';
 
 import { evolve } from './weather.ts';
@@ -10,34 +11,38 @@ import { noiseAt } from '../noise-map.ts';
 import { dropAt } from '../planet.ts';
 import { solar, EVENING } from '../evening.ts';
 import { day, moon } from './hours.ts';
-import type { Vec2, Vec3, Vec4, Float } from '../types.ts';
+import type { Vec2, Vec3, Float } from '../types.ts';
+import { touch } from '../crew.ts';
 
 const phase = uniform(0);
 const cloudStep = uniform(new Vector2());
 const wind = uniform(new Vector2());
-// The wind field is optional in the standalone sky worktree. The
-// integrated build uses its accumulated displacement, including gust turns.
-const fieldDrift = import.meta.glob<Vector2>('../wind/field.ts', { eager: true, import: 'drift' })['../wind/field.ts'];
-const mode = new URLSearchParams(location.search).get('wind');
-const speed = mode === '0' ? 0 : mode === '2' ? 1.48 : 1;
 const origin = new Vector2(((SEED - 1) % 97) * 830, ((SEED - 1) % 101) * 1200);
 
 wind.value.copy(origin);
 
-export function advect(t: number, ice: Vector2) {
+/** The valley's mist creeps at some two metres a second under the wind that carries the clouds at twenty-four; its folds turn over at a quarter of theirs. */
+const CREEP = 0.09, FOLDS = 0.25;
+const blown = new Vector2();
+
+export function advect(ice: Vector2) {
   // Coordinates run opposite the wind field's mean direction.
   phase.value = (phase.value + 0.618034) % 1;
-  cloudStep.value.copy(wind.value);
-  if (fieldDrift) wind.value.copy(origin).addScaledVector(fieldDrift, -4.8);
-  else wind.value.set(22, 9.3).multiplyScalar(t * speed).add(origin);
-  cloudStep.value.subVectors(wind.value, cloudStep.value);
-  clock.value += cloudStep.value.length() / 23.89;
+  cloudStep.value.subVectors(drift, blown).multiplyScalar(-4.8);
+  blown.copy(drift);
+  const seconds = cloudStep.value.length() / 23.89, low = mist.value > 0;
+  clock.value += seconds;
+  folds.value += low ? seconds * FOLDS : seconds;
+  if (low) cloudStep.value.multiplyScalar(CREEP);
+  wind.value.add(cloudStep.value);
   ice.set(32, -14).multiplyScalar(clock.value).add(origin).divideScalar(6200);
   shadowOffset.value.copy(wind.value).multiplyScalar(1 / 1900).addScaledVector(slope.value, base.value + extent.value * 0.3);
 }
 export const base = uniform(1750), extent = uniform(560), threshold = uniform(0.32);
 export const samples = uniform(12);
+/** Seconds of wind: the weather's and the high ice's, and what turns the layer's own folds. */
 export const clock = uniform(0), show = uniform(1);
+const folds = uniform(0);
 
 // The sky itself has far depth. From above the deck, bright aerial
 // scattering can also hide the ground without writing a nearer depth.
@@ -50,21 +55,39 @@ export function cloudHistory(z: Float, eye: Vec3, world: Vec3, rays: Vec3 | null
 
 // Intersect the ray with a representative height and undo the last
 // frame's advection. Ease towards infinity within 400 m of the plane.
-export function previousCloud(w4: Vec4, eye: Vec3) {
-  const ray = w4.xyz.sub(eye.mul(w4.w));
-  const height = base.add(extent.mul(0.3)).sub(eye.y);
+// `ray` and the answer are measured from the eye at `up`: with the eye's
+// thousands of metres in them a phone had no digits left for a pixel.
+export function previousCloud(ray: Vec3, up: Float) {
+  const height = base.add(extent.mul(0.3)).sub(up);
   const inverse = ray.y.mul(height).div(height.mul(height).max(160000)).max(0);
   const drift = vec3(cloudStep.x, 0, cloudStep.y);
-  return vec4(ray.add(eye.add(drift).mul(inverse)), inverse);
+  return vec4(ray.add(drift.mul(inverse)), inverse);
+}
+
+/** How much of what lies at `world` the dawn bank covers, 0 to 1: the stretch of the sight line inside the layer. `sag`: the planet's drop there. */
+export function mistBefore(eye: Vec3, world: Vec3, sag: Float): Float {
+  const a = eye.y, b = world.y.add(sag), top = base.add(extent);
+  const inside = a.max(b).min(top).sub(a.min(b).max(base)).max(0).div(a.sub(b).abs().max(1)).min(1);
+  // (level with the layer the heights say nothing: in it or out of it)
+  const level = a.greaterThan(base).and(a.lessThan(top)).select(float(1), float(0));
+  const share = mix(level, inside, smoothstep(1, 6, a.sub(b).abs()));
+  return share.mul(world.sub(eye).length()).mul(density.mul(show).mul(-0.35)).exp().oneMinus().mul(mist);
 }
 
 const lift = uniform(0), relief = uniform(0.8), sunset = uniform(0);
-const stretch = uniform(1), mist = uniform(0), density = uniform(0.0055);
+const stretch = uniform(1), mist = uniform(0);
+export const density = uniform(0.0055);
 // Altitudes are relative to the valley datum near the river.
 const wisps = uniform(0);
+/** One layer is the night's and the day's deck and, between these hours, the valley's mist. */
+const SINKS = 3.4, RISES = 7.9;
+/** The share of the layer that is gone: all of it at the hour it changes its height, which nobody sees then (it used to climb a kilometre through the viewer). */
+const gone = (hour: number): number => Math.max(
+  hour < SINKS ? MathUtils.smoothstep(hour, SINKS - 1, SINKS) : 1 - MathUtils.smoothstep(hour, SINKS, SINKS + 1.3),
+  hour < RISES ? MathUtils.smoothstep(hour, RISES - 1, RISES) : 1 - MathUtils.smoothstep(hour, RISES, RISES + 1.2));
 export function forecast(hour: number, full: boolean) {
   const smooth = MathUtils.smoothstep;
-  const dawn = smooth(hour, 2.8, 4.9) * (1 - smooth(hour, 7, 8.9));
+  const dawn = hour >= SINKS && hour < RISES ? 1 : 0, thinned = gone(hour);
   const { afternoon: fair, humidity, rain } = evolve(hour, clock.value, full);
   const late = smooth(hour, 16, 20) * (1 - smooth(hour, 21, 23));
   // A deep predawn bank, then a level band across the slope at first
@@ -79,9 +102,9 @@ export function forecast(hour: number, full: boolean) {
   relief.value = 0.8 - 0.43 * late;
   sunset.value = late;
   stretch.value = 1 - 0.59 * late;
-  threshold.value = 0.32 - (0.16 + 0.08 * humidity) * fair - 0.17 * late - rain * 0.035 - 0.57 * dawn + wisps.value * (0.50 + 0.24 * smooth(hour, 6, 7.1));
+  threshold.value = 0.32 - (0.16 + 0.08 * humidity) * fair - 0.17 * late - rain * 0.035 - 0.57 * dawn + wisps.value * (0.50 + 0.24 * smooth(hour, 6, 7.1)) + 0.9 * thinned;
   mist.value = dawn;
-  density.value = 0.0055 + 0.006 * dawn - 0.0065 * wisps.value;
+  density.value = (0.0055 + 0.006 * dawn - 0.0065 * wisps.value) * (1 - thinned);
 }
 
 const turn = (p: Vec2) => vec2(p.x.mul(1.94).sub(p.y.mul(2.06)), p.x.mul(2.06).add(p.y.mul(1.94)));
@@ -98,13 +121,15 @@ export function footprint(pos: Vec3): Float {
 function mass(q: Vec2, h: Float, column: Float) {
   // Eight Worley cells per tile, one passes a point in 33 seconds.
   // The finer octave rises at a different rate, eroding the crest.
-  const erosion = lobes(vec3(q.x, h.mul(0.34).sub(clock.mul(0.0047)), q.y));
+  const erosion = lobes(vec3(q.x, h.mul(0.34).sub(folds.mul(0.0047)), q.y));
   const radius = h.sub(0.19);
   return column.add(erosion.mul(relief)).sub(threshold).sub(radius.mul(radius).mul(lift.mul(-0.48).add(1.72)));
 }
 
 export function march(eye: Vec3, delta: Vec3, cheap = false) {
-  const steps = cheap ? float(4) : samples;
+  // The reduced pass runs at scene resolution. Shorter strides also
+  // keep the density threshold narrow enough for distinct cloud edges.
+  const steps = cheap ? float(touch ? 7 : 4) : samples;
   return Fn(() => {
     const ray = delta.normalize().toVar();
     const dy = ray.y.abs().max(0.00001).mul(ray.y.lessThan(0).select(-1, 1));
@@ -138,10 +163,10 @@ export function march(eye: Vec3, delta: Vec3, cheap = false) {
         const point = eye.add(ray.mul(start.add(edge).add(width.mul(offset)))).toVar();
         const h = point.y.add(dropAt(point)).sub(base).div(extent).toVar();
         const q = weather(point.xz).toVar();
-        const fine = cheap ? float(0) : lobes(vec3(q.x, h.mul(0.32).sub(clock.mul(0.0032)), q.y).mul(3.4)).mul(mix(0.2, 0.02, wide));
+        const fine = cheap ? float(0) : lobes(vec3(q.x, h.mul(0.32).sub(folds.mul(0.0032)), q.y).mul(3.4)).mul(mix(0.2, 0.02, wide));
         const p0 = vec2(q.x.mul(stretch), q.y);
         const broad = noiseAt(p0, 0).toVar();
-        const column = broad.add(noiseAt(turn(p0).add(clock.mul(0.009)), 0).mul(0.54)).toVar();
+        const column = broad.add(noiseAt(turn(p0).add(folds.mul(0.009)), 0).mul(0.54)).toVar();
         If(wisps.greaterThan(0), () => {
           // Broad water mip follows bends. Offset it to favour one bank
           // while leaving the channel dark beneath a thinner veil.
@@ -170,8 +195,8 @@ export function march(eye: Vec3, delta: Vec3, cheap = false) {
         If(alpha.greaterThan(0.987).or(edge.greaterThanEqual(path)), () => { Break(); });
       });
       const rim = mix(vec3(2.87, 2.92, 3.02), mix(vec3(1.68, 0.77, 0.56), vec3(0.83, 0.68, 0.44), wisps), EVENING);
-      const belly = mix(mix(vec3(0.23, 0.32, 0.48), vec3(0.70, 0.39, 0.30), sunset), mix(vec3(0.53, 0.57, 0.64), vec3(0.15, 0.19, 0.26), wisps), mist);
-      const silver = ray.dot(solar).max(0).pow(14).mul(alpha.oneMinus()).mul(mix(1.55, 0.56, wisps));
+      const belly = mix(mix(vec3(0.23, 0.32, 0.48), vec3(0.48, 0.31, 0.31), sunset), mix(vec3(0.53, 0.57, 0.64), vec3(0.15, 0.19, 0.26), wisps), mist);
+      const silver = ray.dot(solar).max(0).pow(14).mul(alpha.oneMinus()).mul(mix(1.55, 0.56, wisps)).mul(sunset.mul(-0.33).add(1));
       const colour = belly.mul(alpha).add(rim.sub(belly).mul(light)).add(rim.mul(silver.mul(alpha)));
       const lunar = light.mul(ray.dot(moon).max(0).pow(12)).mul(0.08);
       const night = mix(vec3(0.009, 0.015, 0.032), vec3(0.038, 0.051, 0.078), mist).mul(alpha).add(lunar);

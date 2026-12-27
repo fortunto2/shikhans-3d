@@ -2,6 +2,7 @@
 // the view ray meets the relief itself, the holes and edges shade each other from the sun, and lichen grows over it by its own map.
 // Nothing of it is a picture: the forge (../forge) makes the tiles on the card from the world's seed as the page starts.
 // The tiles are laid on the side the ground faces, along its real slope: nothing stretches on a steep rib.
+import { barren } from '../lake/chalk.ts';
 import * as THREE from 'three/webgpu';
 import { Break, If, Loop, abs, float, fract, int, log2, max, min, mix, normalize, positionWorld, select, smoothstep, sqrt, texture, uniform, vec2, vec3, cameraPosition, vec4 } from 'three/tsl';
 import type { Float, Vec2, Vec3, Vec4 } from '../types.ts';
@@ -11,8 +12,10 @@ import { lightDirection } from '../sky/hours.ts';
 import { KINDS, LAYERS, forge } from '../forge/forge.ts';
 import { gpuBackend, gpuTexture } from '../nanite-lib/three-gaps.ts';
 import { SEED } from '../seed.ts';
+import { touch } from '../crew.ts';
 
-const params = new URLSearchParams(location.search), PHONE = matchMedia('(pointer: coarse)').matches;
+const params = new URLSearchParams(location.search), PHONE = touch;
+const pale = params.get('scree') !== '0';
 const small = PHONE || ((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 8) < 8;
 const SIZE = Number(params.get('closesize') ?? (small ? 1024 : 2048));
 /** m: past this the hill's own tiles carry the rock alone. */
@@ -81,7 +84,7 @@ export function layClose(o: Close, w: Vec3, dx: Vec3, dy: Vec3, n: Vec3, chips: 
   const foot = footprint().toVar(), flat = smoothstep(CLOSE * 0.7, CLOSE * 0.25, dist).toVar();
   // Long-term exposure depends on aspect, never the time of day.
   const habitat = noiseAt(w.xz.mul(0.85).add(w.y.mul(0.46)), 0).mul(0.32)
-    .sub(n.z.mul(0.51)).add(n.y.mul(0.21)).add(footWet).sub(0.34).toVar();
+    .sub(n.z.mul(0.51)).add(n.y.mul(0.21)).add(footWet).sub(pale ? .57 : .34).toVar();
   const growth = float(1).sub(chips.mul(0.88)).mul(smoothstep(-0.25, 0.09, habitat)).mul(float(1).sub(smoothstep(9, 18, dist))).toVar();
   const white = smoothstep(-0.57, -0.02, habitat.add(0.16)).mul(float(1).sub(smoothstep(5, 11, dist))).toVar();
   const level = smoothstep(0.72, 0.97, n.y).toVar();
@@ -210,7 +213,7 @@ export function growLichen(o: Close, colour: Vec3, w: Vec3, n: Vec3, share: Floa
   const m = o.garden;
   const grain = m.w.mul(1.5).add(0.25).toVar();
   const a = noiseAt(w.xz.mul(0.37).add(w.y.mul(0.2)), 0).toVar(), b = noiseAt(w.xz.mul(1.15).add(vec2(5, 11)), 0).toVar(), shaded = n.z.negate().mul(0.6).add(a.mul(0.5)).toVar();
-  const on = share.mul(o.on).mul(float(1).sub(smoothstep(CLOSE * 0.6, CLOSE, dist))).toVar();
+  const on = share.mul(o.on).mul(barren(w.xz).oneMinus()).mul(float(1).sub(smoothstep(CLOSE * 0.6, CLOSE, dist))).toVar();
   // (whole faces are bare, others overgrown)
   const grown = smoothstep(-0.15, 0.22, a.add(b.mul(0.35))).toVar();
   const crust = m.x.mul(smoothstep(-0.45, 0.1, a.add(b.mul(0.4)))).mul(on), film = smoothstep(0.63, 0.92, m.z).mul(smoothstep(-0.35, 0.35, shaded.sub(b.mul(0.3)))).mul(on).mul(0.8), old = smoothstep(0.38, 0.85, m.y.sub(a.mul(0.45)).add(0.12)), orange = smoothstep(0.17, 0.42, m.y).mul(grown).mul(on);

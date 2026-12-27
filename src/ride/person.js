@@ -1,4 +1,6 @@
-export function personParts(T,env,phone){
+import {fit} from './skin.ts'
+import {SEED} from '../seed.ts'
+export function personParts(T,env,phone,suit='hiker',salt=0){
   const {sin,cos,PI,abs,max,min,sqrt}=Math, tau=2*PI
   const V=(...a)=>new T.Vector3(...a), mix=(a,b,u)=>a+(b-a)*u
   function ease(x){x=max(0,min(1,x));return x*x*(3-2*x)}
@@ -62,6 +64,7 @@ export function personParts(T,env,phone){
     return function deform(){
       for(let j=0;j<ranges.length;j++){
         const {b,start}=ranges[j],end=ranges[j+1]?.start??src.length
+        if(ranges[j].skin){ranges[j].skin(src,norm,p.array,n.array);continue}
         b.updateMatrix()
         const e=b.matrix.elements,h=1/(b.scale.y*b.scale.y)
         for(let i=start;i<end;i+=3){
@@ -91,47 +94,22 @@ export function personParts(T,env,phone){
     out.lerpVectors(a,b,.5).addScaledVector(pole,sqrt(max(0,len*len-d*d)))
   }
 
-  function build(back,hat,shoes,grip,show=(_visible)=>{}){
+  function build(back,hat,shoes,_grip,show=(_visible)=>{}){
     const torso=bone()
-    torso.scale.y=1.08
-    loft([[-.075,.144,.092],[.05,.16,.109],[.123,.146,.1]],shorts,22,.8)
-    loft([[.066,.154,.111],[.09,.175,.123],[.113,.152,.105],[.14,.167,.114],[.17,.148,.103],[.315,.171,.115],[.44,.214,.111],[.496,.182,.093],[.54,.076,.071]],shirt,28,.9,
-      (p,a,j)=>{p.y+=.012*sin(3*a+j)+.006*cos(6*a);p.z+=.004*sin(11*a+j)})
     back()
-    oval(skin,0,.542,0,.067,.106,.069)
     const head=bone()
-    loft([[-.117,.037,.043,0,-.049],[-.098,.064,.071,0,-.028],[-.05,.082,.093,0,-.011],[.012,.087,.101],[.075,.083,.096],[.113,.046,.065]],light,24,.82)
-    oval(hair,0,.035,.039,.089,.074,.073,20)
-    oval(hair,0,-.018,.063,.079,.059,.043,16)
-    for(const s of sides){
-      oval(skin,s*.087,-.023,0,.014,.031,.018)
-      oval(hair,s*.082,.005,-.036,.01,.04,.022)
-      oval(hair,s*.036,-.009,-.099,.014,.0035,.004)
-      rod(hair,[s*.019,.006,-.102],[s*.055,.009,-.093],.004)
-    }
-    loft([[-.056,.014,.009,0,-.105],[-.046,.015,.017,0,-.11],[.004,.008,.008,0,-.095]],skin)
-    oval(0x844535,0,-.075,-.099,.021,.003,.004)
     hat()
     const limbs=sides.map(s=>{
       show(true)
-      const thigh=bone()
-      loft([[-.045,.085,.095],[.055,.092,.103],[.22,.079,.087],[.29,.08,.081],[.298,.077,.079]],shorts,16,.82)
-      loft([[.264,.082,.084],[.277,.082,.084]],0x415263)
-      loft([[.268,.067,.073],[.36,.054,.061],[.436,.052,.059,0,.007],[.478,.031,.032]],light)
-      const shin=bone()
-      loft([[-.044,.029,.034],[0,.052,.057],[.065,.048,.05],[.143,.057,.063,0,-.014],[.2,.052,.053,0,-.014],[.335,.032,.035],[.401,.033,.043],[.439,.026,.033]],skin,18)
-      const foot=shoes(s)
+      const thigh=bone(),shin=bone(),foot=shoes(s)
       show(false)
-      const sleeve=bone()
-      loft([[-.065,.025,.032],[-.038,.065,.068],[.015,.077,.078],[.084,.071,.072],[.181,.059,.063],[.228,.054,.055],[.25,.058,.062],[.275,.051,.053],[.307,.054,.056],[.347,.032,.034]],shirt,16,1,
-        (p,a,j)=>{p.y+=.008*cos(a*3+j);p.x+=.003*sin(5*a+j)})
-      const fore=bone()
-      show(true)
-      const hand=grip(s)
-      show(false)
+      const sleeve=bone(),fore=bone(),hand=bone()
       return {s,thigh,shin,foot,sleeve,fore,hand,hip:V(),knee:V(),shoulder:V(),elbow:V()}
     })
-    return {torso,head,limbs}
+    const rig={torso,head,limbs}, start=pos.length
+    const skin=fit(rig,suit,phone,salt,SEED,pos,col,idx,show)
+    parts.push({start,skin})
+    return rig
   }
   return {group,cloth,V,mix,ease,white,teal,pad,ink,orange,skin,light,hair,shirt,shorts,sides,bone,loft,oval,rod,batch,segment,joint,dir,up,build,get pos(){return pos},get col(){return col},get idx(){return idx}}
 }

@@ -30,11 +30,11 @@ export { impMinPx } from './gpu/billboards.ts';
 export { defaultLook, type NaniteLook, type MotionInput } from './gpu/look.ts';
 export type { NaniteType, NaniteInstances, NaniteTextures, NaniteUniforms, NaniteStats, Shading, View, CullSet, Counters, U } from './gpu/types.ts';
 export {
-  PHASE2_LAYER, SHADOW_TAU_MUL, MIN_PX, FADE_HI, MAX_TRIS, LIST_CAP, SW_CAP, ARGS, STATS, ITEM_COUNT, RETEST, SW, IMP_ARGS, SPLAT,
+  PHASE2_LAYER, SHADOW_TAU_MUL, MIN_PX, FADE_HI, MAX_TRIS, LIST_CAP, SW_CAP, SOFTWARE, ARGS, STATS, ITEM_COUNT, RETEST, SW, IMP_ARGS, SPLAT,
   minU, minI, maxI, rotY,
 } from './gpu/constants.ts';
 export {
-  makeLeafAlpha, makeLeafAlphaLod, a2cDither, dither, ditherAt, ditherAlt, ditherShift, mipBias, footprint, switchPx, typeId,
+  makeLeafAlpha, makeLeafAlphaLod, a2cDither, dither, ditherAt, ditherAlt, ditherShift, leafSight, mipBias, footprint, switchPx, typeId,
   TYPE_IDS, LEAF_DITHER, LEAF_COV,
 } from './gpu/shading.ts';
 export { GROW, GROW_SHADOW, IMP_DITHER, IMP_COV, DROP, DROP_FADE, type ImpostorGains } from './gpu/billboards.ts';

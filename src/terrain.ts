@@ -1,3 +1,9 @@
+import {active as dated} from './years/index.ts';
+import {centre} from './survey.ts';
+import { riding } from './fields/tracks.ts';
+import { rolls } from './fields/bales.ts';
+import { fieldAt, fieldsReady } from './fields/atlas.ts';
+import { harvest } from './fields/paint.ts';
 import { sampling } from './valley-flight.ts';
 import { advanceLand } from './land-window.ts';
 import { streamAt, fine, weight } from './terrain-stream.ts';
@@ -10,18 +16,19 @@ import * as THREE from 'three/webgpu';
 import { Fn, If, attribute, cameraViewMatrix, clamp, float, floor, mix, positionLocal, positionWorld, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from './types.ts';
 import { curve, dropAtCPU, viewerPos } from './planet.ts';
-import { countryShare, countryMask, pastStrip, groundReady, groundNode, heightNode, normalNode, pictureNode, steepness } from './ground-map.ts';
+import { uploadYears, countryShare, countryMask, pastStrip, groundReady, groundNode, heightNode, normalNode, pictureNode, steepness } from './ground-map.ts';
 import { stoneReady } from './ground/stone.ts';
 import { CELL, ledge, ledgeShare } from './ground/ledges.ts';
 import { heightAt, wideShare } from './valley.ts';
 import { season } from './autumn.ts';
 import { bloomTint } from './bloom.ts';
 import { noiseAt } from './noise-map.ts';
+import { touch } from './crew.ts';
 
 export { fbm } from './noise.ts';
 export { heightAt } from './valley.ts';
 
-const params = new URLSearchParams(location.search), phone = matchMedia('(pointer: coarse)').matches || params.get('touch') === '1';
+const params = new URLSearchParams(location.search), phone = touch;
 const probe = params.has('harness') && params.has('valleyFlight');
 const CELLS = Number(params.get('cells') ?? (phone ? 32 : 64)); // a patch's cells a side
 const SMALL = CELL * CELLS; // m: the smallest patch
@@ -33,7 +40,7 @@ const MAX = 1600; // patches a frame
 export const plainGround = { on: params.get('plainground') === '1' };
 
 /** The meadow's colour at world xz `p`: the summer picture, with what it is too coarse to show. `slope`: rise over run. */
-export function meadowColourAt(p: Vec2, slope: Float, level?: number): Vec3 {
+export function meadowColourAt(p: Vec2, slope: Float, level?: number, field = fieldAt(p)): Vec3 {
   // (the picture is darker than the sunlit grass that stands on it; a dark picture gains more)
   const sample = pictureNode(p, level), raw = sample.rgb, pic = raw.mul(2.1).div(raw.dot(vec3(0.3, 0.59, 0.11)).mul(2.4).add(0.72));
   const n0 = noiseAt(p.mul(0.013), level).mul(0.5), n1 = noiseAt(p.mul(0.05), level).mul(0.5), n2 = noiseAt(p.mul(0.6), level).mul(0.5);
@@ -49,7 +56,7 @@ export function meadowColourAt(p: Vec2, slope: Float, level?: number): Vec3 {
   const summer = smoothstep(0.26, 0.61, sunPath.y);
   const lit = grass.mul(mix(vec3(1), vec3(0.59, 0.70, 0.68), summer)).mul(float(1).add(n1.mul(0.22)).add(n2.mul(0.2)));
   // (and the flowers, where they are too far off to be drawn one by one: src/flowers.ts)
-  const bloom = bloomTint(p, level), seen = smoothstep(45, 130, p.sub(viewerPos.xz).length()).mul(bloom.a).mul(0.16);
+  const bloom = bloomTint(p, n2, level), seen = smoothstep(45, 130, p.sub(viewerPos.xz).length()).mul(bloom.a).mul(0.16);
   const flowery = mix(lit, bloom.rgb.mul(0.62), seen.mul(float(1).sub(smoothstep(0.5, 0.9, slope))));
   const meadow = mix(flowery, vec3(0.30, 0.25, 0.18).mul(n2.mul(0.5).add(0.9)), smoothstep(0.85, 1.5, slope.add(n2.mul(0.5))).mul(0.5));
   const fields = raw.mul(float(1).add(n1.mul(0.28)).add(n2.mul(0.18)));
@@ -57,7 +64,7 @@ export function meadowColourAt(p: Vec2, slope: Float, level?: number): Vec3 {
   const rim = sample.a.mul(sample.a.oneMinus()).mul(2.6);
   const crowns = fields.mul(float(1.33).add(n1.mul(1.08)).add(n2.mul(1.3)));
   const stand = mix(fields, crowns, sample.a).add(vec3(.095,.112,.034).mul(rim));
-  return mix(meadow, stand, countryShare(p));
+  return mix(harvest(field, meadow, slope, n0, n2, level === undefined), stand, countryShare(p));
 }
 export const meadowColour = (slope: Float = steepness(normalNode(positionWorld.xz))): Vec3 => meadowColourAt(positionWorld.xz, slope);
 
@@ -120,7 +127,9 @@ function terrainMaterial(): THREE.MeshStandardNodeMaterial {
 // Keep coarse boxes across a fine-survey handover. Expiring every box
 // together forced a frame to probe tens of thousands of heights at once.
 let boxes = new Map<number, [number, number]>(), older = new Map<number, [number, number]>();
+const pit=centre('shakhtau');
 function range(x: number, z: number, s: number, key: number): [number, number] {
+  if(dated && x<=pit.x+1600 && x+s>=pit.x-1600 && z<=pit.z+1600 && z+s>=pit.z-1600)return [-40,400];
   const f = fine.value;
   if (s < 512 && x <= f.x + f.z && x + s >= f.x - f.z && z <= f.y + f.z && z + s >= f.y - f.z) {
     // During a fade the range changes every frame. Never cache a partial
@@ -146,7 +155,7 @@ function range(x: number, z: number, s: number, key: number): [number, number] {
 }
 
 export async function createTerrain(_size: number): Promise<THREE.Group> {
-  await Promise.all([groundReady, stoneReady]);
+  await Promise.all([groundReady, stoneReady, fieldsReady]);
   const group = new THREE.Group(), geo = patch(), attr = geo.getAttribute('tile') as THREE.InstancedBufferAttribute, list = attr.array as Float32Array;
   const mesh = (name: string): THREE.Mesh => {
     const m = new THREE.Mesh(geo, terrainMaterial());
@@ -158,6 +167,8 @@ export async function createTerrain(_size: number): Promise<THREE.Group> {
   const near = mesh('terrain'), high = mesh('terrain-high');
   high.visible = false;
   group.add(near, high);
+  riding();
+  rolls(group);
   group.userData.materials = [near.material, high.material];
   const frustum = new THREE.Frustum(), vp = new THREE.Matrix4(), box = new THREE.Box3();
   let n = 0;
@@ -182,6 +193,7 @@ export async function createTerrain(_size: number): Promise<THREE.Group> {
     const start = probe ? performance.now() : 0;
     advanceLand(viewerPos.value.z);
     streamAt(viewerPos.value.z);
+    uploadYears?.();
     if (probe) sampling.land += performance.now() - start;
     n = found.length = 0;
     camera.updateMatrixWorld();

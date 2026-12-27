@@ -16,10 +16,10 @@ export async function demoPeople(world: T.Scene, camera: T.PerspectiveCamera, h:
   }
   const x = 1460, z = 1110;
   const woman = people.add('woman', x - .46, z, .16), man = people.add('man', x + .46, z, -.18);
-  const dye = () => [0xebbc81, 0x91b6bc, 0xf7d5b0, 0x99ceb1, 0xcba2b9, 0xfffffd][Math.floor(random() * 6)];
+  const dye = () => [0xffd8ae, 0xb2cfe6, 0xffecd6, 0xb6cebc, 0xd4a6ba, 0xfffffd][Math.floor(random() * 6)];
   const cast = Array.from({ length: 40 }, (_, i) => {
     const p = people.add(
-      looks[i % 7],
+      looks[i === 15 ? 4 : i % 7],
       x + (i - 19.5) * 1.08 + .22 * (random() - .5),
       z - 5 - random() * 1.45,
       1.87 * (random() - .5),
@@ -61,7 +61,7 @@ export async function demoPeople(world: T.Scene, camera: T.PerspectiveCamera, h:
   }
   const mount = horse(scene, rider);
   cast[18].act('carry');
-  const props = accessories(scene, cast[16], cast[18]);
+  const props = accessories(scene, cast[16], cast[18], params.has('peoplehands') || params.has('fire'));
   cast[16].act('staff');
   cast[13].act('lie');
   cast[21].act('hands', cast[22]);
@@ -85,6 +85,17 @@ export async function demoPeople(world: T.Scene, camera: T.PerspectiveCamera, h:
       p.act('embrace', p === woman ? man : woman);
     }
   }
+  const hands = params.has('peoplehands');
+  if (hands) {
+    for (const [i, p] of [woman, man, cast[16]].entries()) {
+      p.x = x + [-.41, .41, 2][i];
+      p.z = z;
+      p.yaw = p.facing = 0;
+      p.feet = [p.foot(-1), p.foot(1)];
+    }
+    woman.act('hands', man);
+    man.act('hands', woman);
+  }
   const pass = params.has('pass');
   if (pass) {
     woman.x = x - 3.4;
@@ -103,7 +114,7 @@ export async function demoPeople(world: T.Scene, camera: T.PerspectiveCamera, h:
     if (!visible) return;
     t += dt;
     const next = Math.floor(t / 5) % 6;
-    if (!pass && !saddle && !pair && !fire && !params.has('peoplepair') && stage !== next) {
+    if (!hands && !pass && !saddle && !pair && !fire && !params.has('peoplepair') && stage !== next) {
       stage = next;
       if (stage === 0) {
         woman.act('stand');
@@ -145,8 +156,9 @@ export async function demoPeople(world: T.Scene, camera: T.PerspectiveCamera, h:
     const elapsed = saddle ? Math.max(0, Math.min(Math.PI * 8, t - 1.5)) : t;
     const circuit = elapsed / 4;
     circuitPose(rider, saddle, x, z, circuit, t);
-    mount(elapsed);
+    rider.gait = elapsed * 1.52;
     people.update(dt, camera);
+    mount(elapsed);
     props();
     fire?.(t);
   };
