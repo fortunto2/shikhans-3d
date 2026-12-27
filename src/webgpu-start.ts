@@ -168,6 +168,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const sceneRT = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthBuffer: true, count: 2 });
   sceneRT.textures[0].name = 'output';
   sceneRT.textures[1].name = 'wind';
+  sceneRT.textures[1].format = THREE.RGFormat;
   const sceneMRT = mrt({ output: colourOutput, wind: vec4(0) }); // (still everywhere but the trees)
   sceneMRT.setClearColor('wind', 0x000000, 0);
   sceneRT.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
@@ -176,6 +177,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const compileRT = new THREE.RenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthBuffer: true, count: 2 });
   compileRT.textures[0].name = 'output';
   compileRT.textures[1].name = 'wind';
+  compileRT.textures[1].format = THREE.RGFormat;
   compileRT.depthTexture = new THREE.DepthTexture(1, 1, THREE.FloatType);
   const pre = new Precompile(renderer, scene, camera, compileRT, sceneMRT, params.get('precompile') !== '0');
 

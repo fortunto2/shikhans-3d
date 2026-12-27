@@ -170,7 +170,7 @@ export class TAA {
     this.displayNode = t.div(t.oneMinus());
     // (?taadebug=1: shows the trees' wind motion instead, x red / y green, x200)
     if (params.get('taadebug') === '2') this.displayNode = this.outputTex.rgb;
-    if (params.get('taadebug') === '1' && sceneRT.textures[1]) this.displayNode = abs(textureLoad(sceneRT.textures[1], ivec2(screenUV.mul(this.u.renderSize))).xyz).mul(200);
+    if (params.get('taadebug') === '1' && sceneRT.textures[1]) this.displayNode = vec3(abs(textureLoad(sceneRT.textures[1], ivec2(screenUV.mul(this.u.renderSize))).xy).mul(200), 0);
   }
 
   _resolveNode(sceneRT: THREE.RenderTarget, samples: number) {

@@ -370,7 +370,7 @@ export function createAutoQuality(
     // after two steps and left it at 6 fps with tau 1.69); without timestamp queries it's the only signal (vs 60 fps)
     auto.frameMs = auto.frameMs ? auto.frameMs * 0.95 + dt * 50 : dt * 1000;
     const timed = gpuBackend(renderer).trackTimestamp;
-    if (auto.on && (!timed || auto.frameMs > 50)) step(auto.frameMs / (zoomState ? ZOOM_FLOOR : timed ? 50 : 16.7), false);
+    if (auto.on && (!timed || auto.frameMs > 50)) step(auto.frameMs / (zoomState ? ZOOM_FLOOR : timed ? 50 : Math.max(16.7, frameOf(auto))), false);
     if (!timed) return;
     trimPaces(now);
     paces.push([now, dt * 1000]);
