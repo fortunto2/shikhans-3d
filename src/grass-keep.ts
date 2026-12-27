@@ -26,7 +26,7 @@ import { minU } from './nanite-lib/index.ts';
 import { curve, detailPos } from './planet.ts';
 import { noiseAt } from './noise-map.ts';
 import { standAt } from './meadow/stands.ts';
-import { vetchAt } from './bloom.ts';
+import { colonyAt } from './bloom.ts';
 import { channel } from './river/map.ts';
 import { canopyNode, groundNode, reliefNode, normalNode, steepness } from './ground-map.ts';
 import { fallenAt, season } from './autumn.ts';
@@ -240,7 +240,7 @@ export function bladeOf(ctx: KeepContext, r: KeepRing, inp: RingInputs, { ci, rn
   const vergeHeight = select(road.gravel.and(road.r.lessThan(.65)), float(.18), select(road.track.and(road.r.lessThan(.65)), float(.35), mix(.48, 1, smoothstep(.12, .85, gap))));
   const ditch = road.asphalt.and(road.side.greaterThan(0));
   const lushBank = select(ditch, float(1).add(float(1).sub(smoothstep(.65, 1.7, gap)).mul(.32)), float(1));
-  let height = crop.height(rush.stalk(vergeHeight.mul(lushBank).mul(mix(0.42, 0.83, rnd(3)).mul(smoothstep(.16, .48, cv.r).mul(-.56).add(1))).mul(stones.mul(0.32).add(1).mul(float(1).sub(pocket.mul(0.19)))).mul(mix(0.94, 0.61, vetchAt(xz, 0).mul(float(1).sub(smoothstep(0.1, 0.35, cv.r))))).mul(mix(0.88, 1.16, lush)).mul(mix(0.76, 1.17, cellHash(tuft.cell, 41))).mul(mix(1, stand.height, meadow)).mul(grown), rnd(3), grown), grown, rnd(3));
+  let height = crop.height(rush.stalk(vergeHeight.mul(lushBank).mul(mix(0.42, 0.83, rnd(3)).mul(smoothstep(.16, .48, cv.r).mul(-.56).add(1))).mul(stones.mul(0.32).add(1).mul(float(1).sub(pocket.mul(0.19)))).mul(mix(0.94, 0.54, colonyAt(xz, 0).mul(float(1).sub(smoothstep(0.1, 0.35, cv.r))))).mul(mix(0.88, 1.16, lush)).mul(mix(0.76, 1.17, cellHash(tuft.cell, 41))).mul(mix(1, stand.height, meadow)).mul(grown), rnd(3), grown), grown, rnd(3));
   if (uncut) height = mix(height.min(mix(.14, .26, rnd(16))), height, uncut);
   const envelope = float(cell * (TOUCH ? 0.4 : 0.5)).mul(m).mul(sqrt(grown)).div(share.pow(THIN_WIDEN)).min(height.mul(mix(TOUCH ? 0.2 : 0.12, TOUCH ? 0.16 : 0.085, smoothstep(5, 18, d)))); // (a blade is never a stake: at a fifth of its height a slope ten metres off stood in triangles, Rustam, 26 Dec 2026; between them the ground wears the grass's colour)
   const reed = stand.tall.mul(meadow).max(rush.reed);

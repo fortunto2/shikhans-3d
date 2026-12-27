@@ -47,11 +47,13 @@ export function loadStone(renderer: THREE.WebGPURenderer, seed: number): void {
 const rockRaw = (g: Vec4, slope: Float, n1: Float, n2: Float): Float => g.y.add(smoothstep(0.95, 1.5, slope).mul(g.y.min(0.24))).add(n1.mul(0.44)).add(n2.mul(0.31));
 const looseRaw = (g: Vec4, n1: Float, n2: Float): Float => g.w.add(n1.mul(0.4)).add(n2.mul(0.2));
 /** What of the ground at `p` grass can root in (compute: no derivatives): bare rock stays clear, isolated damp pockets hold soil. */
-export function rootable(p: Vec2, g: Vec4, slope: Float): Float {
+export function rootable(p: Vec2, g: Vec4, slope: Float, scree?: Float): Float {
   const n1 = noiseAt(p.mul(0.21), 0).mul(0.5).toVar(), n2 = noiseAt(p.mul(1.3), 0).mul(0.5).toVar();
   const turf = float(1).sub(smoothstep(0.28, 0.33, looseRaw(g, n1, n2)));
   const pocket = smoothstep(.16, .34, n1.sub(n2)).mul(smoothstep(.26, .48, g.w)).mul(.62);
-  return float(1).sub(smoothstep(0.36, 0.44, rockRaw(g, slope, n1, n2))).mul(turf.max(pocket));
+  // Flower pockets can survive loose chips, never the bare rock test.
+  const soil = turf.max(pocket);
+  return float(1).sub(smoothstep(0.36, 0.44, rockRaw(g, slope, n1, n2))).mul(scree ? soil.max(scree) : soil);
 }
 
 const raw = (layer: number, uv: Vec2, u: Vec2, v: Vec2): Vec3 => texture(tiles, uv).depth(int(layer)).grad(u, v).rgb;

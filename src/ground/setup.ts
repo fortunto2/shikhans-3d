@@ -19,7 +19,7 @@ type StandardMesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardNodeMater
  * `radius`: the forest's (the cover map's extent); `receivedShadow(far)`: the shadow node fading to `far` past the
  * shadow map (lighting.ts makeFadeShadow). Returns the (empty) cover and litter maps and the ground's far shading.
  */
-export function setupGround(terrain: THREE.Group, floorMaps: FloorMaps, radius: number, receivedShadow: (far: Float) => () => THREE.Node, sky: Sky) {
+export function setupGround(terrain: THREE.Group, floorMaps: FloorMaps, radius: number, receivedShadow: (far: Float) => () => THREE.Node, sky: Sky, textureLimit: number) {
   const cover: CoverMap = createCoverMap(radius);
   // darkened by how much canopy stands over it
   const groundShade = uniform(Number(new URLSearchParams(location.search).get('groundshade') ?? 0.82));
@@ -31,8 +31,10 @@ export function setupGround(terrain: THREE.Group, floorMaps: FloorMaps, radius: 
   terrain.add(litter.debris, river(sky));
   const near = terrain.getObjectByName('terrain') as StandardMesh, high = terrain.getObjectByName('terrain-high') as StandardMesh;
   const floor = near.material;
-  applyFloor(floor, floorMaps, coverMap, litter, sky);
+  floor.name = 'floor'; high.material.name = 'terrain';
+  if (textureLimit >= 22) applyFloor(floor, floorMaps, coverMap, litter, sky);
+  else applyFarFloor(floor, coverMap, sky);
   applyFarFloor(high.material, coverMap, sky); // (from high up)
   near.material = high.material; // (until the floor is compiled)
-  return { cover, coverMap, litter, groundFar, near, floor };
+  return { cover, coverMap, litter, groundFar, near, floor, simple: high.material };
 }

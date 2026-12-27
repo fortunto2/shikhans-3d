@@ -5,12 +5,12 @@ import { bakeHorizons } from './sky/horizon-bake.ts';
 // and the rest from a mip-mapped picture.
 import { grab } from './grab.ts';
 import { HILLS, type HillKey } from './hill.ts';
-import { HALF, relief, valleyReady, unpack, supplyValley } from './valley.ts';
+import { WIDE, HALF, relief, valleyReady, unpack, supplyValley } from './valley.ts';
 
 /** The caller also sends its current direction. Fine shade always uses the reference. */
-export interface BakeJob { n: number; step: number; dz: number; x: number; z: number; sun: [number, number, number] }
+export interface BakeJob { returnStrip?: boolean; n: number; step: number; dz: number; x: number; z: number; sun: [number, number, number] }
 /** `normal`: x, y, z packed to bytes, and how deep the point lies in the relief's shadow (SHADE_DEPTH metres = 255). */
-export interface Baked { h: Float32Array<ArrayBuffer>; normal: Uint8Array<ArrayBuffer> }
+export interface Baked { strip?: Uint16Array; h: Float32Array<ArrayBuffer>; normal: Uint8Array<ArrayBuffer> }
 const SHADE_DEPTH = 6;
 
 /** The height the shadow reaches over every point: carried from the sun's side across the square, one line after another. */
@@ -82,7 +82,11 @@ const run = async (e: MessageEvent<FineJob | BakeJob | { n: number; spans: numbe
     return;
   }
   const { h, normal } = bake(e.data);
-  (self as unknown as Worker).postMessage({ h, normal } satisfies Baked, [h.buffer, normal.buffer]);
+  // This one-shot worker is finished with its survey. Pass ownership on.
+  const strip = e.data.returnStrip ? WIDE.h : undefined;
+  const buffers: Transferable[] = [h.buffer, normal.buffer];
+  if (strip) buffers.push(strip.buffer as ArrayBuffer);
+  (self as unknown as Worker).postMessage({ h, normal, strip } satisfies Baked, buffers);
 };
 
 self.onmessage = e => run(e).catch(error => self.postMessage({ error: String(error) }));

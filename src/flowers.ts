@@ -24,7 +24,7 @@ import { risen, ARGS, BLADE, bladeSeed, isRep, ringInputs, type KeepContext, typ
 import { canopyNode, groundNode, heightNode, normalNode, steepness } from './ground-map.ts';
 import { noiseAt } from './noise-map.ts';
 import { rootable } from './ground/stone.ts';
-import { vetchAt, VETCH, DAISY, bloomAt, hearts, petals, shapes, speciesAt } from './bloom.ts';
+import { standAt, colonyAt, VETCH, DAISY, bloomAt, hearts, petals, shapes } from './bloom.ts';
 import { floatAsUint, packHalf, uintAsFloat, unpackHalf } from './three-gaps.ts';
 import type { Float, Vec2, Vec3, Vec4 } from './types.ts';
 import type { ForestUniforms } from './forest/look.ts';
@@ -36,7 +36,7 @@ export const FLOWER_RINGS = [
   { cell: 0.4, radius: 82, florets: 2, level: 1, thins: false },
 ];
 /** The share of the cells that hold a plant where the flowers stand thickest (25 cells a square metre); as many again are herbs with leaves only, close by. */
-const THICK = Number(new URLSearchParams(location.search).get('flowers') ?? 0.94);
+const THICK = Number(new URLSearchParams(location.search).get('flowers') ?? 0.48);
 // The close mesh has four-card forks, leaves and a cutout atlas.
 // Touch uses three forks instead of four.
 export const detailedHead = (count: number) => count >= 12;
@@ -51,14 +51,14 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
   const ctr = ctx.counters.atomic.element(r.k * ARGS + 1);
   const pass = Fn(() => {
     If(instanceIndex.lessThan(inp.count), () => {
-      const { ci, rnd, at, share } = bladeSeed(r, inp, instanceIndex);
+      const { ci, leaf, rnd, at, share } = bladeSeed(r, inp, instanceIndex);
       If(rnd(21).lessThan(share.mul(THICK)), () => { // (the rest is settled before any lookup)
         const base = vec3(at.x, heightNode(at).sub(0.02), at.y).toVar(), d = base.sub(detailPos).length().toVar();
         const cv = canopyNode(ctx.cover, at, 0).r, soilMap = groundNode(at, 0, false).toVar(), kind = vec4(soilMap.xy, riverMask(at, soilMap.z), soilMap.w).toVar(), slope = steepness(normalNode(at, 0));
         // (none on the road, in the water and on bare rock; a few between the stones of a scree; hardly any in the wood's shade)
         const stony = smoothstep(0.12, 0.3, kind.w).max(smoothstep(0.55, 0.8, slope)).toVar();
-        let soil = rootable(at, kind, slope).max(stony.mul(0.22).mul(float(1).sub(smoothstep(0.3, 0.5, kind.y)))).mul(float(1).sub(smoothstep(0.3, 0.5, kind.z)))
-          .mul(float(1).sub(trampled(at, rnd(22).sub(0.5)))).mul(smoothstep(.15, .72, verge(at).gap)).mul(float(1).sub(smoothstep(1, 1.5, slope)));
+        let soil = rootable(at, kind, slope, stony.mul(0.22)).mul(smoothstep(.30, .48, kind.y).oneMinus()).mul(float(1).sub(smoothstep(0.22, 0.42, kind.z)))
+          .mul(float(1).sub(trampled(at, rnd(22).sub(0.5)))).mul(smoothstep(.24, .78, verge(at).gap)).mul(float(1).sub(smoothstep(.78, 1.10, slope)));
         const patchEdge = globalThis.window?.pastureAt?.(at).short;
         if (patchEdge) soil = soil.mul(smoothstep(0, 3, patchEdge));
         const shade = smoothstep(0.08, 0.4, cv);
@@ -71,16 +71,14 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
         // Root colonies interrupt an even wash of blooms at walking
         // distance. The same patch controls vigour across all three rings.
         const colony = smoothstep(-0.41, 0.31, damp);
-        const patch = vetchAt(at, 0).toVar(), bloom = bloomAt(at, 0, patch);
-        // Keep sparse places sparse on the finer grid. Spend the extra
-        // plants on the heart of a colony where neighbours overlap.
-        const keep = bloom.mul(room).mul(stays).mul(mix(0.48, 1.18, colony))
-          .mul(mix(0.64, 1.15, smoothstep(0.44, 0.92, bloom)));
+        const patch = colonyAt(at, 0).toVar(), bloom = bloomAt(at, 0, patch);
+        const { plant, density } = standAt(at, leaf, rnd(31), rnd(24), stony, patch, bloom, colony);
+        const keep = density.mul(room).mul(stays).toVar();
         const behind = inp.view.mul(vec4(curve(base), 1)).z.greaterThan(1);
         const herb = rnd(23).greaterThanEqual(keep).toVar(), leafy = detailedHead(r.florets) ? room.mul(0.18).add(carpet) : float(0);
         const floating = r.level ? float(0) : pads(kind.z.min(soilMap.z), damp, noiseAt(at.mul(0.071).add(95), 0), d).mul(stays).mul(pitFloor(at).oneMinus());
         If(rnd(23).lessThan(keep.add(leafy).max(floating)).and(d.lessThan(r.radius)).and(d.greaterThanEqual(r.inner*OVERLAP)).and(behind.not()), () => {
-          const s = speciesAt(at, rnd(24).sub(0.5), stony, patch).toVar(), shape = shapes.element(int(s));
+          const s = plant.floor(), shape = shapes.element(int(s));
           const age = rnd(25), grown = r.thins || !r.level ? float(1) : float(1).sub(smoothstep(r.radius * 0.7, r.radius, d));
           const woodland = rnd(23).greaterThanEqual(keep.add(room.mul(0.18)));
           const seedling = rnd(29).lessThan(0.095);
@@ -88,7 +86,7 @@ export function buildFlowerPass(ctx: KeepContext, r: FlowerRing, cap: number) {
           const height = select(woodland, understory, mix(shape.x, shape.y, rnd(26)).mul(mix(0.84, 1.06, colony)).mul(mix(0.75, 1, smoothstep(0, 0.3, age))));
           // Shrink individual heads as the quality share or ring drops them.
           const chance = share.mul(THICK);
-          const fade = smoothstep(0, 0.16, chance.sub(rnd(21))).mul(smoothstep(0, 0.13, keep.sub(rnd(23))));
+          const fade = smoothstep(0, 0.055, chance.sub(rnd(21))).mul(smoothstep(0, 0.045, keep.sub(rnd(23))));
           const size = select(herb, float(0), fade.mul(m).mul(mix(0.26, 1.16, smoothstep(0.04, 0.34, age))).mul(grown));
           const yaw = rnd(27).mul(6.2832), slot = atomicAdd(ctr, uint(1)).toVar(), bits = floatAsUint;
           If(slot.lessThan(uint(cap)), () => {

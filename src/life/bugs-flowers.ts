@@ -1,3 +1,4 @@
+import { FRUIT } from '../colonies.ts';
 import { addCost, probe } from './bugs-perf.ts';
 import { DataUtils, Vector2, Vector3, type StorageBufferAttribute, type WebGPURenderer } from 'three/webgpu';
 import { SALT } from '../seed.ts';
@@ -80,7 +81,7 @@ export class Flowers {
       const stems: Stem[] = [];
       for (let i=0; i<stats[ring].kept*8; i+=8) {
         if (h[2*i+7] < 0x3800) continue; // half-float size < 0.5, including leafy herbs
-        stems.push(new Stem(f,h,i));
+        const stem = new Stem(f,h,i); if (stem.species !== FRUIT) stems.push(stem);
       }
       this.stems = stems.sort((a,b)=>a.id-b.id);
       if (only('bee')) this.bees = routes(stems,mode==='bee');
@@ -137,7 +138,7 @@ export function visit(route: Route, p: Vector3, q: Vector3, t: number, wind: num
   p.x += .005*Math.sin(angle) + height*(weave*Math.sin(5*time)+dx*.13)+.009*hover*Math.cos(17*time);
   p.z += .005*Math.cos(angle) + height*(weave*Math.cos(4*time)+dz*.145)+.009*hover*Math.sin(13*time);
   // High clumps of crown vetch stand above the terminal fork.
-  const lift = (a: Stem) => a.species===8?.028:a.species===1?.026:a.species===5?.006:.012;
+  const lift = (a: Stem) => a.species===8?.028:a.species===1?.026:.012;
   p.y += (1-u)*lift(a)+u*lift(b) + hover*(.074+.008*Math.sin(16*time)) + height*(butterfly?.46+.105*Math.sin(9*time):.185);
   const crawl = angle+Math.PI;
   const delta = heading+.36*Math.sin(5*time)-crawl;

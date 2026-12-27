@@ -1,5 +1,6 @@
 import * as roads from './road/network.ts';
 import { traceStartup } from './start-trace.ts';
+import { guardPipelines } from './pipeline-guard.ts';
 import { startMarks } from './marks.ts';
 import { shelf, sweep as sweepShelf } from './kept.ts';
 import { sceneDrawn } from './jump.ts';
@@ -121,6 +122,13 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     },
   });
   await renderer.init();
+  const failPipeline = () => {
+    if (demo.error) return;
+    demo.ready = false;
+    void renderer.setAnimationLoop(null);
+    ui.fail(demo.error = 'WebGPU pipeline failed', T.failed);
+  };
+  guardPipelines(gpuBackend(renderer).device, failPipeline, () => nearGround.material = ground.floor = ground.simple);
   const lost = (why: string): void => rescue(why, () => ui.fail(why, T.tooHeavy));
   const watched = watchDevice(gpuBackend(renderer).device, lost);
   allowGpuOnly(renderer);
@@ -188,7 +196,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   terrain.traverse((o) => (o.renderOrder = 1));
   // the ground's shaders compile from here, the slowest (src/ground/setup.ts)
   ui.note(`Terrain horizons ${Math.round(await horizonReady)} ms`);
-  const ground = setupGround(terrain, floorMaps, forestRadius(TREE_COUNT), (far) => asReceivedShadow(makeFadeShadow(far)), lighting.skyColour);
+  const ground = setupGround(terrain, floorMaps, forestRadius(TREE_COUNT), (far) => asReceivedShadow(makeFadeShadow(far)), lighting.skyColour, gpuBackend(renderer).device.limits.maxSampledTexturesPerShaderStage);
   const { cover: density, litter, near: nearGround, floor: floorMat } = ground;
   // the rock that stands out of the hill (src/ground/stones.ts), shown once its shader is compiled
   const stones = createStones((far) => asReceivedShadow(makeFadeShadow(far)), ground.coverMap);
@@ -498,7 +506,9 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   });
   ui.note(`First frame ready (${Math.round(performance.now() - tc)} ms)`);
   finishTrace?.();
+  if (demo.error) return;
   await ui.reveal();
+  if (demo.error) return;
   // (once the first seconds' uploads are through; what walking, the litter and the views still read stays)
   const freeSoon = (last = false): void => { if (freeCopies) setTimeout(() => (demo.freedMB = Number(demo.freedMB ?? 0) + Math.round(freeCopies([instances.packed ?? instances.a, instances.b, HILL.h, WIDE.h, FAR.h, DETAIL.d, COVER.d, ROAD.d, riverMap, roads.index, roads.data], last))), 4000); };
   freeSoon();
@@ -511,7 +521,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   const sown = built.sow();
   setTimeout(() => void sweepShelf().catch(() => {}), 20000);
   const floorIn = Promise.all([floorMaps.ready, built.afterReveal(proxy)]).then(([floor]) => {
-    nearGround.material = floorMat;
+    nearGround.material = ground.floor;
     ui.note(`Forest floor in, ${Math.round(performance.now() - tg)} ms after the first frame (its maps in workers: ${floor.ms.join(' / ')} ms, done ${floor.doneMs} ms in)`);
   });
   // (a phone's memory is at its peak as the page starts: there the loose stones wait until that has gone back)
@@ -535,5 +545,5 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
       while (sweep()) await (demo as Demo).renderFrame();
     } else run = true;
   }
-  demo.ready = true;
+  if (!demo.error) demo.ready = true;
 }

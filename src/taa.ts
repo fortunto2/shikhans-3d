@@ -152,6 +152,7 @@ export class TAA {
     };
     this.historyTex = texture(this.history[0].texture);
     const mat = new THREE.NodeMaterial();
+    mat.name = 'resolve';
     mat.fragmentNode = this._resolveNode(sceneRT, samples);
     mat.toneMapped = false;
     this.quad = new THREE.QuadMesh(mat);

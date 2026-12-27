@@ -92,7 +92,7 @@ export function flowerShare(p: Vec2) {
   const crop = word.bitAnd(255);
   const open = crop.equal(0).or(word.shiftRight(24).lessThan(7))
     .or(world.x.abs().max(world.y.abs()).greaterThanEqual(6400));
-  return select(open,float(1),select(crop.equal(5),float(.09),float(.008)));
+  return select(open,float(1),select(crop.equal(5),float(.42),float(.008)));
 }
 
 export function fieldAt(p: Vec2) {

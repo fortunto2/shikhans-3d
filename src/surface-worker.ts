@@ -1,8 +1,9 @@
+import { plantZones } from './plant-zones.ts';
 import { grab } from './grab.ts';
 
 // The page reuses its compressed road and cover downloads. Decode them
 // here so the UI never has to copy or pack a 4096-square texture.
-interface Job { url: string; root: string; size: number; road: ArrayBuffer; cover: ArrayBuffer }
+interface Job { salt: number; url: string; root: string; size: number; road: ArrayBuffer; cover: ArrayBuffer }
 export interface Surface { atlas: Uint8Array<ArrayBuffer>; near: Uint8Array<ArrayBuffer> }
 const unpack = async (b: ArrayBuffer) => new Uint8Array(await new Response(
   new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
@@ -50,8 +51,16 @@ async function colour(url: string, size: number, road: ArrayBuffer) {
   for (let j = 0, a = 3; j < size; j++) for (let i = 0; i < size; i++, a += 4) rgba[a] = d[(j * 4096 + i) * stride];
   return rgba;
 }
-const bake = async ({ data: { url, root, size, road, cover } }: MessageEvent<Job>) => {
+// Download and decode while the strip terrain worker still uses the survey.
+let receiveStrip: (h: Uint16Array) => void;
+const strip = new Promise<Uint16Array>(resolve => { receiveStrip = resolve; });
+const bake = async ({ url, root, size, road, cover, salt }: Job) => {
   const [atlas, near] = await Promise.all([masks(root, cover), colour(url, size, road)]);
+  plantZones(await strip, atlas, salt);
   (self as unknown as Worker).postMessage({ atlas, near } satisfies Surface, [atlas.buffer, near.buffer]);
 };
-self.onmessage = e => bake(e).catch(error => self.postMessage({ error: String(error) }));
+self.onmessage = ({ data }: MessageEvent<Job | Uint16Array>) => {
+  if (data instanceof Uint16Array) receiveStrip(data);
+  else bake(data).catch(error => self.postMessage({ error: String(error) }));
+};
+self.onmessageerror = () => self.postMessage({ error: 'Cannot decode surface job' });

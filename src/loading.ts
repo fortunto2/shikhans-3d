@@ -85,7 +85,7 @@ export class LoadingScreen {
 
   async reveal(): Promise<void> {
     await this.update(1, 'Enter the forest');
-    document.body.classList.add('is-ready');
+    if (!this.root.classList.contains('has-error')) document.body.classList.add('is-ready');
   }
 
   /** Shows the error panel; `hint` replaces its line under the message, `status` the status line's. */
@@ -93,6 +93,7 @@ export class LoadingScreen {
     this._cancelEstimate();
     const message = error instanceof Error ? error.message : String(error);
     this.root.classList.add('has-error');
+    document.body.classList.remove('is-ready');
     this.status.textContent = status;
     this.progress.textContent = '';
     if (hint) this.errorHint.textContent = hint;

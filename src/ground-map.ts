@@ -1,3 +1,4 @@
+import { SALT } from './seed.ts';
 import { datedGround, moreWood, quarryColour, pastRoad } from './years/pigment.ts';
 import { yearFrame } from './years/index.ts';
 import { yearUploads } from './years/upload.ts';
@@ -43,13 +44,15 @@ const linear = <T extends THREE.Texture>(t: T, wrap: THREE.Wrapping = THREE.Clam
 const normals = linear(new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * SQUARES.length), N, N, SQUARES.length));
 
 /** Bakes the squares, a worker each. */
-export const groundReady: Promise<void> = Promise.all(
+const squaresReady = Promise.all(
   SQUARES.map(({ n, step, dz }, i) => new Promise<void>((resolve, reject) => {
     const w = new Worker(new URL('./terrain-worker.ts', import.meta.url), { type: 'module' });
+    // (no deadline: these wait for downloads, a slow line must not become a failure)
     const fail = (error: unknown) => { w.terminate(); reject(error); };
     w.onmessage = (e: MessageEvent<Baked | { error: string }>) => {
       if ('error' in e.data) return fail(new Error(e.data.error));
       w.terminate();
+      if (e.data.strip) sendStrip(e.data.strip);
       heights[i].image = { data: e.data.h, width: n, height: n };
       (normals.image.data as unknown as Uint8Array).set(e.data.normal, i * N * N * 4);
       release(e.data.normal);
@@ -59,15 +62,9 @@ export const groundReady: Promise<void> = Promise.all(
     w.onerror = e => fail(workerError('terrain-worker', e));
     w.onmessageerror = e => fail(workerError('terrain-worker', e));
     handValley(w, true, i === 0, i !== 0).catch(fail);
-    w.postMessage({ n, step, dz, x: i === 0 ? 0 : -hill.at[0], z: i === 0 ? 0 : (i === 1 ? -10400 : 0) - hill.at[1], sun: [SUN_DIR.x, SUN_DIR.y, SUN_DIR.z] } satisfies BakeJob);
+    w.postMessage({ returnStrip: i === 1, n, step, dz, x: i === 0 ? 0 : -hill.at[0], z: i === 0 ? 0 : (i === 1 ? -10400 : 0) - hill.at[1], sun: [SUN_DIR.x, SUN_DIR.y, SUN_DIR.z] } satisfies BakeJob);
   })),
-).then(async () => {
-  const [, data] = await Promise.all([valleyReady, surface, kind.ready, countryReady]);
-  useCountryStep(SQUARES[2].step);
-  what.image = { data: data.atlas, width: 1282, height: 2962 };
-  near.image = { data: data.near, width: NEAR, height: NEAR };
-  what.needsUpdate = near.needsUpdate = true;
-});
+);
 
 const surveyed = (p: Vec2) => max(float(NORTH - hill.at[1]).sub(p.y), p.y.add(hill.at[1] - SOUTH)).add(HALF);
 const windowEdge = (p: Vec2) => max(surveyed(p), max(abs(p.x), max(extent.x.sub(p.y), p.y.sub(extent.y)).add(HALF)));
@@ -206,17 +203,37 @@ export function pictureNode(p: Vec2, level?: number): Vec4 {
 }
 // One sampler for all three fields. The near ground already uses all sixteen.
 const what = linear(new THREE.DataTexture(null, 1282, 2962));
+// The strip photo shares its low RGB bits with colony slots. Years owns alpha.
+export function colonyKind(p: Vec2, warp: Vec2, own: Float = float(0)): Float {
+  const q = stripPoint(p).div(20).add(vec2(320.5, 840.5));
+  const uv = q.add(warp.mul(.34)).add(vec2(own, own.mul(-1)).mul(.58));
+  const cell = ivec2(clamp(uv, vec2(0), vec2(640, 1680))).add(ivec2(641, 1281));
+  const rgb = textureLoad(what, cell, 0).rgb.mul(255).round().toVar();
+  return rgb.r.mod(2).add(rgb.g.mod(2).mul(2)).add(rgb.b.mod(4).mul(4));
+}
+let sendStrip: (strip: Uint16Array) => void;
 const surface = new Promise<Surface>((resolve, reject) => {
   const worker = new Worker(new URL('./surface-worker.ts', import.meta.url), { type: 'module' });
+  sendStrip = strip => {
+    try { worker.postMessage(strip, [strip.buffer as ArrayBuffer]); }
+    catch (error) { fail(error); }
+  };
   worker.onmessage = ({ data }: MessageEvent<Surface | { error: string }>) => {
     worker.terminate();
-    if ('error' in data) reject(new Error(data.error));
+    if (!data || typeof data !== 'object') reject(new Error('Invalid surface reply'));
+    else if ('error' in data) reject(new Error(data.error));
+    else if (!(data.atlas instanceof Uint8Array) || data.atlas.length !== 1282*2962*4 ||
+             !(data.near instanceof Uint8Array) || data.near.length !== NEAR*NEAR*4)
+      reject(new Error('Invalid surface dimensions'));
     else resolve(data);
   };
-  worker.onerror = e => reject(workerError('surface', e));
+  const fail = (error: unknown) => { worker.terminate(); reject(error); };
+  worker.onerror = e => fail(workerError('surface', e));
+  worker.onmessageerror = e => fail(workerError('surface', e));
   packedSurface().then(([cover, road]) => worker.postMessage({
+    salt: SALT,
     url: new URL(LAND, document.baseURI).href, root: new URL('./valley/', document.baseURI).href, size: NEAR, cover, road,
-  })).catch(reject);
+  })).catch(fail);
 });
 function mid(p: Vec2, offset: number, level?: number): Vec4 {
   const uv = stripPoint(p).div(20).add(vec2(320.5 + offset, 2121.5)).div(vec2(1282, 2962));
@@ -254,6 +271,15 @@ export function paintYear(p:Vec2,slope:Float,dist:Float,colour:Vec3,paved:Float,
   quarryColour(what,p,slope,dist,colour,paved,g,lean,tone);
 }
 const kind = picture('kind.jpg', THREE.NoColorSpace), kinds = kind.texture;
+// Observe the surface timeout even while the terrain worker owes us the strip.
+export const groundReady: Promise<void> = Promise.all([
+  surface, squaresReady, valleyReady, kind.ready, countryReady,
+]).then(([data]) => {
+  useCountryStep(SQUARES[2].step);
+  what.image = { data: data.atlas, width: 1282, height: 2962 };
+  near.image = { data: data.near, width: NEAR, height: NEAR };
+  what.needsUpdate = near.needsUpdate = true;
+});
 /** The hill to the metre: bare rock, scree and blocks, how open to the sky (0: deep in a crack). */
 function hillKind(p: Vec2, level?: number): Vec3 {
   const t = texture(kinds, p.sub(fine.xy).div(fine.z.mul(2).add(fine.w)).add(0.5));

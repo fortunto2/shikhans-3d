@@ -323,7 +323,7 @@ test('16 delayed initial kind blocks readiness and determines replacement size',
   const { supplyValley } = await import('./valley.ts');
   supplyValley('toratau', Array.from({length:7}, () => new ArrayBuffer(8)));
   const { fetch, Worker } = globalThis;
-  let release, size, ready = false;
+  let release, size, ready = false, sentStrip = false;
   const kind = new Promise(r => release = r);
   globalThis.document = { baseURI:'https://test.invalid/' };
   globalThis.fetch = async url => ({ ok:true, blob:async () => url, arrayBuffer:async () => new Uint8Array(gzipSync(new Uint8Array(1024 + 2048 ** 2))).buffer });
@@ -332,8 +332,10 @@ test('16 delayed initial kind blocks readiness and determines replacement size',
     postMessage(job) {
       if (job.valley) return;
       if (job.key) { size = job.size; return; }
+      if (job instanceof Uint16Array) { sentStrip = job.length === 641*1681; return; }
       const data = job.spans ? { pixels:new Uint8Array(), ms:0 } :
-        job.n ? { h:new Float32Array(), normal:new Uint8Array() } : { atlas:[], near:[] };
+        job.n ? { h:new Float32Array(), normal:new Uint8Array(), strip:job.returnStrip ? new Uint16Array(641*1681) : undefined } :
+        { atlas:new Uint8Array(1282*2962*4), near:new Uint8Array(job.size*job.size*4) };
       queueMicrotask(() => this.onmessage({data}));
     }
     terminate() {}
@@ -346,6 +348,7 @@ test('16 delayed initial kind blocks readiness and determines replacement size',
     const image = { width:2401, height:2401 };
     release(image);
     await groundReady;
+    assert.ok(sentStrip);
     followLand({ initTexture:t => assert.equal(t.image,image), backend:{device:{queue:{}}} }, {});
     const { streamAt } = await import('./terrain-stream.ts');
     streamAt(-10587);
