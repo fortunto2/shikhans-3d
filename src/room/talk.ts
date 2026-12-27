@@ -9,8 +9,8 @@ const kept = 30, shown = 9000;
 /** At most five in ten seconds; the server counts the same. */
 const often = 5, span = 10000;
 
-/** One line, without marks that turn the writing around or pile up over it. */
-export const tidy = (s:string, most:number) => Array.from(s.normalize('NFC').replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ')
+/** One line, without marks that turn the writing around or pile up over it; nothing, when nothing in it can be seen. The server tidies names the same way (room.js). */
+export const tidy = (s:string, most:number) => !/[\p{L}\p{N}\p{P}\p{S}]/u.test(s) ? '' : Array.from(s.normalize('NFC').replace(/[\p{Cc}\p{Bidi_Control}]+/gu, ' ')
   .replace(/(\p{M}{2})\p{M}+/gu, '$1').replace(/\s+/g, ' ').trim()).slice(0, most).join('');
 
 export function remembered():Profile {

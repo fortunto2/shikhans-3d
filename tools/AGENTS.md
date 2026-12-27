@@ -39,6 +39,7 @@ is about using it well.
 | `harness/images.ts` | screenshot measures: mean colour, tree-pixel colour, tile luminance, heatmaps, crops |
 | `img.ts` | command line for those: `node tools/img.ts mean tools/out/*.png`, `... crop in.png out.png x,y,w,h 4`, `... diff a.png b.png [where.png]` (pixels that differ: an A/B that should match), `... zoom unzoomed.png zoomed.png 5 [side.png]` (the screen's centre vs the same view through `--zoom=5`, filtered in linear light, the HUD left out: how far things look against what they are up close) |
 | `agent-camera-check.mjs`, `start-trace.mjs` | not the harness: the agent's eight tools in the ordinary page (docs/agent-camera.md); where the seconds of a start go |
+| `talk-check.mjs` | three visitors in one room: names, countries, the talk of those near, nothing readable on the wire; needs the site's server beside the build |
 | `probes/` | page-side measures (`--probe=<name>`), see `probes/README.md` |
 
 Output in `tools/out/`: `<view>.png` (A/B: `<view>@<k>.png`), `report.json`, `console.log` (the page console),
@@ -126,6 +127,3 @@ Headless Chrome doesn't present its frames: the page's own loop runs at a flat 6
 queues behind the desktop's compositor (on a weak integrated card presenting a 4K window alone costs some 3 ms). Judge fps,
 frame pacing and input lag (`?gpuqueue=`) in a visible window; use headless runs for GPU costs and A/Bs. The first author's
 remote test PC and its scripts are not part of this repository.
-
-`node tools/talk-check.mjs http://localhost:PORT/`: three visitors in one room (names, countries, the talk of those near, nothing readable on the wire).
-It needs the site's server beside the build, `vite dev` has no room.

@@ -76,6 +76,7 @@ test('a letter opens only for the one it was sealed for', async () => {
 
 test('names and lines come out as one line that turns nothing around', () => {
   assert.equal(tidy(' А\u202eй\nгуль\u0000 ', 24), 'А й гуль');
+  assert.equal(tidy('\u200b\u200d ', 24), '');
   assert.equal(tidy('Ҡуштау 👨‍👩‍👧', 24), 'Ҡуштау 👨‍👩‍👧');
   assert.equal(tidy('a'+'\u0336'.repeat(50), 24), 'a\u0336\u0336');
 });
