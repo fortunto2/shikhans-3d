@@ -1,7 +1,13 @@
-export function mount(T,p,phone,salt,tack=true){
+// LH, LF, RH, RF touchdown phases and duty cycles. Unwrap across gait changes.
+function gaitSteps(){
+  return [[0,0,0,0,1],[0,.25,.5,.75,.65],[0,.5,.5,1,.43],
+    [0,.23,.23,.46,.36],[0,.29,.145,.45,.292]]
+}
+
+export function mount(T,p,phone,salt,tack=true,palette={}){
   const {group,cloth,V,bone,loft,oval,rod,batch,segment,joint,build,sides,mix,ease}=p
   const {sin,cos,PI,max,min,abs,exp}=Math, tau=PI*2
-  const bay=[0x90502e,0x714231,0x9c6540,0x522f23][salt%4],hair=0x291c1b,hoof=0x3c3430,
+  const bay=palette.coat??[0x90502e,0x714231,0x9c6540,0x522f23][salt%4],hair=palette.mane??0x291c1b,hoof=palette.hoof??0x3c3430,
     hide=0x48261e,oak=0x864729,gold=0xd6a55b,red=0x96382a,cream=0xffebbf,black=0x191921
   function line(c,r,q=r,n=6){
     const b=bone()
@@ -17,7 +23,7 @@ export function mount(T,p,phone,salt,tack=true){
     [.21,.345,.707,1.378],[.34,.327,.755,1.411],[.48,.348,.779,1.433],
     [.6,.349,.794,1.423],[.716,.31,.835,1.391],[.805,.242,.895,1.331],
     [.867,.149,.972,1.258],[.891,.045,1.05,1.173]]
-  const coat=new T.Color(bay),belly=new T.Color(0xcf9060),stripe=new T.Color(hair)
+  const coat=new T.Color(bay),belly=new T.Color(palette.belly??0xcf9060),stripe=new T.Color(hair)
   const sections=barrel.map(([z,w,low,high])=>[z,w,(high-low)/2,0,(high+low)/2])
   loft(sections,bay,phone?52:48,1,(v,a,j)=>{
     const z=v.y,h=sin(a),d=sections[j][2]
@@ -55,15 +61,15 @@ export function mount(T,p,phone,salt,tack=true){
     [.445,.071,.078,0,-.045],[.584,.061,.092,0,-.172],[.643,.046,.07,0,-.259]],hair,14)
   for(const r of sides)for(let i=0;i<22;i++){
     const u=i/21,y=.641-.486*u+.035*sin(PI*u),z=-.293+.569*u,w=.149+.143*u
-    const len=(r<0?.348:.28)+.038*sin(i*7.5)+.05*u
+    const len=(palette.length??1)*(r<0?.348:.28)+.038*sin(i*7.5)+.05*u
     loft([[-len,.004,.006,r*(w+.064),.109+.029*sin(i)],
       [-len*.76,.014,.031,r*(w+.057),.073],[-len*.42,.023,.046,r*w,.038],
       [-.044,.035,.046,r*w*.68,.009],[.014,.035,.042,0,0]],
-      i%4?hair:0x392421,8,1,v=>{v.y+=y;v.z+=z})
+      i%4?hair:palette.highlight??0x392421,8,1,v=>{v.y+=y;v.z+=z})
   }
   const skull=bone()
-  loft([[-.525,.06,.071,0,-.288,0x836256],[-.49,.099,.112,0,-.29,0xba886c],
-    [-.4,.106,.127,0,-.259,0xb87550],[-.285,.095,.134,0,-.21],[-.167,.14,.197,0,-.116],
+  loft([[-.525,.06,.071,0,-.288,palette.muzzle??0x836256],[-.49,.099,.112,0,-.29,palette.muzzle??0xba886c],
+    [-.4,.106,.127,0,-.259,palette.muzzle??0xb87550],[-.285,.095,.134,0,-.21],[-.167,.14,.197,0,-.116],
     [-.049,.151,.209,0,-.072],[.075,.131,.153,0,-.073],[.132,.062,.093,0,-.044]],bay,22)
   for(const r of sides){
     oval(bay,r*.079,-.122,-.028,.083,.149,.136,14)
@@ -81,7 +87,7 @@ export function mount(T,p,phone,salt,tack=true){
     oval(gold,r*.109,-.441,-.224,.014,.031,.031,10)
   }
   loft([[-.349,.013,.005,0,-.375],[-.288,.024,.006,0,-.345],
-    [-.178,.019,.007,0,-.316],[-.122,.041,.011,0,-.304],[-.078,.017,.01,0,-.292]],0xebd7bc,12)
+    [-.178,.019,.007,0,-.316],[-.122,.041,.011,0,-.304],[-.078,.017,.01,0,-.292]],palette.highlight??0xebd7bc,12)
   if(tack)rod(hide,[-.087,-.277,-.333],[.087,-.277,-.333],.015)
   rod(hair,[0,.123,-.116],[-.042,-.087,-.29],.067,.009)
   const ears=sides.map(r=>{
@@ -94,21 +100,19 @@ export function mount(T,p,phone,salt,tack=true){
     tail.push(bone())
     for(let i=-3;i<=3;i++){
       const x=i*.026,z=.039*sin(i*4),w=j===3?.008:.058
-      loft([[-.336-.019*cos(i),w,w,x*1.14,z],[-.17,.061,.061,x,z+.015*sin(i+j)],
-        [.026,.051,.053,x,z]],i===2?0x412521:hair,9)
+      loft([[-.336-(palette.tuft??.019)*cos(i),w,w,x*1.14,z],[-.17,palette.lock??.061,palette.lock??.061,x,z+.015*sin(i+j)],
+        [.026,.051,.053,x,z]],i===2?palette.highlight??0x412521:hair,9)
     }
   }
-  // LH, LF, RH, RF touchdown phases and duty cycles. Unwrap across gait changes.
-  const steps=[[0,0,0,0,1],[0,.25,.5,.75,.65],[0,.5,.5,1,.43],
-    [0,.23,.23,.46,.36],[0,.29,.145,.45,.292]]
+  const steps=gaitSteps()
   const legs=[]
   for(let i=0;i<4;i++){
     const front=i%2,r=i<2?-1:1
     const upper=bone()
     loft([[-.12,.106,.117],[.2,.135,.145],[.56,.13,.138],[.94,.092,.102],[1.09,.078,.082]],bay,16)
     const lower=bone()
-    loft([[-.11,.074,.079],[.08,.092,.102],[.38,.084,.087,0,0,0x87452b],
-      [.68,.058,.065,0,0,0x563126],[.89,.051,.056,0,0,0x35211e],[1.11,.052,.057,0,0,hair]],bay,14)
+    loft([[-.11,.074,.079],[.08,.092,.102],[.38,.084,.087,0,0,palette.leg??0x87452b],
+      [.68,.058,.065,0,0,palette.leg??0x563126],[.89,.051,.056,0,0,palette.leg??0x35211e],[1.11,.052,.057,0,0,hair]],bay,14)
     const cannon=bone()
     loft([[-.1,.042,.047],[.056,.057,.064],[.37,.039,.044],[.84,.034,.042],[1,.049,.049],[1.1,.033,.035]],hair,10)
     const pastern=line(hair,.047,.042,10)
@@ -118,4 +122,59 @@ export function mount(T,p,phone,salt,tack=true){
     legs.push({front,r,upper,lower,cannon,pastern,foot,A:V(),B:V(),C:V(),D:V(),stance:false})
   }
   return {body,neck,skull,ears,tail,steps,legs}
+}
+
+
+// Same touchdown, recovery and knee targets for the rider and the flying mount.
+export function horseStride(p,steps=gaitSteps()){
+  const {min,max,sin,PI}=Math
+  const {mix,ease,segment,V}=p,tmp=V()
+  function strideSeconds(gait,speed){
+    const k=min(3,Math.floor(gait)),duty=mix(steps[k][4],steps[k+1][4],gait-k)
+    return min(1.12-.151*gait,(1.31+.14*gait-.54*ease(gait-2))/max(.01,speed)/duty)
+  }
+  function stride(legs,phase,gait,speed,run,move,bounce,rest,rear,contact,tucked=0){
+    const k=min(3,Math.floor(gait)),f=gait-k,a=steps[k],b=steps[k+1],d=mix(a[4],b[4],f)
+    // Stride period is shared with the controller through strideSeconds().
+    const seconds=strideSeconds(gait,speed)
+    for(let i=0;i<4;i++){
+      const l=legs[i],{front,r,A,B,C,D,foot}=l
+      const u=(phase-mix(a[i],b[i],f)+2)%1,v=max(0,(u-d)/max(.0001,1-d))
+      const lift=sin(PI*v)**2*move,relax=i===2?rest:0,fold=front?rear:0
+      const fast=ease(gait-2)
+      const recovery=(1-d)*v*(1-v)*(1-2*v)
+      const travel=speed*seconds*(u<=d?u-d*.5:
+        d*(.5-ease(v))+recovery*(1-fast*ease(12*v*(1-v))))
+      foot.position.set(r*(.185+(front?-.047:.055)*fast),.001+lift*(.144+.146*run)+front*fast*.269*sin(PI*v)**.69+.082*relax+.45*fold,
+        (front?-.554:.55)+travel-.21*relax+.221*fold)
+      foot.position.y+=contact(foot.position.x,foot.position.z)
+      l.stance=u<d&&!relax&&!fold
+      foot.rotation.x=-.69*lift-.72*fold
+      if(tucked){
+        foot.position.y=mix(foot.position.y,front?.48:.39,tucked)
+        foot.position.z=mix(foot.position.z,front?-.38:.93,tucked)
+        foot.rotation.x=mix(foot.rotation.x,-1.04,tucked)
+      }
+      A.set(r*.19,1.075+bounce,front?-.548:.518)
+      D.set(foot.position.x,foot.position.y+.167,foot.position.z+.054)
+      C.lerpVectors(D,A,.34)
+      C.z+=(front?-.026:.124)+(front?-.265:.116)*lift-.26*fold
+      C.y+=lift*.068
+      if(front){
+        const tuck=fast*sin(PI*v)**.85
+        C.z=mix(C.z,-.923-.26*ease(v),tuck)
+        C.y=mix(C.y,.523+bounce,tuck)
+      }
+      if(tucked){
+        C.z=mix(C.z,front?-.88:.82,tucked)
+        C.y=mix(C.y,.62+bounce,tucked)
+      }
+      B.lerpVectors(A,C,.481)
+      B.z+=front?.123+.093*lift:-.181-.092*lift
+      segment(l.upper,A,B,1);segment(l.lower,B,C,1);segment(l.cannon,C,D,1)
+      tmp.set(0,.084,0).applyQuaternion(foot.quaternion).add(foot.position)
+      segment(l.pastern,D,tmp,1)
+    }
+  }
+  return {stride,strideSeconds}
 }

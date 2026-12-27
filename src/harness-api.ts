@@ -23,6 +23,7 @@ import type { Music } from './music.ts';
 
 /** window.__demo before the API is installed (main.ts): readiness, the boot error, the shadow map's debug shift. */
 export interface DemoState {
+  akbuzat?: { setHerd(poses: import('./life/akbuzats.ts').Placement[]): void };
   ready: boolean;
   error: string | null;
   shadowShift: THREE.Vector3;
