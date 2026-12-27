@@ -1,6 +1,6 @@
 // Toratau metres from kit/toratau_places.csv. Relief supplies the height.
-export type Place = [model:string, east:number, south:number, bearing:number, scale:number];
-export const places: Place[] = [
+export type Place = [model:string, east:number, south:number, bearing:number, scale:number, paintSeed?:number];
+const surveyed: Place[] = [
   ["steps0",-689.6,-251.6,104.5,1.0],["platform0",-668.0,-246.0,104.5,1.0],["kerb0",-832.3,-287.38,103.4,1.001],
   ["kerb0",-830.36,-286.91,103.4,1.001],["kerb0",-828.41,-286.45,103.4,1.001],["kerb0",-826.46,-285.99,103.4,1.001],
   ["kerb0",-824.51,-285.52,103.4,1.001],["kerb0",-822.57,-285.06,103.4,1.001],["kerb0",-820.62,-284.59,103.4,1.001],
@@ -118,3 +118,13 @@ export const places: Place[] = [
   ["shrub1",-378.63,334.81,112.3,1.138],["shrub1",-379.11,336.82,269.0,0.707],["shrub0",-383.46,331.75,234.4,1.166],
   ["shrub1",-379.09,335.7,114.6,2.03],
 ];
+
+// Keep parked cars, contact shadows and collision capsules together.
+export const places = surveyed.flatMap((place): Place[] => {
+  const [name,east,south,bearing,k]=place;
+  if(!name.startsWith('car')) return [place];
+  if(east===-956.6 || east===-938) return [];
+  const seed=Math.round(-east*10);
+  const shift=east===-954.2 || east===-931.2 ? -.32 : east===-949.8 || east===-924.8 ? .32 : .19*Math.sin(seed);
+  return [[name,east+shift*.5,south+shift*.86,bearing+5*Math.sin(seed*7),k,seed]];
+});

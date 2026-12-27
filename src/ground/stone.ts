@@ -122,9 +122,9 @@ export function bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean,
   If(fine.greaterThan(0.01), () => { rough.mulAssign(mix(vec3(1), calm(layer(3.7, 0.6, fine)).mul(0.6).add(0.4), fine)); });
   // Sample runoff along the local direction of steepest descent. The
   // short steps keep adjacent facets connected around convex corners.
-  const run = n.xz.mul(.76).toVar(), at = p.mul(.21);
+  const run = n.xz.mul(.82).toVar(), at = p.mul(.21).add(vec2(n3, n3.mul(-.53)));
   const vein = noiseAt(at.add(run), 0).add(noiseAt(at.sub(run), 0))
-    .mul(.29).add(n1.mul(.84)).toVar();
+    .mul(.41).add(n1.mul(.39)).toVar();
   const split = float(1).sub(smoothstep(0.002, 0.024, vein.abs())).mul(smoothstep(0.03, 0.28, n3.add(n1)));
   // Dark rills cut the weathered grey surface, fading before they
   // become subpixel. Leave the dry convex faces cream.
@@ -132,8 +132,10 @@ export function bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean,
     .mul(smoothstep(.22, .85, slope)).mul(smoothstep(550, 1750, dist).oneMinus()).toVar();
   // (as pale as on Rustam's photograph of 2012, from the same place and with the sun on the same side: forest/photopair.py)
   const lime = mix(vec3(0.5, 0.485, 0.42), vec3(0.82, 0.81, 0.69), n1.add(0.5));
-  const stone = lime.mul(rough).mul(float(1).sub(split.mul(.36).mul(on))).toVar();
-  stone.mulAssign(mix(vec3(1), vec3(.62, .66, .71), band));
+  // Suppress repeated bedding at road distance, keeping the near fractures.
+  const weather = smoothstep(115, 340, dist).mul(far).toVar();
+  const stone = lime.mul(mix(rough, vec3(1), weather.mul(.54))).mul(float(1).sub(split.mul(.36).mul(on))).toVar();
+  stone.mulAssign(mix(vec3(1), vec3(.47, .52, .59), band));
   // Preserve the ochre cast of the small colonies through the handover.
   const oxide = far.mul(middle.oneMinus()).mul(smoothstep(-.25, .37, vein.add(n3)));
   stone.mulAssign(mix(vec3(1), paleRock ? vec3(1, .99, .94) : vec3(1.04, .87, .69), oxide));
@@ -204,9 +206,11 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
     // rotations by different low-frequency fields to break parallel rows.
     const fan = smoothstep(1020, 1280, p.sub(vec2(shakh.x,shakh.z)).length()).oneMinus().mul(historyWeight).toVar();
     const foot = smoothstep(20,68,w.y).oneMinus().add(n3.mul(.38)).clamp().toVar();
-    const uv = vec2(p.x.mul(0.86).add(p.y.mul(0.51)), p.y.mul(0.86).sub(p.x.mul(0.51))).div(11)
+    const drift = vec2(n3, n1.mul(.32)).mul(fan.oneMinus()).toVar();
+    const q = p.add(drift.mul(6)).toVar();
+    const uv = vec2(q.x.mul(0.86).add(q.y.mul(0.51)), q.y.mul(0.86).sub(q.x.mul(0.51))).div(11)
       .add(vec2(n3,n1).mul(fan).mul(vec2(.24,.091)));
-    const wide = mix(paint(2, uv, dx.xz.div(11), dy.xz.div(11), patches(p, 11)).div(MEAN.scree), vec3(1), on.mul(0.85));
+    const wide = mix(paint(2, uv, dx.xz.div(11), dy.xz.div(11), patches(q, 11)).div(MEAN.scree), vec3(1), on.mul(0.85).max(smoothstep(110, 350, dist).mul(.72)));
     const fines = mix(flat(2, 3.4, MEAN.scree, loose.mul(float(1).sub(on)), 1.12), vec3(1), on);
     const coarse = mix(float(.5), mix(float(.12), float(.64), foot), fan);
     // (cream, not lilac: against the cliffs' the photographs of 2012 have it an eighth poorer in blue, as bright)
@@ -226,11 +230,11 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
       lean.addAssign(close.lean.mul(loose).mul(float(1).sub(fine.mul(0.59))));
     });
     // From afar it lies in runs down the slope, five metres wide, sprinkled with pale blocks. (Even, it was a dull skirt: half the photographs' contrast.)
-    const down = n.xz.div(n.xz.length().max(0.05)).mul(0.21).toVar(), at = p.mul(0.21);
+    const down = n.xz.div(n.xz.length().max(0.05)).mul(0.21).toVar(), at = p.mul(0.21).add(vec2(n3, n3.mul(-.53)));
     const far = dist.mul(0.0015).max(1).log2(); // (the mip of a pixel's own width: from two kilometres they crawled)
-    const runs = noiseAt(at.add(down.mul(4)), far).add(noiseAt(at.sub(down.mul(4)), far)).add(noiseAt(at.add(down.mul(12)), far)).add(noiseAt(at.sub(down.mul(12)), far)).mul(0.25);
+    const runs = noiseAt(at.add(down.mul(1.6)), far).add(noiseAt(at.sub(down.mul(1.6)), far)).add(noiseAt(at.add(down.mul(4.8)), far)).add(noiseAt(at.sub(down.mul(4.8)), far)).mul(0.25);
     const blocks = smoothstep(0.17, 0.36, n2).mul(smoothstep(60, 140, dist)).mul(float(1).sub(smoothstep(420, 900, dist)));
-    chip.mulAssign(runs.mul(1.25).mul(on.mul(-0.7).add(1)).add(1).add(blocks.mul(0.5)).max(0.4));
+    chip.mulAssign(runs.mul(1.02).mul(on.mul(-0.7).add(1)).add(1).add(blocks.mul(0.5)).max(0.4));
     const west = p.sub(vec2(tora.x - 350, tora.z - 57)).length();
     const clay = smoothstep(.858, .99, g.w).mul(float(1).sub(smoothstep(150, 205, west)));
     if (!paleRock) chip.mulAssign(mix(vec3(1), vec3(1.07, .97, .78), clay));

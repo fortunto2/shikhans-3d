@@ -43,18 +43,18 @@ export const plainGround = { on: params.get('plainground') === '1' };
 export function meadowColourAt(p: Vec2, slope: Float, level?: number, field = fieldAt(p)): Vec3 {
   // (the picture is darker than the sunlit grass that stands on it; a dark picture gains more)
   const sample = pictureNode(p, level), raw = sample.rgb, pic = raw.mul(2.1).div(raw.dot(vec3(0.3, 0.59, 0.11)).mul(2.4).add(0.72));
-  const n0 = noiseAt(p.mul(0.013), level).mul(0.5), n1 = noiseAt(p.mul(0.05), level).mul(0.5), n2 = noiseAt(p.mul(0.6), level).mul(0.5);
+  const n0 = noiseAt(p.mul(0.013), level).mul(0.5), n1 = noiseAt(p.mul(0.137), level).mul(0.5), n2 = noiseAt(p.mul(0.6), level).mul(0.5);
   // (a field that is pale on the picture is grass all the same: never paler than what stands on it; Rustam, 2026-12-25)
   const light = pic.dot(vec3(0.3, 0.59, 0.11)), lum = light.min(light.sub(0.28).mul(0.3).add(0.28));
   // green against dry straw, in patches: straw where the picture itself is yellow or a slow noise says so, never brown soil
-  const dry = smoothstep(-0.07, 0.28, n0.mul(0.53).add(n1.mul(0.86)).add(n2.mul(0.21)).add(smoothstep(1.0, 1.35, pic.x.div(pic.y.max(0.01))).mul(0.3))).mul(0.75);
+  const dry = smoothstep(-0.07, 0.28, n0.mul(0.27).add(n1.mul(0.45)).add(n2.mul(0.38)).add(smoothstep(1.0, 1.35, pic.x.div(pic.y.max(0.01))).mul(0.3))).mul(0.75);
   // Blend the field palette once, retaining the photographed pattern of greener hollows.
   const olive = mix(vec3(0.65, 1.02, 0.46), vec3(0.92, 0.97, 0.48), season);
   const straw = mix(vec3(1.34, 1.18, 0.55), vec3(1.44, 1.08, 0.55), season);
-  const grass = mix(pic.mul(lum.div(light.max(0.01))), mix(olive, straw, dry).mul(mix(lum, float(0.24), 0.32)), season.mul(0.24).add(0.59));
+  const grass = mix(pic.mul(lum.div(light.max(0.01))), mix(olive, straw, dry).mul(mix(lum, float(0.24), 0.32)), season.mul(0.24).add(0.48));
   // Strong overhead light flattens the pigment contrast in open grass.
   const summer = smoothstep(0.26, 0.61, sunPath.y);
-  const lit = grass.mul(mix(vec3(1), vec3(0.59, 0.70, 0.68), summer)).mul(float(1).add(n1.mul(0.22)).add(n2.mul(0.2)));
+  const lit = grass.mul(mix(vec3(1), vec3(0.59, 0.70, 0.68), summer)).mul(float(1).add(n1.mul(0.13)).add(n2.mul(0.31)));
   // (and the flowers, where they are too far off to be drawn one by one: src/flowers.ts)
   const bloom = bloomTint(p, n2, level), seen = smoothstep(45, 130, p.sub(viewerPos.xz).length()).mul(bloom.a).mul(0.16);
   const flowery = mix(lit, bloom.rgb.mul(0.62), seen.mul(float(1).sub(smoothstep(0.5, 0.9, slope))));

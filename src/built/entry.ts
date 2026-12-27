@@ -31,7 +31,8 @@ function path(b:Batch) {
 export function entrance(models:Map<string,Shape>,ruin:boolean,far=false) {
   const b=new Batch(), base=sill();
   if(!ruin) path(b);
-  for(const [name,x,z,degrees,k] of places) {
+  for(const [name,x,z,degrees,k,seed=0] of places) {
+    const car=name.startsWith('car');
     if(ruin!==name.startsWith('ruin')) continue;
     if(far && !/^(pavilion|platform|letters|steps|pole)/.test(name)) continue;
     if(name.startsWith('spruce')) {
@@ -46,10 +47,24 @@ export function entrance(models:Map<string,Shape>,ruin:boolean,far=false) {
     const h=name==='steps0'?base:name==='platform0'?base+1.576:
       ruin?ground(x,z)+1.8:ground(x,z);
     // Cars use a tangent plane so the body stays rigid over the camber.
-    const car=name.startsWith('car');
     const gx=car?(ground(x+1,z)-ground(x-1,z))*.5:0;
     const gz=car?(ground(x,z+1)-ground(x,z-1))*.5:0;
-    b.stamp(shape,(side,y,back)=>{
+    // The three kits share vertex order. Only paint differs in the RGB streams.
+    let kit=shape;
+    if(car) {
+      const cream=models.get('car0'), blue=models.get('car1');
+      const paint=[0xebeae4,0x883e36,0x59655d,0xc3c5c6,0x435369,0xaba090,0x454448][(seed*31>>4)%7];
+      if(cream && blue) {
+        const rgb=shape.rgb.slice();
+        for(let i=0;i<rgb.length;i+=3) {
+          if(cream.rgb[i]===blue.rgb[i]) continue;
+          const gain=cream.rgb[i]/230;
+          for(let j=0;j<3;j++) rgb[i+j]=Math.min(255,((paint>>(16-8*j))&255)*gain);
+        }
+        kit={...shape,rgb};
+      }
+    }
+    b.stamp(kit,(side,y,back)=>{
       const a=k*(-side*v-back*u), c=k*(side*u-back*v);
       const floor=follows?ground(x+a,z+c)+(name==='kerb0' ? .08:0):h+gx*a+gz*c+(car ? .071:0);
       return [x+a,floor+k*y,z+c];
