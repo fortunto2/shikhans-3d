@@ -10,6 +10,7 @@ import type { Vec3 } from '../types.ts';
 const shower = uniform(0);
 const middle = uniform(new Vector2());
 const flakes = uniform(0);
+export const noon = uniform(0);
 const humidity = (SALT % 1009) / 1009;
 const arrival = 18 + humidity * 0.85;
 
@@ -20,8 +21,8 @@ export function evolve(hour: number, time: number, full: boolean) {
   shower.value = full && SEED % 4 === 1 ? 1 - smooth(Math.abs(hour - arrival), .13, .77) : 0;
   middle.value.set(11, 24).multiplyScalar(time / 3600).addScalar(7 * humidity);
   // Leave the high sun to the wind-sheared cirrus. Keep morning and evening intact.
-  const noon = smooth(hour, 12, 13) * (1 - smooth(hour, 15, 17));
-  flakes.value = full ? morning * (1 - smooth(hour, 17, 21)) * .16 * (1 - noon) : 0;
+  noon.value = smooth(hour, 12, 13) * (1 - smooth(hour, 15, 17));
+  flakes.value = full ? morning * (1 - smooth(hour, 17, 21)) * .16 * (1 - noon.value) : 0;
   return { afternoon, humidity, rain: shower.value };
 }
 

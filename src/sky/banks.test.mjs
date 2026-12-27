@@ -1,11 +1,27 @@
 await import('../moves-real.mjs');
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { base, extent, density, threshold, forecast, advect, shadowOffset, slope } = await import('./banks.ts');
+const { noon } = await import('./weather.ts');
+const { setSamples, sparse, base, extent, density, threshold, forecast, advect, shadowOffset, slope } = await import('./banks.ts');
 const { updateWind } = await import('../wind/field.ts'), { Vector2 } = await import('three/webgpu');
 
 /** What one sees of the layer at an hour: its height, and how much of it there is. */
 const at = (h) => { forecast(h, true); return { base: base.value, top: base.value + extent.value, density: density.value, threshold: threshold.value }; };
+
+test('only sparse noon marches stagger the full pass', () => {
+  for (const [hour, taps, weight] of [[13.3, 4, 1], [13.3, 9.5, .5], [13.3, 12, 0], [12.5, 4, .5], [5, 4, 0], [18, 4, 0], [23, 4, 0]]) {
+    forecast(hour, true);
+    setSamples(taps);
+    assert.equal(sparse.value, weight);
+  }
+});
+
+test('noon follows the scrubber on both cloud paths', () => {
+  for (const full of [true, false]) for (const [hour, weight] of [[13.3, 1], [5, 0], [12.5, .5], [15, 1], [16, .5], [17, 0], [23, 0]]) {
+    forecast(hour, full);
+    assert.equal(noon.value, weight);
+  }
+});
 
 test('the layer never changes its height by a jump, nor climbs through the viewer, while it can be seen', () => {
   let was = at(0);

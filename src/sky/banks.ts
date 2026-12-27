@@ -1,9 +1,9 @@
 // Half-size depth pass, before temporal resolve. Eye and delta are in bent world space.
-import { Fn, If, Loop, Break, int, float, mix, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Fn, If, interleavedGradientNoise, screenCoordinate, Loop, Break, int, float, mix, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { drift } from '../wind/field.ts';
 import { Vector2, MathUtils } from 'three/webgpu';
 
-import { evolve } from './weather.ts';
+import { evolve, noon } from './weather.ts';
 import { SEED } from '../seed.ts';
 import { groundNode } from '../ground-map.ts';
 import { lobes } from './lobes.ts';
@@ -39,7 +39,12 @@ export function advect(ice: Vector2) {
   shadowOffset.value.copy(wind.value).multiplyScalar(1 / 1900).addScaledVector(slope.value, base.value + extent.value * 0.3);
 }
 export const base = uniform(1750), extent = uniform(560), threshold = uniform(0.32);
-export const samples = uniform(12);
+const samples = uniform(12);
+export const sparse = uniform(0);
+export function setSamples(count: number) {
+  samples.value = count;
+  sparse.value = noon.value * (1 - MathUtils.smoothstep(count, 7, 12));
+}
 /** Seconds of wind: the weather's and the high ice's, and what turns the layer's own folds. */
 export const clock = uniform(0), show = uniform(1);
 const folds = uniform(0);
@@ -118,12 +123,14 @@ export function footprint(pos: Vec3): Float {
   return smoothstep(-0.10, 0.27, cover).mul(below).mul(-0.49).add(1);
 }
 
-function mass(q: Vec2, h: Float, column: Float) {
+function mass(q: Vec2, h: Float, column: Float, seal: Float, damping: Float) {
   // Eight Worley cells per tile, one passes a point in 33 seconds.
   // The finer octave rises at a different rate, eroding the crest.
   const erosion = lobes(vec3(q.x, h.mul(0.34).sub(folds.mul(0.0047)), q.y));
   const radius = h.sub(0.19);
-  return column.add(erosion.mul(relief)).sub(threshold).sub(radius.mul(radius).mul(lift.mul(-0.48).add(1.72)));
+  // Keep the round cells on the turrets, with a connected base.
+  const gain = mix(1, smoothstep(0.20, 0.70, h).mul(0.65).add(0.17), seal).mul(damping);
+  return column.add(erosion.mul(relief).mul(gain)).sub(threshold).sub(radius.mul(radius).mul(lift.mul(-0.48).add(1.72)));
 }
 
 export function march(eye: Vec3, delta: Vec3, cheap = false) {
@@ -151,15 +158,19 @@ export function march(eye: Vec3, delta: Vec3, cheap = false) {
       // Near the base or inside, concentrate taps close to the eye. Keep
       // uniform spacing for a distant bank viewed from the other side.
       const focus = local.mul(cheap ? 0.48 : 0.62).toVar();
-      // One low-discrepancy sequence through the layer, shared across
-      // rays so a half-size pixel cannot leave a screen-space stipple.
+      // Rotate the sequence per pixel where adjacent rays resolve separate slices.
+      const thin = cheap ? noon : sparse;
+      const jitter = mix(phase, phase.add(interleavedGradientNoise(screenCoordinate.xy)).fract(), thin).toVar();
+      // Filter isolated cells under canopy. Let steep, well-sampled rims fray.
+      const damping = cheap ? float(1) : thin.mul(-0.65).add(1);
+      const seal = noon.sub(noon.sub(thin).mul(smoothstep(0.31, 0.53, ray.y)).mul(0.93)).toVar();
       const wide = smoothstep(70, 245, stride).toVar();
       const edge = float(0).toVar(), u = float(0).toVar();
       Loop({ start: int(0), end: int(steps.ceil()), type: 'int', condition: '<' }, () => {
         u.assign(u.add(steps.reciprocal()).min(1));
         const next = span.mul(mix(u, u.mul(u), focus)).min(path).toVar();
         const width = next.sub(edge).toVar();
-        const offset = phase.mul(mix(1, 0.24, local)).add(local.mul(0.38));
+        const offset = jitter.mul(mix(1, 0.24, local)).add(local.mul(0.38));
         const point = eye.add(ray.mul(start.add(edge).add(width.mul(offset)))).toVar();
         const h = point.y.add(dropAt(point)).sub(base).div(extent).toVar();
         const q = weather(point.xz).toVar();
@@ -177,19 +188,26 @@ export function march(eye: Vec3, delta: Vec3, cheap = false) {
           const torn = noiseAt(p, 0).add(noiseAt(turn(p), 0).mul(0.42));
           column.assign(mix(column, torn.add(column.mul(0.25)).add(bank.mul(0.85)).sub(water.mul(0.48)), wisps));
         });
-        const shape = mass(q, h, column).add(fine);
-        const profile = smoothstep(0, 0.16, h).mul(smoothstep(0.85, 1, h).oneMinus());
-        const body = smoothstep(mix(-0.08, -0.21, wide), mix(0.19, 0.42, wide), shape).mul(profile).toVar();
+        const shape = mass(q, h, column, seal, damping).add(fine);
+        const profile = smoothstep(0, mix(0.16, 0.08, noon), h).mul(smoothstep(0.85, 1, h).oneMinus());
+        // An isolated Worley peak must not seed a cloud in a clear column.
+        const support = mix(1, smoothstep(-0.055, 0.13, column.sub(threshold)), seal);
+        // Retain a wider filter for long strides even under the high sun.
+        const lo = mix(mix(-0.08, -0.21, wide), mix(-0.04, -0.10, wide), noon);
+        const hi = mix(mix(0.19, 0.42, wide), mix(0.15, 0.26, wide), noon);
+        const body = smoothstep(lo, hi, shape).mul(profile).mul(support).toVar();
         const opacity = body.mul(width.min(cheap ? 395 : 150)).mul(density.negate()).exp().oneMinus().mul(alpha.oneMinus()).toVar();
         // Near light tap shares the weather column. The second sees
         // just the broad bank, as in the ground shadow.
         const near = cheap ? body : smoothstep(-0.10, 0.26,
-          mass(q.add(solar.xz.mul(0.054)), h.add(solar.y.mul(103).div(extent)), column));
+          mass(q.add(solar.xz.mul(0.054)), h.add(solar.y.mul(103).div(extent)), column, seal, damping));
         // The long diffuse path sees the kilometre-scale weather field.
         const trans = cheap ? body.oneMinus().mul(0.62).add(0.086)
           : near.mul(-1.63).sub(smoothstep(-0.1, 0.45, broad.sub(threshold).sub(h.mul(h))).mul(1.2)).exp();
         const powder = body.mul(0.48).add(0.75);
-        light.addAssign(opacity.mul(trans.mul(powder).add(h.mul(0.21))));
+        const scatter = trans.mul(powder).add(h.mul(0.21)).toVar();
+        const crest = smoothstep(0.12, 0.65, h).mul(0.49);
+        light.addAssign(opacity.mul(mix(scatter, scatter.mul(0.68).add(crest), noon)));
         alpha.addAssign(opacity);
         edge.assign(next);
         If(alpha.greaterThan(0.987).or(edge.greaterThanEqual(path)), () => { Break(); });

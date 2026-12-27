@@ -3,7 +3,7 @@ import { cameraNear, cameraFar, cameraViewMatrix, Fn, float, perspectiveDepthToV
 import { cirrusDrift } from './evening.ts';
 import { viewerPos } from './planet.ts';
 import { lightDirection, localHour } from './sky/hours.ts';
-import { advect, base, extent, footprint, forecast, march, samples, show, slope } from './sky/banks.ts';
+import { advect, base, extent, footprint, forecast, march, setSamples, show, slope } from './sky/banks.ts';
 import { starField } from './sky/stars.ts';
 import type { Vec3, Float } from './types.ts';
 
@@ -48,7 +48,7 @@ export function createClouds() {
       // back to full detail as the camera clears the canopy.
       const gap = Math.max(base.value - cam.position.y, cam.position.y - base.value - extent.value, 0);
       const within = 1 - THREE.MathUtils.smoothstep(gap, 0, 400);
-      samples.value = THREE.MathUtils.lerp(12 + 6 * within, 4, THREE.MathUtils.smoothstep(canopy, 0, 9));
+      setSamples(THREE.MathUtils.lerp(12 + 6 * within, 4, THREE.MathUtils.smoothstep(canopy, 0, 9)));
       mesh.visible = !full;
       group.position.copy(cam.position);
       show.value = group.visible ? 1 : 0;
