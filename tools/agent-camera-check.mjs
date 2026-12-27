@@ -27,8 +27,12 @@ try {
   });
   log('2. Waiting for the production controls and WebGPU');
   await page.goto('http://localhost:'+port+'/?hill=toratau&lang=en&room=off');
-  await page.waitForFunction(async()=>window.tools.size===8 && (await window.valley.valley_state()).ready,
-    null,{timeout:180000,polling:250});
+  // (an async predicate inside waitForFunction is a promise, always true: ask from here instead)
+  const until = async(what,probe,ms)=>{
+    for (const end = Date.now()+ms; !(await page.evaluate(probe)); await page.waitForTimeout(100))
+      if (Date.now() > end) throw Error('Timed out: '+what);
+  };
+  await until('ready',async()=>window.tools.size===8 && (await window.valley.valley_state()).ready,180000);
   const call = (name,input={})=>page.evaluate(async([name,input])=>{
     const reply = await window.tools.get(name).execute(input);
     if (reply.isError) throw Error(name+' '+reply.content[0].text);
@@ -53,7 +57,7 @@ try {
     call('film_record',{keys}),
     page.waitForEvent('download',{timeout:30000}),
     (async()=>{
-      await page.waitForFunction(async()=>(await window.valley.valley_state()).flying,null,{timeout:5000});
+      await until('flying',async()=>(await window.valley.valley_state()).flying,5000);
       const t = Date.now();
       for (let i=0;i<4;i++) {
         await page.waitForTimeout(Math.max(0,t+750+2500*i-Date.now()));
