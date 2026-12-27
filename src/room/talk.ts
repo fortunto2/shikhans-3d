@@ -2,12 +2,14 @@ import { seal, type Seal } from './seal.ts';
 import { today, type Peer, type Valley } from './wire.ts';
 
 export interface Profile { name:string; flag:boolean }
-/** Something said, or that someone `came` into the valley. */
-export interface Line { from:number; who:string; text:string; at:number; read?:number; came?:true }
+/** Something said, or that someone `came` into the valley; `ends` are the others who took part in it. */
+export interface Line { from:number; ends:number[]; who:string; text:string; at:number; read?:number; came?:true }
 
 export const longest = 200, longestName = 24;
 const kept = 30, shown = 9000, hour = 3600000, minute = 60000;
-/** A newcomer is told of once his name has come after him; who came back within ten minutes is no news. */
+/** Those who walked apart lose what they said: past the hearing by a quarter, so that a step back and forth does not cut it, and with time to read a goodbye. */
+const apart = 1.25, goodbye = 10000;
+/** A newcomer is told of once his name has come after him, which a busy computer sends late (looked for six times); who came back within ten minutes is no news. */
 const greet = 1500, again = 600000;
 /** At most five in ten seconds; the server counts the same. */
 const often = 5, span = 10000;
@@ -43,7 +45,7 @@ export class Talk {
       for (const p of net.peers.values()) if (p.title) this.met.set(p.title, performance.now());
       this.introduce();
     };
-    net.onJoined = (id) => void setTimeout(() => this.greet(id), greet);
+    net.onJoined = (id) => this.expect(id, 6);
     net.onSaid = (from, sealed) => void this.hear(from, sealed);
     if (globalThis.crypto?.subtle) seal().then((s) => { this.seal = s; this.introduce(); }, () => { /* no talk, the rest works */ });
   }
@@ -73,24 +75,38 @@ export class Talk {
     this.times.push(now);
     const letters = await Promise.all(to.map(async (p) => [p.id, await this.seal!.close(p.key!, from, p.id, text)]));
     if (this.net.id!==from || !this.net.post(['say', letters])) return false; // (the connection was made anew meanwhile)
-    this.keep({ from, who:'', text, at:now, read:now });
+    this.keep({ from, ends:to.map((p) => p.id), who:'', text, at:now, read:now });
     return true;
+  }
+  private expect(id:number, looks:number) {
+    setTimeout(() => {
+      if (looks>1 && this.net.peers.get(id)?.key===undefined && this.net.peers.has(id)) this.expect(id, looks-1);
+      else this.greet(id);
+    }, greet);
   }
   private greet(id:number, now = performance.now()) {
     const p = this.net.peers.get(id);
     if (!p) return;
     const last = p.title ? this.met.get(p.title) : undefined;
     if (p.title) this.met.set(p.title, now);
-    if (last===undefined || now-last>again) this.keep({ from:id, who:this.called(p), text:'', at:now, came:true });
+    if (last===undefined || now-last>again) this.keep({ from:id, ends:[id], who:this.called(p), text:'', at:now, came:true });
   }
   /** The window is open before him: what is in it counts as read. */
   see(now:number) {
     this.unread = 0;
     for (const l of this.lines) l.read ??= now;
   }
-  /** A line goes a minute after it was read, unread ones wait an hour at most. */
+  private still(l:Line) {
+    const own = this.net.own;
+    return l.ends.some((id) => {
+      const p = this.net.peers.get(id);
+      if (!p || l.came) return !!p;
+      return !!own && p.row[9]===own[9] && Math.hypot(p.row[1]-own[1], p.row[2]-own[2], p.row[3]-own[3])<=this.net.reach*apart;
+    });
+  }
+  /** A read line goes after a minute, or once those who shared it have parted; unread ones wait an hour at most. */
   forget(now:number) {
-    const stays = (l:Line) => now-l.at<=hour && (l.read===undefined || now-l.read<=minute);
+    const stays = (l:Line) => now-l.at<=hour && (l.read===undefined || now-l.read<=goodbye || (now-l.read<=minute && this.still(l)));
     if (!this.lines.every(stays)) this.lines = this.lines.filter(stays);
   }
   mute(id:number) {
@@ -106,7 +122,7 @@ export class Talk {
     try { text = tidy(await this.seal.open(p.key, from, own, sealed), longest); } catch { return; }
     if (!text || this.muted.has(from)) return;
     p.said = { text, until:performance.now()+shown };
-    this.keep({ from, who:this.called(p), text, at:performance.now() });
+    this.keep({ from, ends:[from], who:this.called(p), text, at:performance.now() });
     this.unread++;
   }
   private keep(l:Line) {

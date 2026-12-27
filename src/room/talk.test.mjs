@@ -67,6 +67,28 @@ test('a muted one is not heard and does not hear', async () => {
   assert.equal(await b.say('ответ'), false);
 });
 
+test('those who part lose the talk after a goodbye, a line not read yet waits; two groups do not mix', async () => {
+  const v = valley(), a = await v.enter(1, 0), b = await v.enter(2, 40), c = await v.enter(3, 500), d = await v.enter(4, 520);
+  await a.say('пока'); await c.say('другой угол');
+  await settle(() => b.lines.length && d.lines.length);
+  assert.deepEqual([b.lines.map((l) => l.text), d.lines.map((l) => l.text)], [['пока'], ['другой угол']]);
+  const now = b.lines[0].at, net = b['net'];
+  a.see(now); b.see(now);
+  net.own[1] = 70; // (past the hearing by a few steps: still together)
+  b.forget(now+20000); a.forget(now+20000);
+  assert.deepEqual([a.lines.length, b.lines.length], [1, 1]);
+  net.own[1] = 80;
+  b.forget(now+9000);
+  assert.equal(b.lines.length, 1, 'time to read a goodbye');
+  b.forget(now+20000); a.forget(now+20000);
+  assert.deepEqual([a.lines.length, b.lines.length], [0, 0]);
+  d['net'].peers.clear();
+  d.forget(now+20000);
+  assert.equal(d.lines.length, 1, 'not read yet');
+  d.see(now+20000); d.forget(now+30001);
+  assert.equal(d.lines.length, 0);
+});
+
 test('five lines in ten seconds, the sixth waits', async () => {
   const v = valley(), a = await v.enter(1, 0);
   await v.enter(2, 5);
@@ -103,12 +125,22 @@ test('a newcomer is told of once, by his name; who was here before or came strai
   const net = { id:1, reach:60, peers:new Map([[2, { id:2, title:'Айгуль', row:[] }]]), post:() => true };
   const talk = new Talk(net, (p) => p.title || 'Беркут');
   net.onHello();
-  const come = (id, title) => { net.peers.set(id, { id, row:[] }); net.onJoined(id); net.peers.get(id).title = title; t.mock.timers.tick(1500); };
+  const come = (id, title) => { net.peers.set(id, { id, row:[] }); net.onJoined(id); Object.assign(net.peers.get(id), { title, key:'k' }); t.mock.timers.tick(1500); };
   come(3, 'Ильдар');
   assert.deepEqual(talk.news.map((l) => [l.who, l.came]), [['Ильдар', true]]);
   come(4, 'Ильдар');
   come(5, 'Айгуль');
   assert.equal(talk.news.length, 1);
+  net.peers.set(6, { id:6, row:[] }); net.onJoined(6);
+  t.mock.timers.tick(4000);
+  assert.equal(talk.news.length, 1, 'his name is still on the way');
+  Object.assign(net.peers.get(6), { title:'Далёкий', key:'k' });
+  t.mock.timers.tick(1500);
+  assert.equal(talk.news.at(-1).who, 'Далёкий');
+  net.peers.set(7, { id:7, row:[] }); net.onJoined(7);
+  for (let i = 0; i<6; i++) t.mock.timers.tick(1500);
+  assert.equal(talk.news.at(-1).who, 'Беркут', 'who never says it is told of all the same');
+  talk.news.length = 1;
   net.onJoined(9); // gone before he was named
   t.mock.timers.tick(1500);
   assert.equal(talk.news.length, 1);
