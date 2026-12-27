@@ -60,6 +60,7 @@ export function sample(p:Peer,now:number) {
   return r;
 }
 
+const linger=120000;
 export class Valley {
   peers=new Map<number,Peer>();
   self?:number;
@@ -73,11 +74,17 @@ export class Valley {
   onSaid?:(from:number,sealed:string)=>void;
   private socket?:WebSocket;
   private retry=0;
+  private behind=0;
   private delay=1000;
   private last=-Infinity;
   private enabled=false;
   constructor(){
-    document.addEventListener('visibilitychange',()=>this.connect(this.enabled));
+    // Behind another tab one still stands in the valley and hears; after two minutes he has left.
+    document.addEventListener('visibilitychange',()=>{
+      clearTimeout(this.behind);
+      if(document.hidden) this.behind=window.setTimeout(()=>this.close(),linger);
+      else this.connect(this.enabled);
+    });
     window.addEventListener('pagehide',()=>this.close());
     window.addEventListener('pageshow',()=>this.connect(this.enabled));
   }
@@ -91,7 +98,8 @@ export class Valley {
   }
   connect(on:boolean){
     this.enabled=on;
-    if(!on || document.hidden) return this.close();
+    if(!on) return this.close();
+    if(document.hidden) return; // (a lost connection waits for him to look again)
     const url=address(location);
     if(this.socket || !url) return;
     const retry=()=>{

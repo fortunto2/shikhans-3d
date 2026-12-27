@@ -3,7 +3,8 @@ import { button, put, type Menu } from '../menu.ts';
 import { T } from '../text.ts';
 import { field } from './field.ts';
 import { longest, type Line, type Talk } from './talk.ts';
-import type { Valley } from './wire.ts';
+import { called } from './names.ts';
+import { today, type Peer, type Valley } from './wire.ts';
 
 const stay = 7000;
 
@@ -21,6 +22,7 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
   shut.setAttribute('aria-label', T.foldChat);
   const log = put(box, 'div', '', 'said');
   log.setAttribute('role', 'log');
+  const join = button(box, '', () => { if (nearest) visit(nearest.id); });
   const form = put(box, 'form'), words = field(form, T.say, longest, c, () => words.blur());
   words.placeholder = T.say;
   words.enterKeyHint = 'send';
@@ -28,7 +30,7 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
   const notes = put(dock, 'div', '', 'notes');
   notes.setAttribute('role', 'status');
   const live:{ e:HTMLElement; until:number }[] = [];
-  let drawn:Line[] | null = null, slow = 0;
+  let drawn:Line[] | null = null, slow = 0, nearest:Peer | undefined;
 
   function show(on:boolean) {
     box.hidden = !on;
@@ -100,7 +102,12 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
       if (box.hidden) return;
       if (!document.hidden) talk.see(now);
       draw();
-      heading.textContent = near ? T.hear+near : T.nobody;
+      const own = net.own, far = (p:Peer) => own ? Math.hypot(p.row[1]-own[1], p.row[2]-own[2]) : 0;
+      nearest = near ? undefined : [...net.peers.values()].filter((p) => p.row[9]===today).sort((a, b) => far(a)-far(b))[0];
+      heading.textContent = near ? T.hear+near : nearest ? T.nobody : T.nobodyAtAll;
+      join.hidden = !nearest;
+      if (nearest) join.textContent = T.visit+': '+called(nearest);
+      form.hidden = !near && !words.value;
       send.disabled = !near;
       note.textContent = now<slow ? T.slower : T.sealed(net.reach);
     },

@@ -12,7 +12,7 @@ export function side(c:FlyControls, menu:Menu, net:Valley, talk:Talk, visit:(id:
   column.id = 'side';
   column.style.fontFamily = face;
   if (new URLSearchParams(location.search).has('harness')) column.style.display = 'none';
-  const chart = map(column, c, net, visit), chat = talkWindow(column, c, menu, net, talk, visit);
+  const chart = map(column, c, net), chat = talkWindow(column, c, menu, net, talk, visit);
   let next = 0;
   return {
     start:chat.start,

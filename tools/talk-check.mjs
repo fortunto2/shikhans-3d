@@ -69,12 +69,6 @@ try {
   await until('the words over his head', () => over.isVisible());
   await a.waitForTimeout(400);
   await a.screenshot({ path:out+'/desk-bubble.png' });
-  // the map: Kushtau is pressed, the page goes there
-  const box = await a.locator('#side canvas').boundingBox(), R = box.width/2;
-  await a.mouse.click(box.x+R+R*(-929.9-1100)/13400, box.y+R+R*(-15329.7+10400)/13400);
-  await until('at Kushtau', async () => (await a.locator('#b_places').innerText())==='Куштау');
-  await a.waitForTimeout(1500);
-  await a.screenshot({ path:out+'/desk-kushtau.png' });
   await b.setViewportSize({ width:844, height:390 });
   await b.getByRole('button', { name:'Свернуть чат' }).click();
   await b.waitForTimeout(700);

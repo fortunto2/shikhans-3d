@@ -3,12 +3,12 @@ import { HILLS, hill, type HillKey } from '../hill.ts';
 import { put } from '../menu.ts';
 import { course } from '../river/course.ts';
 import { T } from '../text.ts';
-import { heightAt, reliefVersion } from '../valley.ts';
+import { heightAt } from '../valley.ts';
 import { today, type Valley } from './wire.ts';
 
 /** The round land of the map, metres from Toratau: all four hills, a little left of the middle to leave room for their names. North is up. */
 export const middle = { x:1100, z:-10400 }, radius = 13400;
-const grain = 180, rows = 5;
+const grain = 180;
 const keys = Object.keys(HILLS) as HillKey[];
 
 /** From the page's metres (counted from the hill it was opened at) to the map, -1..1 from its middle; what lies outside comes to the rim. */
@@ -19,58 +19,38 @@ export function place(x:number, z:number, from:readonly number[] = hill.at) {
   return { u, v, out };
 }
 
-export function map(into:HTMLElement, c:FlyControls, net:Valley, visit:(id:number)=>void) {
+export function map(into:HTMLElement, c:FlyControls, net:Valley) {
   const view = put(into, 'canvas');
   view.setAttribute('role', 'img');
   view.setAttribute('aria-label', T.map);
   const g = view.getContext('2d'), land = document.createElement('canvas');
   land.width = land.height = grain;
-  let version = -1, row = grain;
+  let drawn = false;
 
-  /** The page's own relief, lit from the north-west: a few rows at a time, or the picture would stop for it. */
+  /** The page's own relief, lit from the north-west: rough and drawn once, it stands for the place and does not follow its changes. */
   function draw() {
-    if (version!==reliefVersion) { version = reliefVersion; row = 0; }
     const to = land.getContext('2d');
-    if (!to || row>=grain) return;
-    const step = 2*radius/grain, n = Math.min(rows, grain-row), image = to.createImageData(grain, n), d = image.data;
-    for (let j = 0; j<n; j++) for (let i = 0; i<grain; i++) {
-      const x = middle.x-hill.at[0]+(i+.5)*step-radius, z = middle.z-hill.at[1]+(row+j+.5)*step-radius;
-      const h = heightAt(x, z), light = Math.max(-1, Math.min(1, (h-heightAt(x-step, z-step))/22)), k = (j*grain+i)*4;
-      const up = Math.max(0, Math.min(1, (h-125)/170)); // (the river's meadows to the tops)
+    drawn = true;
+    if (!to) return;
+    const step = 2*radius/grain, image = to.createImageData(grain, grain), d = image.data;
+    // Heights with one more row above and one more column to the left: the light compares a point with its north-west neighbour.
+    const wide = grain+1, h = new Float32Array(wide*wide);
+    for (let j = 0; j<wide; j++) for (let i = 0; i<wide; i++)
+      h[j*wide+i] = heightAt(middle.x-hill.at[0]+(i-.5)*step-radius, middle.z-hill.at[1]+(j-.5)*step-radius);
+    for (let j = 0; j<grain; j++) for (let i = 0; i<grain; i++) {
+      const here = h[(j+1)*wide+i+1], light = Math.max(-1, Math.min(1, (here-h[j*wide+i])/22)), k = (j*grain+i)*4;
+      const up = Math.max(0, Math.min(1, (here-125)/170)); // (the river's meadows to the tops)
       d[k] = 62+104*up+62*light;
       d[k+1] = 88+62*up+62*light;
       d[k+2] = 58+52*up+54*light;
       d[k+3] = 255;
     }
-    to.putImageData(image, 0, row);
-    row += n;
+    to.putImageData(image, 0, 0);
   }
-
-  /** What one can press: people first, they are why one looks. */
-  function under(e:MouseEvent) {
-    const box = view.getBoundingClientRect(), R = box.width/2, near = c.touchMode ? 20 : 12;
-    const far = (x:number, z:number, from?:readonly number[]) => {
-      const p = place(x, z, from);
-      return Math.hypot(R+p.u*R-(e.clientX-box.left), R+p.v*R-(e.clientY-box.top));
-    };
-    const people = [...net.peers.values()].filter((p) => p.row[9]===today).map((p) => ({ id:p.id, d:far(p.row[1], p.row[2]) }));
-    const hills = keys.map((key) => ({ key, d:far(0, 0, HILLS[key].at) }));
-    const best = <A extends { d:number }>(all:A[]) => all.filter((a) => a.d<near).sort((a, b) => a.d-b.d)[0] as A | undefined;
-    return { person:best(people), hill:best(hills) };
-  }
-  view.addEventListener('click', (e) => {
-    const at = under(e);
-    if (at.person) visit(at.person.id);
-    else if (at.hill) window.dispatchEvent(new CustomEvent('hill-go', { detail:at.hill.key }));
-  });
-  view.addEventListener('pointermove', (e) => {
-    const at = under(e);
-    view.style.cursor = at.person || at.hill ? 'pointer' : '';
-  });
 
   return { step() {
     if (!g || !view.clientWidth) return;
-    draw();
+    if (!drawn) draw();
     const dense = Math.min(2, devicePixelRatio), size = Math.round(view.clientWidth*dense), R = size/2;
     if (view.width!==size) view.width = view.height = size;
     const spot = (x:number, z:number, from?:readonly number[]) => {
