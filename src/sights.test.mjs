@@ -18,7 +18,7 @@ function look([x0, z0, up, yaw, pitch], [ax, az]) {
 }
 
 test('every year on the slider has something to show', () => {
-  assert.deepEqual(Object.keys(seen).map(Number), y.years);
+  assert.deepEqual(Object.keys(seen).map(Number).sort((a, b) => a - b), y.timeline);
   const shown = new Set(Object.values(seen).flat());
   assert.ok(Object.values(seen).every(a => a.length > 0));
   assert.deepEqual([...shown].sort(), Object.keys(sights).sort());

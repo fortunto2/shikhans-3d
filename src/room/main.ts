@@ -1,3 +1,4 @@
+import { board } from '../sea/pilot.ts';
 import { resting } from './batch.ts';
 import type * as T from 'three/webgpu';
 import type { FlyControls } from '../controls.ts';
@@ -13,6 +14,7 @@ import { camp,radius } from './camp.ts';
 import { panel } from './panel.ts';
 import { marks } from './hud.ts';
 import { names } from './names.ts';
+import { reef,tide,yearNow } from '../years/index.ts';
 
 const rooms=new WeakMap<FlyControls,{mount(menu:Menu):void}>();
 export function bindRoom(c:FlyControls,menu:Menu){ rooms.get(c)?.mount(menu); }
@@ -163,7 +165,19 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
       dispose(a.root); actors.delete(id);
     }
   }
-  const result={frame,mount};
+  /** In an ancient world nobody is drawn here, but the others are told: the stops' numbers of the page of all years, where the ice is
+   * the twelfth and the sea the thirteenth, with its level in the unused roll. (Left out, one stood in 2024 for them, walking on the spot.) */
+  function away(dt:number){
+    if(!ui) return;
+    if(actions.seat) actions.stand();
+    if(marked){hud.end(); audio.update(Infinity,0); near.clear(); marked=false;}
+    if(fake || net.self===undefined) return;
+    const own=me(dt,0), sea=yearNow===reef || tide>0;
+    own[9]=sea?12:11;
+    if(sea){ own[0]=board.on?3:7; own[6]=tide; } // (swims, or stands on the board)
+    net.send(own,performance.now());
+  }
+  const result={frame,mount,away};
   rooms.set(c,result);
   return result;
 }

@@ -1,4 +1,6 @@
 import { context, type Call } from './agent/bridge.ts';
+import { ancient, reef, ice, selectedYear } from './years/index.ts';
+import { board, flooding } from './sea/pilot.ts';
 import { trackFloor } from './years/rail.ts';
 import { bindYears } from './years/index.ts';
 import { bindRoom } from './room/main.ts';
@@ -46,6 +48,7 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
   const $ = (id: string): HTMLElement => document.getElementById(id)!;
   const modesRow = $('modes'), places = $('places'), set = $('p_set'), tip = $('tip'), menu = createMenu();
   const go = (fly: boolean): void => {
+    if(flooding()){board.on=false;return;}
     controls.settle();
     if (controls.rides?.leave(!fly)) {
       if (fly && controls.camera.position.y <= heightAt(controls.camera.position.x,controls.camera.position.z)+controls.eye+.1) controls.lift = 1.6;
@@ -74,11 +77,17 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
   };
   const buttons = rides ? modes.map(mode => button(modesRow,T.modes[mode],() => {
     menu.open(null);
+    if(ancient()){
+      board.on=flooding() && mode==='sup';
+      if(flooding())hint((touch?T.guidanceTouch:T.guidance)[board.on?'sup':'swim'],4500);
+      return;
+    }
     rides.select(mode);
     hint((touch ? T.guidanceTouch : T.guidance)[mode], 4500);
   })) : [];
   const ground=controls.groundAt;
   if(ground)controls.groundAt=(x,z)=>Math.max(ground(x,z),trackFloor(x,z));
+  selectedYear.add(year=>music.valley?.story?.(year===reef?'warm':year===ice?'bare':'free',year));
   bindYears(controls);
   const yearKey=createYears($('l_year'), $('clock'), {
     open: () => { if ($('p_hour').hidden) menu.open('p_hour'); },
@@ -107,10 +116,18 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
   const from = put(set, 'details');
   put(from, 'summary', T.sources);
   put(from, 'small', T.data);
+  let swum = false;
   const show = (): void => {
+    // (however one came to the sea: by the slider, a key or a link; behind an open panel nobody would read it)
+    if (!swum && flooding() && document.body.classList.contains('is-ready') && !document.body.classList.contains('choosing')) {
+      swum = true; hint((touch ? T.guidanceTouch : T.guidance).swim, 9000);
+    }
+    walk.hidden=flooding();
+    fly.textContent=flooding()?T.swim:T.fly;
+    buttons.forEach((b,i)=>{b.hidden=ancient() && !(modes[i]==='sup' && flooding());});
     walk.setAttribute('aria-pressed', String(!rides?.state && controls.walking));
-    fly.setAttribute('aria-pressed', String(!rides?.state && !controls.walking));
-    buttons.forEach((b,i) => b.setAttribute('aria-pressed',String(rides?.state?.mode === modes[i])));
+    fly.setAttribute('aria-pressed', String(!board.on && !rides?.state && !controls.walking));
+    buttons.forEach((b,i) => b.setAttribute('aria-pressed',String(board.on?modes[i]==='sup':rides?.state?.mode === modes[i])));
     sound.setAttribute('aria-pressed', String(music.on));
   };
   if (rides) rides.onChange = () => {
@@ -148,7 +165,7 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
   /** ... and what is known, or told, about it. */
   function visit(key: HillKey, spot: string, pose: NonNullable<Spots['top']>, name = spot) {
     const tale = (T.tales[key] as Record<string, string>)[spot];
-    if (travel(key, name, pose) && tale) hint(tale, 12000);
+    if (travel(key, name, pose) && tale && !ancient()) hint(tale, 12000); // (the tales are of today's hills)
   }
   /** The hill one is at: its places in the list, its name on the button, in the title and in the address. */
   function at(key: HillKey) {
@@ -205,7 +222,13 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     c.settle();
     savePose([p.x + HILLS[HILL_KEY].at[0] - HILLS[selected].at[0], p.y, p.z + HILLS[HILL_KEY].at[1] - HILLS[selected].at[1], c.yaw, c.pitch, c.walking]);
   };
-  onRescue(stay);
+  onRescue(() => {
+    stay();
+    // (what took the graphics process down is not where the next start begins)
+    const url = new URL(location.href);
+    if (ancient()) url.searchParams.delete('year');
+    history.replaceState(history.state, '', url);
+  });
   button(world, T.anew, () => {
     const url = new URL(location.href);
     stay();

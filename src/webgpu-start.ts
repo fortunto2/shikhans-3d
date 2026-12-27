@@ -5,6 +5,7 @@ import { guardPipelines } from './pipeline-guard.ts';
 import { startMarks } from './marks.ts';
 import { shelf, sweep as sweepShelf } from './kept.ts';
 import { sceneDrawn } from './jump.ts';
+import { ancient } from './years/index.ts';
 import { daySweep } from './sky/sweep.ts';
 import { horizonReady } from './sky/horizon.ts';
 import { film } from './light/film.ts';
@@ -336,7 +337,8 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
     brush: music.valley && foliage(forest, await growing, music.valley.event),
     renderer, scene, camera, controls, touch, demo, auto, TREE_COUNT, terrain, forest, clouds, grass, stones, litter, lighting, waypoint, compass, music, res, size,
     sceneRT, sceneMRT, taa, rays, output, typeMasks, fitToWindow, shadowsOn: () => shadowsOn,
-    prepare: (o) => pre.after(o),
+    // (asked for inside a frame, which clears the renderer's target as it ends: a compile begun there lost its second output)
+    prepare: (o) => Promise.resolve().then(() => pre.after(o)),
   });
 
   let frame = renderWorld;
@@ -467,6 +469,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
       if (bound) inFlight--;
     });
     if (!fixedBudget && !auto.tuning) auto.budget = budgetFor(refreshRate(), share);
+    auto.away = ancient();
     autoQuality.step(dt);
     prepassTrial.step(now);
     zoomLog.frame(now, dt);

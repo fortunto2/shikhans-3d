@@ -6,7 +6,14 @@ import { grab } from '../grab.ts';
 import type { FlyControls } from '../controls.ts';
 
 export const years = [1949,1962,1975,1984,2012,2016,2022,2024];
-export const today = 2024;
+// Only the eight dated surveys are in years.bin. Both earlier worlds
+// use the intact hill and have an independent, reversible water clock.
+export const today = 2024, reef=-293000000, ice=-20000;
+export const timeline=[reef,ice,...years];
+export let tide=0;
+let tideFrom=0,tideTime=6;
+export const ancient=()=>yearNow<0 || tide>0;
+export const selectedYear=new Set<(date:number)=>void>();
 export let yearNow = today, active = false, revision = 0, change = 0;
 export const width = 689, depth = 513, count = width*depth, left = -1200, north = -1120;
 export let houseDates:Uint8Array;
@@ -38,7 +45,7 @@ async function load() {
 }
 
 export async function setYear(year:number) {
-  const id=++request, index=years.indexOf(year);
+  const id=++request, index=year===reef || year===ice?0:years.indexOf(year);
   if(index<0) throw RangeError('Unknown year '+year);
   if(yearNow===year) return;
   if(!stops) await (pending??=load().catch(e=>{pending=undefined;throw e;}));
@@ -47,15 +54,23 @@ export async function setYear(year:number) {
   from.set(field);
   to=stops![index];
   active=true;
+  tideFrom=tide;
+  tideTime=tide===(year===reef?1:0)?6:0;
   yearNow=year;
   elapsed=phase=0;
   change++;
   begin?.();
+  for(const f of selectedYear)f(year);
 }
 export const yearFrame=new Set<()=>void>();
-export const moving=()=>elapsed<3;
+export const moving=()=>elapsed<3 || tideTime<6;
 export function advanceYear(dt:number) {
   if(!moving()) return;
+  tideTime=Math.min(6,tideTime+Math.max(0,dt));
+  if(tideTime>6-1e-8)tideTime=6;
+  const u=tideTime/6;
+  tide=tideFrom+((yearNow===reef?1:0)-tideFrom)*u*u*(3-2*u);
+  if(elapsed===3 && tideTime<6)return;
   elapsed=Math.min(3,elapsed+Math.max(0,dt));
   if(elapsed>3-1e-8)elapsed=3;
   const t=elapsed/3;
@@ -63,7 +78,7 @@ export function advanceYear(dt:number) {
   blendSkin(phase);
   const b=phase/16,a=1-phase;
   for(let i=0;i<count;i++) field[i]=from[i]*a+to[i]*b;
-  active=elapsed<3 || yearNow!==today;
+  active=yearNow!==today || moving();
   revision++;
   for(const f of yearFrame) f();
 }

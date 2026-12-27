@@ -6,7 +6,7 @@ import type { FlyControls } from '../controls.ts';
 import { HILLS, HILL_KEY, type HillKey } from '../hill.ts';
 import { EN_TEXT } from '../text.ts';
 import { sights, seen, type Sight } from '../years/sights.ts';
-import { years, yearNow } from '../years/index.ts';
+import { ancient, years, yearNow } from '../years/index.ts';
 import { localHour } from '../sky/hours.ts';
 import { HOURS } from '../clock.ts';
 import { season } from '../autumn.ts';
@@ -26,7 +26,7 @@ function catalog() {
     const [hill,[x,z,height,yaw,pitch]] = sights[key];
     return { id: 'sight.'+key, name: EN_TEXT.sights[key][0], hill, ...relative(hill,x,z), height, yaw, pitch,
       years: years.filter(y => seen[y]?.includes(key)) };
-  });
+  }).filter(v => v.years.length); // (the two old worlds have views of their own, and no camera for an agent)
   return { origin: HILL_KEY, hills, sights: views, hours: HOURS };
 }
 
@@ -70,6 +70,8 @@ export function createTools(c: FlyControls, page: Page, count: number, ctx: Para
   }
   function take() {
     if (!page.ready()) throw Error('Wait for the valley to be ready.');
+    // (the two old worlds draw their own frame, a flight there would never end)
+    if (ancient()) throw Error('Set a year from 1949 on first.');
     c.flight?.stop();
   }
   function set(v: z.infer<typeof pose>) {

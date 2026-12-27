@@ -85,4 +85,9 @@ test('live controls share the eight WebMCP calls, cancel on input and reject mis
   assert.equal((await next).status,'stopped');
   assert.equal(c.flight,undefined);
   assert.equal(c.camera.rotation.z,0);
+  const y = await import('../years/index.ts');
+  const reefDay = y.setYear(y.reef);
+  await reefDay;
+  await assert.rejects(api.camera_fly(path),/1949/);
+  await y.setYear(y.today);
 });

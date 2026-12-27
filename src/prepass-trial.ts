@@ -25,6 +25,13 @@ export function createPrepassTrial(auto: AutoQuality, prepass: LeafPrepass, zoom
     /** Per frame, after auto quality's step. */
     step(now: number): void {
       // (with auto quality off too: it only flips a switch that changes no pixel; not while Profile GPU holds it)
+      if (auto.away) { // (a trial begun in the wood would end on the sea: "10 -> 2 ms, kept")
+        if (trial) { prepass.mode = 'auto'; lastDensity = 0; } // (not tried: again)
+        trial = null;
+        samples.length = 0;
+        next = now + 2000;
+        return;
+      }
       if (!ENABLED || auto.holding || auto.gpuMs <= 0) return;
       samples.push([now, auto.gpuMs]);
       while (samples.length && samples[0][0] < now - 5000) samples.shift();

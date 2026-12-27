@@ -1,3 +1,4 @@
+import { ancient } from './years/index.ts';
 /** A jump to another hill within the page: the old view stays on the screen, drifting closer, until the ground and the nearest woods of
  * the new place are in, then dissolves into it. (Shown at once, a quarry stood bare for three seconds before its grass came: 2026-12-26.) */
 /** On while a jump covers the picture: the streams then upload as fast as they can instead of a slice a frame. */
@@ -37,7 +38,7 @@ export async function jump(canvas: HTMLCanvasElement, move: () => { x: number; z
     let missing;
     do {
       await frame();
-      missing = waits.filter(w => !w.ready(x, z));
+      missing = waits.filter(w => !(ancient() && w.name.startsWith('forest')) && !w.ready(x, z));
     } while (missing.length && performance.now() - since < 6000);
     if (missing.length) console.warn('Jump timed out waiting for', missing.map(w => w.name));
     move(); // (on the fine relief now)

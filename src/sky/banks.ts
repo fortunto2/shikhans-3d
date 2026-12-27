@@ -123,6 +123,14 @@ export function footprint(pos: Vec3): Float {
   return smoothstep(-0.10, 0.27, cover).mul(below).mul(-0.49).add(1);
 }
 
+// Common weather column. A thin deck needs only these two samples
+// where the deep summer banks march through the full profile.
+export function bankColumn(p: Vec2, time: Float) {
+  const broad = noiseAt(p, 0).toVar();
+  const column = broad.add(noiseAt(turn(p).add(time.mul(0.009)), 0).mul(0.54)).toVar();
+  return { broad, column };
+}
+
 function mass(q: Vec2, h: Float, column: Float, seal: Float, damping: Float) {
   // Eight Worley cells per tile, one passes a point in 33 seconds.
   // The finer octave rises at a different rate, eroding the crest.
@@ -176,8 +184,7 @@ export function march(eye: Vec3, delta: Vec3, cheap = false) {
         const q = weather(point.xz).toVar();
         const fine = cheap ? float(0) : lobes(vec3(q.x, h.mul(0.32).sub(folds.mul(0.0032)), q.y).mul(3.4)).mul(mix(0.2, 0.02, wide));
         const p0 = vec2(q.x.mul(stretch), q.y);
-        const broad = noiseAt(p0, 0).toVar();
-        const column = broad.add(noiseAt(turn(p0).add(folds.mul(0.009)), 0).mul(0.54)).toVar();
+        const { broad, column } = bankColumn(p0, folds);
         If(wisps.greaterThan(0), () => {
           // Broad water mip follows bends. Offset it to favour one bank
           // while leaving the channel dark beneath a thinner veil.
