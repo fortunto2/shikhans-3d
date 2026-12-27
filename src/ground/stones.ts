@@ -22,7 +22,7 @@ import { closeVars, layClose, sunward, CLOSE } from './close-stone.ts';
 import { bareRock } from './stone.ts';
 import { touch } from '../crew.ts';
 
-const shakh = centre('shakhtau');
+const shakh = centre('shakhtau'), kush = centre('kushtau');
 const PHONE = touch, MANY = Number(new URLSearchParams(location.search).get('stones') ?? 1);
 const BODIES = Array.from({ length: PHONE ? 12 : 24 }, (_, i) => fracture(i % 12, i >= 12));
 const BLOCKS = [0, 1, 2, 3, 4], SLABS = [5, 6, 7], OUTCROPS = [9, 8, 11, 10];
@@ -84,6 +84,9 @@ function stoneIn(t: Tier, i: number, j: number): Stone | null {
     const bare = .8 + .2 * ribAt(x - tora.x, z - tora.z, SALT);
     if (dice > MANY * (0.006 + bare * (t.large ? t.rock : 1))) return null;
   }
+  // Leave gravel on the shoulder, but never promote steep turf to a slab.
+  if (t.size[1] > .75 && kind !== 2 && Math.abs(x - kush.x) < 650
+      && z - kush.z > -250 && z - kush.z < 1050 && heightAt(x, z) > 45) return null;
   const chance = kind === 2 || steep > 1.25 ? t.rock : kind === 1 ? t.scree : kind === 0 ? t.turf : 0;
   if (dice > MANY * (chance + 0.32)) return null;
   // Shorter fans of rubble collect immediately below a ledge.

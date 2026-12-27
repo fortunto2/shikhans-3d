@@ -15,6 +15,14 @@ import { CLOSE, SCREE_END, growLichen, layClose, sunward, type Close } from './c
 import { touch } from '../crew.ts';
 
 const tora = centre('toratau'), shakh = centre('shakhtau');
+const kush = centre('kushtau');
+export function shoulderGrass(p: Vec2, g: Vec4): Float {
+  const local = p.sub(vec2(kush.x, kush.z));
+  return smoothstep(-240, -60, local.y).mul(smoothstep(1050, 900, local.y))
+    .mul(smoothstep(650, 450, local.x.abs())).mul(smoothstep(35, 65, positionWorld.y))
+    .mul(smoothstep(.2, .06, g.x));
+}
+
 const paleRock = new URLSearchParams(location.search).get('scree') !== '0';
 const SIZE = touch ? 512 : 1024;
 const COUNT = Object.keys(FAR).length;
@@ -141,7 +149,7 @@ export function bareRock({ w, dx, dy, n, slope, n1, n3, dist, share: rock, lean,
  * the turf's grain, bare rock where `g.y` or the slope says so, scree by `g.w`. Inside a Fn, in uniform control flow: the
  * derivatives come first, each kind is then sampled only where it lies. `dist`: from the viewer.
  */
-export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, dist: Float, colour: Vec3, lean: Vec3, close?: Close): void {
+export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, dist: Float, colour: Vec3, lean: Vec3, close?: Close, mottling: Vec3 = vec3(1)): void {
   const w = positionWorld.toVar(), dx = w.dFdx().toVar(), dy = w.dFdy().toVar();
   const n1 = noiseAt(p.mul(0.21)).mul(0.5).toVar(), n2 = noiseAt(p.mul(1.3)).mul(0.5).toVar(), n3 = noiseAt(p.mul(0.045)).mul(0.5).toVar();
   const open = openness(p).toVar();
@@ -168,9 +176,10 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
     If(near.greaterThan(0), () => { grain.assign(mix(vec3(1), flat(3, 2.1, MEAN.sod, turf.mul(near), 0.35), near.mul(0.6))); });
     // (tufts and dry patches from half a metre to twenty, by the noises: no picture repeats them)
     const tone = n1.mul(0.22).add(n2.mul(0.2)).add(n3.mul(0.26)).toVar();
-    const ground = (meadow.mul(grain).mul(tone.add(1))).mul(mix(vec3(1), vec3(1.16, 1.02, 0.74), smoothstep(0.02, 0.3, tone))).toVar();
+    const ground = (meadow.mul(mottling).mul(grain).mul(tone.add(1))).mul(mix(vec3(1), vec3(1.16, 1.02, 0.74), smoothstep(0.02, 0.3, tone))).toVar();
+    const shoulder = shoulderGrass(p, g).toVar();
     // bare earth where the grass gives way to the stone
-    ground.assign(mix(ground, vec3(0.135, 0.108, 0.075).mul(n2.mul(0.5).add(1)), smoothstep(0.3, 0.46, max(hard, chips.sub(0.06))).mul(on).mul(0.8)));
+    ground.assign(mix(ground, vec3(0.135, 0.108, 0.075).mul(n2.mul(0.5).add(1)), smoothstep(0.3, 0.46, max(hard, chips.sub(0.06))).mul(on).mul(shoulder.oneMinus()).mul(0.8)));
     // Dry steppe over the shallow Toratau soil, grading into the fields.
     // Preserve local luminance variation and leave the blade palette alone.
     const local = p.sub(vec2(tora.x, tora.z)).toVar();
@@ -182,6 +191,10 @@ export function layStone(p: Vec2, n: Vec3, slope: Float, g: Vec4, meadow: Vec3, 
     const shade = mix(vec3(.52, .46, .34), vec3(.83, .78, .57), n3.add(.5));
     // (the photographs are of September: a summer slope is a third of the way there)
     ground.assign(mix(ground, mix(straw, shade, north).mul(ground.g), hill.mul(mix(float(0.34), float(1), season))));
+    // Keep some grain and blade shade, but lift the dark earth between seams.
+    const gold = vec3(.28, .24, .115).mul(n3.mul(.18).add(1));
+    const olive = vec3(.31, .305, .12).mul(mottling).mul(tone.add(1));
+    ground.assign(mix(ground, mix(gold, olive, near), shoulder.mul(near.mul(.32).add(.26))));
     c.addAssign(ground.mul(turf));
   });
   If(loose.greaterThan(0.01), () => {

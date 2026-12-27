@@ -32,7 +32,7 @@ import { detailPos } from '../planet.ts';
 import { sunPath } from '../sky/hours.ts';
 import { meadowColour } from '../terrain.ts';
 import { paintYear, countryShare, groundNode, reliefNode, normalNode, steepness } from '../ground-map.ts';
-import { layStone } from './stone.ts';
+import { layStone, shoulderGrass } from './stone.ts';
 import { closeVars } from './close-stone.ts';
 import { ledgeNormal, ledgeShare } from './ledges.ts';
 import { asReceivedShadow } from '../nanite-lib/three-gaps.ts';
@@ -137,7 +137,8 @@ export function applyFarFloor(mat: THREE.MeshStandardNodeMaterial, coverMap: Vec
     cutGullies(p, g);
     const bankColour = waterOf(p, g.z, b.x, wet);
     const turf = sward(p).toVar(), green = grassed(g).mul(float(1).sub(paved)).toVar();
-    layStone(p, base, slope, g, meadow.mul(mix(vec3(1), swardTone(turf.z), green)).toVar(), dist, colour, lean);
+    const mottling = mix(vec3(1), swardTone(turf.z), green).toVar();
+    layStone(p, base, slope, g, meadow, dist, colour, lean, undefined, mottling);
     // Tier 5 uses this material down to eye level too.
     const tilt = vec2(0).toVar(), pixel = max(p.dFdx().length(), p.dFdy().length()).toVar();
     paintYear(p,slope,dist,colour,paved,g,lean,tone);
@@ -219,7 +220,8 @@ export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps,
     const bankColour = waterOf(p, g.z, b.x, wet);
     const corner = float(0).toVar(), face = ledgeNormal(p, reliefNode(p), base, ledgeShare(p, bed, slope, dist), slope, corner, bare).toVar();
     const turf = sward(p).toVar(), green = grassed(g).mul(float(1).sub(paved)).mul(smoothstep(.2, .5, cover.r).oneMinus()).toVar();
-    layStone(p, face, slope, g, meadowColour(slope).mul(underGrass(p, cover.r, dist)).mul(mix(vec3(1), swardTone(turf.z), green)).toVar(), dist, colour, lean, close); // (in the blades' shade: src/grass.ts)
+    const mottling = mix(vec3(1), swardTone(turf.z), green).toVar();
+    layStone(p, face, slope, g, meadowColour(slope).mul(underGrass(p, cover.r, dist)).toVar(), dist, colour, lean, close, mottling); // (in the blades' shade: src/grass.ts)
     lean.addAssign(vec3(turf.x, 0, turf.y).add(stalks()).mul(green));
     If(dist.lessThan(LITTER_GONE), () => {
       const fl = floorAt(maps, litter, p, dist, cover, g.x, uv0, duv, dx, dy);
@@ -232,7 +234,7 @@ export function applyFloor(mat: THREE.MeshStandardNodeMaterial, maps: FloorMaps,
       });
     });
     If(dist.lessThan(12).and(g.w.max(g.y).greaterThan(0.08)).and(g.y.lessThan(0.64)), () => {
-      const earth = screePocket(p).mul(smoothstep(0.08, 0.34, g.w.max(g.y))).mul(float(1).sub(smoothstep(0.34, 0.64, g.y)))
+      const earth = screePocket(p).mul(shoulderGrass(p, g).oneMinus()).mul(smoothstep(0.08, 0.34, g.w.max(g.y))).mul(float(1).sub(smoothstep(0.34, 0.64, g.y)))
         .mul(float(1).sub(smoothstep(6, 12, dist))).mul(float(1).sub(smoothstep(0.48, 0.93, slope)));
       colour.mulAssign(mix(vec3(1), vec3(0.32, 0.215, 0.145), earth.mul(dust.mul(0.3).add(0.84))));
     });

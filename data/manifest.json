@@ -40,8 +40,8 @@
   "sha256": "092f5feed2ba9a95b621e6589749b51b6d7f8a6f558f04d8e75cb6aac3d2fa4a"
  },
  "valley/farwood.bin": {
-  "bytes": 1211793,
-  "sha256": "253d2a47f10d3c43468771c0ba30ecf7f1f1bfc7a1f466925f24a0797828ff15"
+  "bytes": 1211895,
+  "sha256": "aced86bc726b571e195b346da8cf5740d3cfbafc8eb3f2b403e77b404482dacf"
  },
  "valley/fields.bin": {
   "bytes": 150561,
@@ -60,8 +60,8 @@
   "sha256": "b47c59b62a0cc24a0e3faeaa92b8648d0b2b308b058f018c2f442343d739c5b1"
  },
  "valley/kushtau/cover.bin": {
-  "bytes": 843808,
-  "sha256": "2541733e8092e86eb8b96fa6d828e300344534a6b5c7aae302050a108e3493c2"
+  "bytes": 840605,
+  "sha256": "f063bfbeb6aca402da5e589924731eff71469f938286121ea043383cc0156f26"
  },
  "valley/kushtau/farColour.jpg": {
   "bytes": 581586,
@@ -72,8 +72,8 @@
   "sha256": "13a1165d4fffd3b7d9c6ea2d7be96717b72539692e46fdf496b2c4c35f083ae9"
  },
  "valley/kushtau/kind.jpg": {
-  "bytes": 663961,
-  "sha256": "cc200b188fd7e839f62286f7c44a86f2eaffc96e21525d09bcf262bcf03a64b8"
+  "bytes": 615019,
+  "sha256": "ed3a074195c7c87decff739effcc48923e1ec15c75718ae6cee33f576d2ea1b7"
  },
  "valley/kushtau/river.json": {
   "bytes": 18464,

@@ -172,6 +172,75 @@ def woodland(path, h, lean, rgb, rock, scree):
     file.write_bytes(gzip.compress(cover.tobytes(), 9, mtime=0))
 
 
+def south_shoulder(path, out, h, slope, rib, x, z):
+    """Kushtau's short turf covers even pale ribs except at convex breaks."""
+    # The east face continues behind the summit survey origin.
+    east = ramp(-180, 40, x)
+    south = ramp(-40 - 300*east, 15 - 210*east, z) * ramp(25, 45, h)
+    rock = np.zeros_like(h)
+    # Survey metres along the convex lip, then splays down its flanks.
+    # Work locally so the fine fracture noise never tiles across the hill.
+    box = np.s_[slice(*z[:, 0].searchsorted([560, 940])), slice(*x[0].searchsorted([-350, -80]))]
+    u, v = np.broadcast_arrays(x, z)
+    u, v = u[box], v[box]
+    rng = np.random.default_rng(672)
+
+    def noise(radius):
+        field = nd.gaussian_filter(rng.standard_normal(u.shape), radius)
+        return field / field.std()
+
+    edge = noise(.55)
+    a = u + 1.8*noise(3) + .55*edge
+    b = v + 1.6*noise(4) + .6*noise(.6)
+    width = .45*noise(2) + .32*edge
+    breaks = noise(3) + .52*noise(.7)
+    # A broken mass at the bend, tapering into isolated downslope seams.
+    lip = ramp(92, 24, np.hypot(a + 207, (b - 710)*1.65))
+    for x0, z0, x1, z1, radius in [
+        (-267, 592, -252, 680, 1.7), (-252, 680, -216, 708, 2),
+        (-216, 708, -156, 724, 1.5), (-156, 724, -119, 750, .85),
+        (-274, 622, -264, 677, .9), (-266, 688, -235, 713, 1.3),
+        (-242, 676, -201, 705, .95), (-208, 718, -163, 731, 1.1),
+        (-200, 706, -174, 711, .7), (-174, 717, -133, 733, .75),
+        (-254, 668, -307, 733, .8), (-250, 691, -275, 797, 1.1),
+        (-239, 698, -246, 758, .6), (-224, 704, -211, 850, 1),
+        (-213, 715, -198, 777, .65), (-191, 722, -152, 828, .85),
+        (-175, 731, -158, 764, .55), (-144, 743, -97, 804, .65),
+        (-236, 689, -214, 701, 2.3), (-223, 697, -202, 711, 3),
+        (-213, 702, -184, 712, 1.6), (-198, 718, -181, 721, 2.2),
+        (-244, 692, -265, 748, .85), (-232, 696, -234, 770, .7),
+        (-219, 706, -207, 749, .65), (-204, 715, -176, 796, .8),
+        (-181, 723, -143, 789, .65), (-163, 729, -131, 775, .85),
+        (-236, 679, -194, 699, 1.35), (-191, 704, -152, 717, 1.4),
+    ]:
+        dx, dz = x1 - x0, z1 - z0
+        t = np.clip(((a-x0)*dx + (b-z0)*dz) / (dx*dx + dz*dz), 0, 1)
+        distance = np.hypot(a-x0-t*dx, b-z0-t*dz)
+        band = ramp(-.85, .65, radius * (1 + 1.5*lip) + width - distance)
+        rock[box] = np.maximum(rock[box], band * ramp(-radius, .2, breaks + .65*lip))
+    rock[box] *= 1 - lip * (.18 + .82*ramp(1, 1.7, edge))
+    rock *= ramp(-.65, .05, rib) * ramp(.13, .35, slope)
+    chips = .26 * nd.maximum_filter(rock, 3) * (1 - rock)
+    for channel, share in enumerate((rock, chips)):
+        out[..., channel] += south * (share - out[..., channel])
+
+    # Crags and planting read the 10 m survey. Keep its classes in
+    # register with the fine material and bridge short gaps in wooded cuts.
+    file = path / 'cover.bin'
+    cover = read(file, 'u1').reshape(1281, 1281, 4).copy()
+    patch = cover[420:861, 420:861]
+    height, kind = patch[..., 0], patch[..., 1]
+    land = (south[::5, ::5] > .5) & (kind != 4) & (patch[..., 3] == 0)
+    woods = height >= 5
+    gap = nd.binary_closing(woods, iterations=2) & (rib[::5, ::5] < -.22)
+    height[land & (z[::5] > 50) & gap & ~woods] = 7
+    # A narrow seam crossing a cell does not support a 10 m cluster.
+    hard, loose = nd.uniform_filter(out[..., :2], (5, 5, 1))[::5, ::5].transpose(2, 0, 1)
+    material = np.where(height >= 3, 3, np.where(hard > .75, 2, loose > .32))
+    kind[land] = material[land]
+    file.write_bytes(gzip.compress(cover.tobytes(), 9, mtime=0))
+
+
 def build(key):
     name, half, step = HILLS[key]
     path = ROOT / 'public' / 'valley'
@@ -200,6 +269,9 @@ def build(key):
             scree = np.maximum(scree, sandbars(rgb, x, z, h, slope))
     # A little soil between the chips, including under minification.
     out = np.stack([nd.gaussian_filter(q, 1.45 / step) for q in (rock, scree)] + [sky], axis=2)
+    if key == 'kushtau':
+        south_shoulder(path, out, h, slope, rib, x, z)
+        rock, scree = out[..., 0], out[..., 1]
     Image.fromarray(np.rint(out.clip(0, 1) * 255).astype('uint8')).save(path / 'kind.jpg', quality=93, subsampling=0)
     print(key, h.shape, 'rock and scree m²', *(int((q > .5).sum() * step**2) for q in (rock, scree)))
 

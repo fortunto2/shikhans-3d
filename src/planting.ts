@@ -135,7 +135,13 @@ export const tryBush: Try = (cfg, x, z, rnd, out) => {
   const edge = bank(x, z);
   const shore = willow(x+hill.at[0],z+hill.at[1]) ? .86 : edge && edge.d < 16 ? (edge.d < 13 ? 0.14 : 0) : coverAt(x, z, 3) > 0.02 ? 0.8 : 0;
   const patch = smoothstep(fbm(x / 90 + 1.3, z / 90 - 6.1, 3), 0.56, 0.72);
-  const keep = Math.max(canopy > 6 ? 0.36 : 0, rim * 1.35, shore, 0.02 + 0.22 * patch);
+  // Single low shrubs on the open south shoulder, keeping the wooded gullies dense.
+  const short = HILL_KEY === 'kushtau' && z > 0 && z < HILL_HALF && Math.abs(x) < HILL_HALF
+    && !shore && canopy < .2 && heightAt(x, z) > 45;
+  // A few sheltered pockets where the slope cups upwards across a hollow.
+  const hollow = short && Math.abs(x) < 400 && z < 950
+    && heightAt(x - 12, z) + heightAt(x + 12, z) > 2 * heightAt(x, z) + 1;
+  const keep = short ? .026 + (hollow ? .035 + .24 * patch : 0) : Math.max(canopy > 6 ? 0.36 : 0, rim * 1.35, shore, 0.02 + 0.22 * patch);
   // On the open foot only the moist seams carry shrubs. Leave space
   // between clumps and keep the scree apron almost clear.
   const steppe = HILL_KEY === 'toratau' && canopy < 2 && !shore && Math.abs(x) < 850 && z > -1680 && z < 940;
@@ -153,7 +159,7 @@ export const tryBush: Try = (cfg, x, z, rnd, out) => {
   const name = evergreen ? 'Pine Hill' : seam ? 'Bush Spiraea' : shore ? 'Bush Willow' : canopy > 4 ? 'Bush Hazel' : rnd() < .82 - .52 * lip ? 'Bush Spiraea' : 'Bush Hazel';
   const rot = rnd() * Math.PI * 2;
   // Taller clumps alternate with spaces below the crowns on a sheltered edge.
-  const scale = evergreen ? .118 + .062 * rnd() : (0.45 + rnd() * rnd() * 1.25) * (canopy > 4 ? .69 + patch * .67 : 1) + lip * .65;
+  const scale = short ? .42 + rnd() * rnd() * .45 : evergreen ? .118 + .062 * rnd() : (0.45 + rnd() * rnd() * 1.25) * (canopy > 4 ? .69 + patch * .67 : 1) + lip * .65;
   const turn = evergreen ? 0 : autumnAt(x, z, rnd(), name);
   // Consume the same random draws even when the refined verge removes a plant.
   const tint = withAutumn(rnd() * 6.28, turn);
