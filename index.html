@@ -98,6 +98,8 @@
       .touch-btn.on { background: rgb(166 220 142 / 60%); }
       body:not(.is-ready) :is(.touch-stick, .touch-pad) { visibility: hidden; }
       @media (max-height: 460px) { body.touch #tip { top: 62px; max-width: calc(100vw - 180px); } :is(.touch-stick, .touch-pad) { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 124px); } .touch-stick { width: 128px; height: 128px; } .touch-stick .n, .touch-stick .s { left: 42px; } .touch-stick .w, .touch-stick .e { top: 42px; } .touch-knob { left: 38px; top: 38px; } .touch-btn { width: 50px; height: 50px; } }
+      /* a narrow phone: the year and the hour take a row each (side by side the year's track had no width left), what stands over the panel moves up by that row */
+      @media (max-width: 560px) { body.touch #line { grid-template-columns: 1fr; gap: 0; } body.touch .pop { max-height: calc(100dvh - 276px); } :is(.touch-stick, .touch-pad) { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 210px); } }
       .loading { position: fixed; inset: 0; z-index: 100; display: grid; place-content: center; gap: 14px; padding: 24px; box-sizing: border-box; background: var(--bg); transition: opacity 900ms, visibility 900ms; }
       .loading:has(> button) { align-content: safe center; overflow: auto; }
       .loading > button { position: sticky; bottom: 0; background: var(--bg); }
