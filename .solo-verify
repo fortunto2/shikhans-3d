@@ -1,0 +1,2 @@
+# The Stop gate runs this line every turn: what is public, and where files live.
+bash scripts/check.sh quick

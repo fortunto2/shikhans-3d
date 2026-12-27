@@ -22,6 +22,8 @@
   "type": "module",
   "scripts": {
     "data": "node data/get.mjs",
+    "data:list": "node data/list.mjs",
+    "check": "bash scripts/check.sh",
     "postinstall": "npm ci --prefix src/hold --ignore-scripts --no-audit --no-fund && node data/get.mjs",
     "dev": "vite",
     "build": "tsc -p . && tsc -p tools && node tools/check-lib.ts && vite build",

@@ -1,0 +1,4 @@
+#!/bin/bash
+# The commits about to leave: no private lines, no data of the land. $1 is the remote; only the public one is judged.
+[ "$1" = origin ] || exit 0
+exec node scripts/public.mjs --push

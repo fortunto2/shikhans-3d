@@ -6,3 +6,7 @@ public/valley
 public/audio
 public/life
 public/people
+.DS_Store
+_work
+CLAUDE.local.md
+.claude

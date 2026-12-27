@@ -1,0 +1,36 @@
+# The structure sensor's data (scripts/entropy.py): the place of every file. First match wins.
+extends = "entropy-base.toml"
+
+place = [
+  { glob = ".githooks/pre-push", who = "git: the commits about to leave (scripts/public.mjs)", whose = "tool" },
+  { glob = ".github/workflows/desktop.yml", who = "GitHub Actions: the page as one file for Windows and macOS", whose = "tool" },
+  { glob = "CONTRIBUTING.md", who = "people who want to help", whose = "docs" },
+  { glob = "NOTICE.md", who = "people: parts made by others", whose = "docs" },
+  { glob = "LICENSES/*", who = "people: full texts of others' licences", whose = "docs" },
+  { glob = "package*.json", who = "npm", whose = "tool" },
+  { glob = "tsconfig.json", who = "tsc", whose = "tool" },
+  { glob = "vite.config.ts", who = "Vite", whose = "tool" },
+  { glob = "index.html", who = "Vite: the valley", whose = "engine" },
+  { glob = "hold.html", who = "Vite: the game", whose = "engine" },
+  { glob = "bark.html", who = "a person: the bench for bark", whose = "tool" },
+  { glob = "far.html", who = "a person: the bench for the ground's far tiles", whose = "tool" },
+  { glob = "forge.html", who = "a person: the bench for generated rock", whose = "tool" },
+  { glob = "data/*", who = "npm run data, npm run data:list", whose = "tool", ext = [".mjs", ".json"] },
+  { glob = "desktop/**", who = "cargo: the program that carries the page (desktop/NOTES.md)", whose = "engine" },
+  { glob = "docs/engine-notes.md", who = "agents and people: how the renderer works (CLAUDE.md)", whose = "docs" },
+  { glob = "docs/*.jpg", who = "README.md", whose = "docs" },
+  { glob = "land/*", who = "a person: the programs that make the land's data", whose = "tool" },
+  { glob = "public/**", who = "the page: stars, people of the game, the sound engine, credits", whose = "engine" },
+  { glob = "scripts/*", who = "npm run check, the git hooks", whose = "tool", ext = [".mjs", ".sh", ".py", ".toml"] },
+  { glob = "src/nanite-lib/**", who = "the engine: the cluster renderer", whose = "engine" },
+  { glob = "src/**", who = "the page and the game", whose = "engine" },
+  { glob = "tools/**", who = "npm run harness, npm run typecheck (tools/AGENTS.md)", whose = "tool" },
+]
+folder = []
+listed = []
+crowded = [{ dir = "src", allowed = 140 }, { dir = "src/hold", allowed = 39 }, { dir = "src/hold/generated/voice", allowed = 51 }, { dir = "tools/probes", allowed = 39 }]
+owned = []
+
+[repo]
+maps = ["CLAUDE.md"]
+links = ["AGENTS.md"]

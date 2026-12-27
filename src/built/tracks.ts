@@ -41,7 +41,7 @@ export function tracksAtGate() {
     if(!name.startsWith('car')) continue;
     const angle=heading*Math.PI/180,c=Math.cos(angle),s=Math.sin(angle);
     const point=(a:number,d:number)=>p(x+c*a+s*d,z+s*a-c*d,.07);
-    b.face(point(-1,-2),point(-1,2),point(1,2),point(1,-2),0x45392c);
+    b.face(point(-.66,-1.7),point(-.66,1.7),point(.66,1.7),point(.66,-1.7),0x2b2824);
   }
   for(const route of tracks) for(let i=1;i<route.length;i++) {
     const [x,z]=route[i-1],u=route[i][0]-x,v=route[i][1]-z;
