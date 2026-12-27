@@ -17,9 +17,9 @@ globalThis.location = { search: '?seed=1' };
 globalThis.matchMedia = () => ({ matches: false });
 globalThis.self = new EventTarget();
 
-const survey = gunzipSync(readFileSync(new URL('../public/valley/fields.bin', import.meta.url)));
-const atlas = await import('./fields/atlas.ts');
-const { hill } = await import('./hill.ts');
+const survey = gunzipSync(readFileSync(new URL('../../public/valley/fields.bin', import.meta.url)));
+const atlas = await import('./atlas.ts');
+const { hill } = await import('../hill.ts');
 atlas.fill(survey);
 
 /** Middles of cells deep in standing wheat, in the hill's own metres. */
@@ -30,7 +30,7 @@ for (let j = 0; j < 1024 && deep.length < 400; j += 3) for (let i = 0; i < 1024;
 }
 
 test('the plough goes round a sinkhole', async () => {
-  const { pits } = await import('./built/pitdata.ts');
+  const { pits } = await import('../built/pitdata.ts');
   const sown = pits.filter(([x, z, r, depth]) => depth > 1 && r > 9 && survey[(Math.round(z / 12.5 + 511.5) * 1024 + Math.round(x / 12.5 + 511.5)) * 4 + 3] > 40 &&
     pits.every((q) => q[0] === x && q[1] === z || Math.hypot(q[0] - x, q[1] - z) > r + q[2] + 40));
   assert.ok(sown.length > 1, `${sown.length} deep in a field`);

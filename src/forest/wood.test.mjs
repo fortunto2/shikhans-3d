@@ -1,9 +1,9 @@
-import { T } from './moves-real.mjs';
+import { T } from '../moves-real.mjs';
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
 const {uv,float,vec3}=await import('three/tsl');
-const {barkNormal}=await import('./forest/bark-look.ts');
-const stems=await import('./forest/stems.ts');
+const {barkNormal}=await import('./bark-look.ts');
+const stems=await import('./stems.ts');
 // Emit real WGSL without a canvas context, adapter or GPU. Force the normal to be read.
 const r=new T.WebGPURenderer({canvas:{width:1,height:1,addEventListener(){},style:{}}});
 r.hasFeature=()=>false;
@@ -19,7 +19,7 @@ assert.ok(frag.includes('discard;'),'solid branches still cross the face');
 for (const k of ['0.75','0.95','2.1','0.03']) assert.ok(frag.includes(k),k);
 assert.ok(frag.indexOf('dpdx')<frag.indexOf('discard;'));
 // The limb used in the walk trace is a real cross section in Lime Small.
-const {generateTree}=await import('./species.ts'),{VARIANTS}=await import('./trees.ts');
+const {generateTree}=await import('../species.ts'),{VARIANTS}=await import('../trees.ts');
 const {bark}=generateTree(VARIANTS.find(v=>v.preset==='Lime Small'));
 let crossed=false;
 for(let i=0;i<bark.pos.length/3-6;i++){

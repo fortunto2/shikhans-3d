@@ -1,11 +1,11 @@
-import './moves-real.mjs';
+import '../moves-real.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,writeFileSync} from 'node:fs';
-const v=await import('./valley.ts'), {setHill}=await import('./hill.ts');
-const {years,setYear,advanceYear}=await import('./years/index.ts'),{local,stopSkin}=await import('./years/skin.ts');
-const {plantTile,tileGrid}=await import('./planting.ts'),{VARIANTS}=await import('./trees.ts');
-const grid=async n=>v.unpack(Uint8Array.from(readFileSync(new URL('../public/valley/shakhtau/'+n,import.meta.url))).buffer);
+const v=await import('../valley.ts'), {setHill}=await import('../hill.ts');
+const {years,setYear,advanceYear}=await import('./index.ts'),{local,stopSkin}=await import('./skin.ts');
+const {plantTile,tileGrid}=await import('../planting.ts'),{VARIANTS}=await import('../trees.ts');
+const grid=async n=>v.unpack(Uint8Array.from(readFileSync(new URL('../../public/valley/shakhtau/'+n,import.meta.url))).buffer);
 const cfg={radius:6380,salt:1,names:Object.fromEntries(VARIANTS.map((v,i)=>[v.preset,i])),heights:VARIANTS.map(v=>v.height),
  treeDensity:.014,bushDensity:.009,pine:[],leaf:[],bushEvergreen:[],bushLeafy:[]};
 const {n,origin}=tileGrid(cfg.radius);

@@ -1,8 +1,8 @@
-import './moves-real.mjs';
+import '../moves-real.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { proportions } = await import('./ground/stones.ts'), { mulberry32 } = await import('./noise.ts');
-const { woodland, bytes } = await import('./years/skin.ts'), { HILLS } = await import('./hill.ts');
+const { proportions } = await import('./stones.ts'), { mulberry32 } = await import('../noise.ts');
+const { woodland, bytes } = await import('../years/skin.ts'), { HILLS } = await import('../hill.ts');
 
 test('large stones come in slabs, lumps, cubes and standing shards', () => {
   const rnd = mulberry32(7), all = Array.from({ length: 4000 }, () => proportions(rnd, true));
@@ -20,7 +20,7 @@ test('wood of a past year is painted only where trees are planted for that year'
 
 test('everyone who borrows the stones\' material hands it all four numbers of a stone', async () => {
   const { readFileSync } = await import('node:fs');
-  const crags = readFileSync(new URL('./built/crags.ts', import.meta.url), 'utf8'), stones = readFileSync(new URL('./ground/stones.ts', import.meta.url), 'utf8');
+  const crags = readFileSync(new URL('../built/crags.ts', import.meta.url), 'utf8'), stones = readFileSync(new URL('./stones.ts', import.meta.url), 'utf8');
   assert.match(stones, /make\('spread', 4\)/);
   assert.match(crags, /\['spread',spread,4\]/); // with two the height was 0: black slits on the rock
 });

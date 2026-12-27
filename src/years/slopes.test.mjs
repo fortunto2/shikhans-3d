@@ -1,7 +1,7 @@
-await import('./moves-real.mjs');
+await import('../moves-real.mjs');
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const { closeOver, woodRound } = await import('./years/slopes.ts'), { piste } = await import('./built/mask.ts'), { HILLS } = await import('./hill.ts');
+const { closeOver, woodRound } = await import('./slopes.ts'), { piste } = await import('../built/mask.ts'), { HILLS } = await import('../hill.ts');
 
 const [cx, cz] = HILLS.kushtau.at, names = { 'Birch Old': 0, 'Maple Norway': 1, 'Lime Small': 2, 'Oak Stand': 3, 'Aspen Tall': 4, 'Bush Hazel': 5 };
 const cfg = { salt: 7, names, heights: [16, 15, 9, 18, 17, 2] };

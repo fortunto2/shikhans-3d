@@ -1,5 +1,5 @@
 process.env.MOVES_PHONE = '1'; // (a phone's reach: only Kushtau's own tiles are planted there, so no other hill's worker comes in between)
-await import('./moves-real.mjs');
+await import('../moves-real.mjs');
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -12,7 +12,7 @@ globalThis.Worker = class {
   }
   terminate() {}
 };
-const y = await import('./years/index.ts'), { hill, HILLS } = await import('./hill.ts'), { followForest } = await import('./forest-window.ts');
+const y = await import('./index.ts'), { hill, HILLS } = await import('../hill.ts'), { followForest } = await import('../forest-window.ts');
 
 test('the pistes of Kushtau are planted again for the year one chooses, not for the one the worker was opened with', async () => {
   const cfg = { radius: 6380, salt: 1, names: {}, heights: [], treeDensity: .014, bushDensity: .009, pine: [], leaf: [], bushEvergreen: [], bushLeafy: [] };

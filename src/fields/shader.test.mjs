@@ -18,7 +18,7 @@ globalThis.matchMedia = () => ({ matches: false });
 globalThis.self = new EventTarget(); globalThis.window = globalThis.self;
 const THREE = await import('three/webgpu');
 const { Fn, float, vec3, positionWorld, instanceIndex, storage } = await import('three/tsl');
-const atlas = await import('./fields/atlas.ts'), { harvest } = await import('./fields/paint.ts'), { cropStand } = await import('./fields/crops.ts');
+const atlas = await import('./atlas.ts'), { harvest } = await import('./paint.ts'), { cropStand } = await import('./crops.ts');
 
 const renderer = new THREE.WebGPURenderer({ canvas: { style: {}, addEventListener() {}, getContext: () => null, setAttribute() {}, width: 1, height: 1 } });
 const { backend } = renderer;

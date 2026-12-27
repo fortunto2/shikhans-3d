@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 
-const file = n => readFileSync(new URL('../' + n, import.meta.url));
+const file = n => readFileSync(new URL('../../' + n, import.meta.url));
 const years = [1949, 1962, 1975, 1984, 2012, 2016, 2022, 2024], STEP = 4, X0 = -1200, Z0 = -1120;
 const AT = [-1027.1, -10586.9]; // HILLS.shakhtau.at
 const pack = gunzipSync(process.env.YEARS_BIN ? readFileSync(process.env.YEARS_BIN) : file('public/valley/years.bin'));

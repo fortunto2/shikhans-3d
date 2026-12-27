@@ -1,9 +1,9 @@
-import { controls, land, T, bank } from './moves-real.mjs';
+import { controls, land, T, bank } from '../moves-real.mjs';
 import { writeFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import assert from 'node:assert/strict';
-const { watchStems,walkStems,clearance }=await import('./forest/stems.ts');
-const { VARIANTS }=await import('./trees.ts');
+const { watchStems,walkStems,clearance }=await import('./stems.ts');
+const { VARIANTS }=await import('../trees.ts');
 const meadow=[-1450,620,0], edge=[-4060.329286,2840.37437,1.192145235];
 assert.ok(bank(...edge).cut>.89);
 const rows=[], bad=[], cuts=[];

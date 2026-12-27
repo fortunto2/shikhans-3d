@@ -46,7 +46,7 @@ Useful addresses: `?hill=toratau|shakhtau|kushtau|yuraktau&hour=6.6&year=1949&se
   a grass program stays under 145 KB of WGSL. A saving is measured on the device it is for.
 - **Files under about 350 lines**, functions named for what they do. Texts of the page live in `src/text.ts`; the target is Russian,
   English and Bashkir everywhere. Bashkir names: Торатау, Ҡуштау, Йөрәктау, Шахтау.
-- **Tests sit beside the code** as `*.test.mjs` (geometry, years, planting, shader text). A new rule comes with a test that fails without it.
+- **Tests sit in the folder of what they test** as `*.test.mjs` (geometry, years, planting, shader text). A new rule comes with a test that fails without it.
 - When the land's data changes: `npm run data:list` and commit `data/manifest.json` in the hour the site gets the data,
   otherwise a fresh checkout downloads files that do not match.
 

@@ -1,11 +1,11 @@
 // The buttons under the slider of years: every year has something to show, and from each place one sees it on the real relief.
-import './moves-real.mjs';
+import '../moves-real.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const v = await import('./valley.ts'), y = await import('./years/index.ts'), { stopSkin, local } = await import('./years/skin.ts');
-const { HILLS } = await import('./hill.ts'), { sights, seen } = await import('./years/sights.ts'), { nearStairs } = await import('./stair/way.ts');
-const fine = async (n) => v.unpack(Uint8Array.from(readFileSync(new URL('../public/valley/' + n, import.meta.url))).buffer);
+const v = await import('../valley.ts'), y = await import('./index.ts'), { stopSkin, local } = await import('./skin.ts');
+const { HILLS } = await import('../hill.ts'), { sights, seen } = await import('./sights.ts'), { nearStairs } = await import('../stair/way.ts');
+const fine = async (n) => v.unpack(Uint8Array.from(readFileSync(new URL('../../public/valley/' + n, import.meta.url))).buffer);
 const hill = await fine('shakhtau/hill.bin');
 
 /** Where the middle of the picture meets the ground, up to 3 km away. */

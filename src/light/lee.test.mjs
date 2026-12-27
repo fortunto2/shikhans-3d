@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { land } from './moves-real.mjs';
-const { leeAt, Lee } = await import('./light/lee.ts'), { setHour, sunPath } = await import('./sky/hours.ts');
-const { underSteel } = await import('./village/grass.ts'), { WAY, fromStairs, nearStairs } = await import('./stair/way.ts');
+import { land } from '../moves-real.mjs';
+const { leeAt, Lee } = await import('./lee.ts'), { setHour, sunPath } = await import('../sky/hours.ts');
+const { underSteel } = await import('../village/grass.ts'), { WAY, fromStairs, nearStairs } = await import('../stair/way.ts');
 const at = (x, z, h) => { setHour(h); return leeAt(x, land.floor(x, z) + 1.7, z, sunPath.value, land.floor); };
 
 test('in the evening the east foot of Toratau lies in its shade, the west side and the plain in the sun', () => {
@@ -38,7 +38,7 @@ test('it fades with the day: no step when the sun goes down or comes up', () => 
 test('in the shade a brighter thing stays brighter, with or without a low sun in the picture', () => {
   // The arithmetic of film.ts for a grey of luminance l
   const step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const film = readFileSync(new URL('./light/film.ts', import.meta.url), 'utf8'), [, from, to] = film.match(/add\(smoothstep\(([\d.]+), ([\d.]+), luminance\)\.oneMinus\(\)\.mul\(lee\.mul\(OPEN\)\)\)/).map(Number);
+  const film = readFileSync(new URL('./film.ts', import.meta.url), 'utf8'), [, from, to] = film.match(/add\(smoothstep\(([\d.]+), ([\d.]+), luminance\)\.oneMinus\(\)\.mul\(lee\.mul\(OPEN\)\)\)/).map(Number);
   const open = Number(film.match(/\?\? ([\d.]+)\);/)[1]);
   for (const lee of [0, 0.5, 1]) for (const glare of [0, 0.5, 1]) {
     let last = 0;
@@ -51,7 +51,7 @@ test('in the shade a brighter thing stays brighter, with or without a low sun in
   }
 });
 test('at noon open shade is dark but not black, the sunlit ground keeps its tone, and nothing brighter comes out darker', () => {
-  const film = readFileSync(new URL('./light/film.ts', import.meta.url), 'utf8'), shade = Number(film.match(/get\('shade'\) \?\? ([\d.]+)/)[1]), pivot = Number(film.match(/PIVOT = ([\d.]+)/)[1]);
+  const film = readFileSync(new URL('./film.ts', import.meta.url), 'utf8'), shade = Number(film.match(/get\('shade'\) \?\? ([\d.]+)/)[1]), pivot = Number(film.match(/PIVOT = ([\d.]+)/)[1]);
   const floor = Number(film.match(/clamp\(([\d.]+), PIVOT\)/)[1]), step = (a, b, v) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
   const lift = (l) => l * (Math.min(pivot, Math.max(floor, l)) / pivot) ** (shade - 1), aces = (x) => { x /= .6; return Math.max(0, (x * (x + .0245786) - .000090537) / (x * (.983729 * x + .432951) + .238081)); };
   const tone = (l) => { const v = lift(l), o = aces(v * (1 + .34 * (1 - step(.005, .16, v)))); return 255 * (o < .0031308 ? 12.92 * o : 1.055 * o ** (1 / 2.4) - .055); };

@@ -1,11 +1,11 @@
-import { controls } from './moves-real.mjs';
+import { controls } from '../moves-real.mjs';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { centre } from './survey.ts';
-const v=await import('./valley.ts');
-const y=await import('./years/index.ts');
-const {rectangle}=await import('./years/upload.ts');
+import { centre } from '../survey.ts';
+const v=await import('../valley.ts');
+const y=await import('./index.ts');
+const {rectangle}=await import('./upload.ts');
 // CPU reference for the WGSL grid coordinates, including f32 storage
 // and the sub-rectangle of the original texture backed up on the card.
 function shader(n,layer) {
@@ -22,7 +22,7 @@ function shader(n,layer) {
   };
 }
 const {x:cx,z:cz}=centre('shakhtau');
-const grid=async n=>v.unpack(Uint8Array.from(readFileSync(new URL('../public/valley/'+n,import.meta.url))).buffer);
+const grid=async n=>v.unpack(Uint8Array.from(readFileSync(new URL('../../public/valley/'+n,import.meta.url))).buffer);
 const sh=await grid('shakhtau/hill.bin'), to=await grid('hill.bin'), detail=await grid('detail.bin');
 const here=()=>v.installFine('shakhtau',sh,new ArrayBuffer(0));
 const h=(x,z)=>v.heightAt(cx+x,cz+z);
@@ -103,7 +103,7 @@ test('three-second sink under the real walker, retarget and swap surveys',async(
   console.log('walker error',error);
 });
 test('a house and a mounted rider remain on the moving surface',async()=>{
-  const {Batch,followFoundations}=await import('./village/batch.ts');
+  const {Batch,followFoundations}=await import('../village/batch.ts');
   const b=new Batch(false),x=cx-300,z=cz-48;
   b.frame(x,v.heightAt(x,z),z,0);b.box(0,0,0,8,3,4,0xffffff);
   const mesh=b.mesh(), c=controls(x,z,0);
@@ -120,7 +120,7 @@ test('a house and a mounted rider remain on the moving surface',async()=>{
   await tick(2024);
 });
 test('the streaming slot moves a root and its culling box, then restores both',async()=>{
-  const {carryRoots}=await import('./forest-window.ts');
+  const {carryRoots}=await import('../forest-window.ts');
   const x=cx+summit[0],z=cz+summit[1];
   const data=new Float32Array([x,start-.25,z,1,0,1,0,0]);
   const forest={chunks:{size:[1],start:[0],box:new Float32Array(6)},instA:data.slice(0,4),instB:data.slice(4),
@@ -137,7 +137,7 @@ test('the streaming slot moves a root and its culling box, then restores both',a
   assert.equal(forest.instA[1],data[1]);
 });
 test('crowns that were out while the year changed come back on the ground of the new year',async()=>{
-  const {carryRoots}=await import('./forest-window.ts');
+  const {carryRoots}=await import('../forest-window.ts');
   const data=new Float32Array([cx-300,start-.25,cz-48,1,0,1,0,0]);
   const forest={chunks:{size:[1],start:[0],box:new Float32Array(6)},instA:data.slice(0,4),instB:data.slice(4),
     inst:{value:{}},typeValues:[{z:2,w:10}]};
@@ -171,7 +171,7 @@ test('the quarry only goes down, inferred eastern spoil only goes up',async()=>{
   assert.equal(wrong,0);
 });
 test('the Seleuk keeps its water past the foot in every year',async()=>{
-  const river=JSON.parse(readFileSync(new URL('../land/lakes.json',import.meta.url),'utf8'));
+  const river=JSON.parse(readFileSync(new URL('../../land/lakes.json',import.meta.url),'utf8'));
   const line=(function find(o){
     if(!o||typeof o!=='object')return;
     if(o.osm===128969127)return o.points;
@@ -239,9 +239,9 @@ test('the pit has a level pond only since 2016, with a higher sill all around it
   await tick(2024);
 });
 test('the stair strip, collision, deck and visible mesh use the same date',async()=>{
-  const {nearStairs}=await import('./stair/way.ts');
-  const {deckAt,clearRails,staircase}=await import('./stair/index.ts');
-  const {T}=await import('./moves-real.mjs');
+  const {nearStairs}=await import('../stair/way.ts');
+  const {deckAt,clearRails,staircase}=await import('../stair/index.ts');
+  const {T}=await import('../moves-real.mjs');
   v.installFine('toratau',to,detail);
   const camera=new T.PerspectiveCamera(),scene=new T.Scene(),x=303,z=-35.4;
   camera.position.set(x,v.heightAt(x,z)+1.7,z);
@@ -256,9 +256,9 @@ test('the stair strip, collision, deck and visible mesh use the same date',async
   here();
 });
 test('packed phone roots upload only their slot and round once even through a retarget',async()=>{
-  const {packPlant,readPlant}=await import('./nanite-lib/gpu/plant-record.ts');
-  const {carryRoots}=await import('./forest-window.ts');
-  const {touch}=await import('./crew.ts');
+  const {packPlant,readPlant}=await import('../nanite-lib/gpu/plant-record.ts');
+  const {carryRoots}=await import('../forest-window.ts');
+  const {touch}=await import('../crew.ts');
   if(process.env.MOVES_PHONE)assert.ok(touch);
   here();await tick(2024);y.textureSize(1201);
   const packed=new Uint32Array(16).fill(0xbadcafe);
@@ -308,7 +308,7 @@ test('moving the ground translates both eye points without cancelling a seat cha
 });
 
 test('a deep link can edit before precompile and releases both backups on return',async()=>{
-  const {yearUploads}=await import('./years/upload.ts');
+  const {yearUploads}=await import('./upload.ts');
   here();
   const allocated=new Set(),textures=new Map(),saved=[],restored=[];
   const pass={setPipeline(){},setBindGroup(){},setScissorRect(){},draw(){},end(){}};

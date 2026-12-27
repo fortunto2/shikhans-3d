@@ -6,10 +6,10 @@ import test from 'node:test';
 const text = (s) => ({ format: 'module', shortCircuit: true, source: `export default ${JSON.stringify(s)}` });
 registerHooks({ load: (url, ctx, next) => url.endsWith('?raw') ? text(readFileSync(new URL(url.slice(0, -4)), 'utf8')) : url.endsWith('?url&inline') ? text(`data:;base64,${readFileSync(new URL(url.split('?')[0])).toString('base64')}`) : next(url, ctx) });
 globalThis.location = { search: '' }; globalThis.matchMedia = () => ({ matches: false }); globalThis.self = globalThis; globalThis.addEventListener = () => {};
-const skip = !existsSync(new URL('../public/valley/hill.bin', import.meta.url));
-const v = await import('./valley.ts'), { plan, Way, corner, STEPS, HALF, BERTH } = await import('./stair/course.ts');
+const skip = !existsSync(new URL('../../public/valley/hill.bin', import.meta.url));
+const v = await import('../valley.ts'), { plan, Way, corner, STEPS, HALF, BERTH } = await import('./course.ts');
 if (!skip) {
-  const f = async (n) => { const b = readFileSync(new URL(`../public/valley/${n}`, import.meta.url)); return v.unpack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
+  const f = async (n) => { const b = readFileSync(new URL(`../../public/valley/${n}`, import.meta.url)); return v.unpack(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); };
   const [strip, hill, detail] = await Promise.all(['strip.bin', 'hill.bin', 'detail.bin'].map(f));
   Object.assign(v.WIDE, v.stripGrid(strip)); v.installFine('toratau', hill, detail);
 }

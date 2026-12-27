@@ -1,10 +1,10 @@
-import { T, controls } from './moves-real.mjs';
+import { T, controls } from '../moves-real.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const v = await import('./valley.ts'), { hill } = await import('./hill.ts'), { pits } = await import('./built/pitdata.ts');
+const v = await import('../valley.ts'), { hill } = await import('../hill.ts'), { pits } = await import('./pitdata.ts');
 const cut = pits.filter((p) => p[3] > .5), at = ([x, z]) => v.heightAt(x - hill.at[0], z - hill.at[1]);
-const { sites } = await import('./built/index.ts'), { subsidence } = await import('./karst.ts');
+const { sites } = await import('./index.ts'), { subsidence } = await import('../karst.ts');
 const drawn = cut.map(at); // (as the page itself has it: nothing here may tell the ground of its sinkholes)
 v.sinkWith(undefined);
 const before = cut.map(at);
@@ -28,8 +28,8 @@ test('one walks down into it and stands on its floor, under the frame\'s own cla
 });
 
 test('from the stop of 2012 on the measured ruin stands alone', async () => {
-  const { remains } = await import('./years/camp.ts'), { houses } = await import('./village/data.ts'), y = await import('./years/index.ts');
-  const { clearSettlement } = await import('./built/collide.ts');
+  const { remains } = await import('../years/camp.ts'), { houses } = await import('../village/data.ts'), y = await import('../years/index.ts');
+  const { clearSettlement } = await import('./collide.ts');
   const near = houses.filter((h) => Math.hypot(h.x + 378, h.z - 345) < 12);
   assert.equal(near.length, 1);
   const faces = async (year) => {
@@ -51,7 +51,7 @@ test('the show of the hill ends where the visitor wants to be', async () => {
   globalThis.document = { ...globalThis.document, body: { classList: { contains: () => true } } };
   let clock = 0; const now = performance.now; performance.now = () => clock;
   try {
-    const { buildShow } = await import('./built/show.ts');
+    const { buildShow } = await import('./show.ts');
     for (const way of ['stays', 'travels', 'mounts', 'cancels']) {
       listeners.length = 0;
       const c = controls(-1450, 620, 0), p = c.camera.position, home = p.clone(), scene = new T.Scene(), show = buildShow(c, scene);

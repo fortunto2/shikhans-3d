@@ -1,11 +1,11 @@
-import {T,bank} from './moves-real.mjs';
+import {T,bank} from '../moves-real.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-const y=await import('./years/index.ts');
+const y=await import('./index.ts');
 const go=async t=>{await y.setYear(t);y.advanceYear(3);};
-const {houses,...inventory}=await import('./village/data.ts');
-const {clearWalls}=await import('./village/collide.ts');
-const {villages}=await import('./village/scene.ts');
+const {houses,...inventory}=await import('../village/data.ts');
+const {clearWalls}=await import('../village/collide.ts');
+const {villages}=await import('../village/scene.ts');
 window.dispatchEvent=()=>{};
 
 test('building dates govern both roofs and collisions, with ruin footprints reserved',async()=>{
@@ -91,7 +91,7 @@ test('year panel handles deep links, brackets, touch input and return to today',
  Object.assign(document,{documentElement:{},querySelectorAll:()=>[],createElement:make});
  Object.assign(location,{search:'?lang=en&hill=toratau&year=1962',href:'https://example.org/?lang=en&hill=toratau&year=1962'});
  globalThis.history={replaceState(_,__,url){location.href=String(url);}};
- const {createYears}=await import('./clock.ts');
+ const {createYears}=await import('../clock.ts');
  assert.equal(typeof createYears,'function');
  const seen=[], line=make('div');let opened=0;
  const key=createYears(line,make('div'),{open(){opened++;},year(){},see:name=>()=>seen.push(name)});
@@ -122,8 +122,8 @@ test('year panel handles deep links, brackets, touch input and return to today',
 });
 
 test('rails under all four vehicles are level with the bridge',async()=>{
-  const {railway}=await import('./years/rail.ts');
-  const {Batch}=await import('./village/batch.ts');
+  const {railway}=await import('./rail.ts');
+  const {Batch}=await import('../village/batch.ts');
   await go(1949);
   const b=new Batch(false), heights=[];
   b.face=(color,...points)=>{
@@ -185,7 +185,7 @@ test('a second change of year starts again with the nearest blocks',async t=>{
 });
 
 test('the grass window releases house plots in the early valley and reserves the track',async()=>{
-  const {occupied,grassPlots}=await import('./village/mask.ts');
+  const {occupied,grassPlots}=await import('../village/mask.ts');
   await go(1949);
   const at=grassPlots?.()??occupied;
   assert.ok(houses.filter(m=>!inventory.standing(m) && !at(m.x,m.z)).length>4000);
@@ -196,7 +196,7 @@ test('the grass window releases house plots in the early valley and reserves the
 });
 
 test('the rider loses the same modern roads as the historical ground',async()=>{
-  const {roadDistance}=await import('./valley.ts');
+  const {roadDistance}=await import('../valley.ts');
   const count=()=>{
     let n=0;
     for(let z=-1800;z<1800;z+=10)for(let x=-1800;x<1800;x+=10)
@@ -209,9 +209,9 @@ test('the rider loses the same modern roads as the historical ground',async()=>{
 });
 
 test('the 1949 bridge carries a walker and ends at its sides',async()=>{
-  const {trackFloor,railway}=await import('./years/rail.ts');
-  const {trackZ}=await import('./years/route.ts');
-  const {Batch}=await import('./village/batch.ts');
+  const {trackFloor,railway}=await import('./rail.ts');
+  const {trackZ}=await import('./route.ts');
+  const {Batch}=await import('../village/batch.ts');
   const x=-6250,z=trackZ(x);
   await go(1949);
   railway((u,v,draw)=>{if(Math.abs(u-x)<30)draw(new Batch(false),1);});

@@ -29,7 +29,7 @@ place = [
 ]
 folder = []
 listed = []
-crowded = [{ dir = "src", allowed = 140 }, { dir = "src/hold", allowed = 39 }, { dir = "src/hold/generated/voice", allowed = 51 }, { dir = "tools/probes", allowed = 39 }]
+crowded = [{ dir = "src", allowed = 123 }, { dir = "src/hold", allowed = 39 }, { dir = "src/hold/generated/voice", allowed = 51 }, { dir = "tools/probes", allowed = 39 }]
 owned = []
 
 [repo]

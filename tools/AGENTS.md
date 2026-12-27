@@ -11,8 +11,8 @@ is about using it well.
   `harness/views.ts`, a page-side probe in `probes/<name>.ts`, an image measure in `harness/images.ts` (+ a
   command in `img.ts`), an option in `harness/options.ts`. One-off `--eval` snippets and scripts in `tools/tmp/`
   drift from the demo, and a probe that silently measures nothing reads like a clean result.
-- **Temp files stay on G:** (`tools/tmp/`, `tools/out/`, both gitignored); the C: drive is full. The harness points
-  the browser's temp folder there itself.
+- **Temp files stay in the repository** (`tools/tmp/`, `tools/out/`, both gitignored); the harness points the browser's
+  temp folder there itself.
 - **Runs are bounded.** A basic run takes ~20 s; the watchdog stops a run that exceeds its expected time
   (`--timeout`, default scaled by views x variants x steps) and names the step it was in. The `secs` column is
   each view's benchmark wall time; boots are timed too. Keep runs small: few views, few variants.
@@ -38,6 +38,7 @@ is about using it well.
 | `harness/example.ts` | `--example[=gltf]`: the library's example page (`examples/<name>.html`) instead of the demo: waits for its frames, saves `tools/out/example-<name>.png` and its stats line |
 | `harness/images.ts` | screenshot measures: mean colour, tree-pixel colour, tile luminance, heatmaps, crops |
 | `img.ts` | command line for those: `node tools/img.ts mean tools/out/*.png`, `... crop in.png out.png x,y,w,h 4`, `... diff a.png b.png [where.png]` (pixels that differ: an A/B that should match), `... zoom unzoomed.png zoomed.png 5 [side.png]` (the screen's centre vs the same view through `--zoom=5`, filtered in linear light, the HUD left out: how far things look against what they are up close) |
+| `agent-camera-check.mjs`, `start-trace.mjs` | not the harness: the agent's eight tools in the ordinary page (docs/agent-camera.md); where the seconds of a start go |
 | `probes/` | page-side measures (`--probe=<name>`), see `probes/README.md` |
 
 Output in `tools/out/`: `<view>.png` (A/B: `<view>@<k>.png`), `report.json`, `console.log` (the page console),
@@ -100,7 +101,7 @@ npx vite build && npm run harness -- --dist --example           # the library al
 - Is it a regression? Build the last good commit in a worktree under `tools/tmp/` (`git worktree add`, then
   `npx vite build` there: it resolves the main checkout's node_modules), serve it with `npx vite preview --port N`
   and run the same harness command with `--url=http://localhost:N/`. Compare like with like in one sitting.
-- The reference low-end PC (Ryzen 7 5825U, Vega 8 iGPU, at DPR 3, AGENTS.md's Goal): `--device=amd --views=amdground`; with
+- The reference low-end PC (Ryzen 7 5825U, Vega 8 iGPU, at DPR 3): `--device=amd --views=amdground`; with
   `--probe=autosim --query=auto=1` auto quality runs against its modelled GPU (a row every 2 s, its steps).
 - A phone's screen: `--size=384x832 --dpr=3 --query=touch=1` (screenshots at 1152x2496; the demo renders 576x1248
   and upscales). Compare the upscaling with `--ab="taau=0|taau=1"` (the old stretched canvas) and against rendering
@@ -119,28 +120,9 @@ npx vite build && npm run harness -- --dist --example           # the library al
   `occ=0` (no occlusion culling), `farall=1` (far-field shading everywhere, to calibrate it), `tau`, `shadows=0`,
   `debug=1|2|3` (cluster / DAG level / tree colours), `wind=0`, `trees=N`.
 
-## Remote test PC
+## What headless hides
 
-`npm run remote -- <harness options>` runs the harness on the reference low-end AMD PC over SSH (`tools/remote/run.ts`;
-`--host=`, `--dir=`, `--no-sync`): it checks out this commit there (push first), quotes each option for its cmd shell,
-streams the output and copies `tools/out` back to `tools/out/remote/`. Without `--url` it serves the remote checkout;
-for a PR use `--url=.../pr-preview/pr-N/`. Use `--device=amd --views=amdground`; Profile GPU there needs `--timeout=900`.
-`--headed` runs it in a visible window on the test PC's desktop (a scheduled task in the signed-in user's session: SSH has
-no desktop; a batch file there must `call npm`, or it never returns): frames are presented, so the page's fps, frame
-pacing and the GPU queue are real. A window opens on that screen while it runs.
-`npm run remote -- --open=<url>` opens a page in that PC's default browser, for the user to try there (a PR's
-preview: no links sent by chat), and exits.
-The same PC is lent through Loaner too (`loaner hosts`: the Ryzen 7 5825U one; the owner's Loaner guide is in its own
-repo's AGENTS.md): commit, then `loaner run --host <it> --sync --exclusive --timeout 900 -- "set HARNESS_CHANNEL=chrome&& npm
-run harness -- --device=amd --timeout=700 --views=amdground,amdhover --probe=gpuqueue \"--query=auto=1&queuetrace=1&queuewait=25&queuesecs=60\""`
-(headless, no push needed; `npm ci` there first when the lockfile changed; `loaner get --host <it> tools/out <dir>` for
-the pictures). Without `HARNESS_CHANNEL` it takes Edge. The queue trace's `pre ... d ... at ... wait ...` is the leaf
-prepass: on, the density, its switch, why its trial waits.
-Loaner jobs are headless, and on that PC headless reads ~3 ms of room that isn't there: presenting its 4K window takes the
-iGPU's time too. Headed (`npm run remote -- --headed`), tier 5, tau 16, the prepass on: 960x439 60 fps (9.2-9.9 ms of GPU
-timers), 1133x517 56-57 (10.6-11.4), 1325x605 50 (12.9-13.2), where headless held 60 at 1325x605 with 12.5 ms. Auto quality
-stays at 960x439 headed (frames wait 14-18 ms from submit to done: nothing climbs over 0.9 of the display's frame) and climbs to
-1325x605 headless. Judge fps and the resolution it settles at headed; use Loaner for GPU costs and A/Bs.
-Headless Chrome doesn't present its frames: the page's own loop runs at a flat 60 fps whatever the GPU takes, and
-nothing queues behind the desktop's compositor. Frame pacing, queued frames and input lag (`?gpuqueue=`) need
-`npm run remote -- --headed` (or a person at the screen).
+Headless Chrome doesn't present its frames: the page's own loop runs at a flat 60 fps whatever the GPU takes, and nothing
+queues behind the desktop's compositor (on a weak integrated card presenting a 4K window alone costs some 3 ms). Judge fps,
+frame pacing and input lag (`?gpuqueue=`) in a visible window; use headless runs for GPU costs and A/Bs. The first author's
+remote test PC and its scripts are not part of this repository.
