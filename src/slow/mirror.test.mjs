@@ -31,3 +31,9 @@ test('the mirror is offered by the clock, not on the mirror itself, and both the
   offerMirror(true);
   assert.ok(line.hidden);
 });
+
+test('a page without the line, as the game is, starts all the same', (t) => {
+  globalThis.document = { querySelector:() => null };
+  t.after(() => delete globalThis.document);
+  assert.doesNotThrow(() => offerMirror(true));
+});
