@@ -4,9 +4,11 @@ import { sayOnce } from './say.ts';
 
 const here = () => ({ seconds: Math.round(performance.now() / 100) / 10 });
 let over = false;
+/** The start has ended by itself and is told of elsewhere: the page's own reload is nobody's leaving. */
+export const ended = (): void => void (over = true);
 /** The page said that it cannot show the valley: `why` is one of a few words, never the error's text. */
 export function refused(why: 'no_webgpu' | 'too_heavy' | 'failed'): void {
-  over = true;
+  ended();
   sayOnce('forest_refused', { placement: why }, here());
 }
 /** Whoever looks away before the first picture has left at that stage (he may come back: then forest_loaded follows). */

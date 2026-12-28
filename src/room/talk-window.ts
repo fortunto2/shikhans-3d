@@ -43,13 +43,14 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
   }
   /** Folded or open: as he left it. */
   function keep(on:boolean) {
-    if (on) sayOnce('chat_opened');
+    if (on) sayOnce('chat_opened', { placement:'pressed' });
     show(on);
     try { localStorage.setItem('chat', on ? '1' : '0'); } catch { /* session only */ }
   }
   let open = false;
   try { open = !c.touchMode && localStorage.getItem('chat')==='1'; } catch { /* private browser */ }
   show(open);
+  if (open) sayOnce('chat_opened', { placement:'kept' }); // (left open at the last visit)
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const text = words.value;

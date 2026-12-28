@@ -2,6 +2,7 @@
 // is drawn from then on and nothing says so: the page stood still for good, and its owner thought the campfire had hung the phone (26 Dec 2026).
 // So the page loads itself again, at the same place, lighter; after the second time within ten minutes it says so instead.
 import { say } from './counter/say.ts';
+import { ended } from './counter/start.ts';
 import { fell, recoveryPrefix } from './phone-guard.ts';
 
 const KEY = recoveryPrefix + 'rescued', AGAIN = 600000, MOST = 2;
@@ -21,6 +22,7 @@ function times(): number[] | undefined {
 export function rescue(why: string, giveUp: () => void): void {
   if (gone) return;
   gone = true;
+  ended();
   const before = times();
   say('forest_gpu_lost', { placement: why, again: String(before?.length ?? 0) });
   // Hold saves locally even if the session counter is unavailable or exhausted.

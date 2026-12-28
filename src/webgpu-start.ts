@@ -23,6 +23,7 @@ import { SEED } from './seed.ts';
 import { createStones } from './ground/stones.ts';
 import { COVER, DETAIL, FAR, HILL, ROAD, WIDE } from './valley.ts';
 import * as THREE from 'three/webgpu';
+import { refused } from './counter/start.ts';
 import { vec4, mrt, output as colourOutput } from 'three/tsl';
 import { heightAt, terrainForAltitude, type createTerrain } from './terrain.ts';
 import { SPAWN } from './road.ts';
@@ -129,6 +130,7 @@ export async function startWebGPU(o: WebGPUStart): Promise<void> {
   await renderer.init();
   const failPipeline = () => {
     if (demo.error) return;
+    if (!demo.ready) refused('failed');
     demo.ready = false;
     void renderer.setAnimationLoop(null);
     ui.fail(demo.error = 'WebGPU pipeline failed', T.failed);
