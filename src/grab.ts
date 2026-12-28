@@ -13,13 +13,23 @@ export const versioned = (url: string): string => {
   return url;
 };
 
-/** Fetches a file; a dropped connection, a busy server or a file not there yet (the seconds of a deploy) is tried again after 0.4, 1.2 and
- * 3.6 s (a phone's network drops one of forty files). */
-export async function grab(url: string): Promise<Response> {
+/** The bytes of a file, or a picture as a blob; a dropped connection, a busy server or a file not there yet (the seconds of a deploy) is tried again after 0.4, 1.2 and
+ * 3.6 s (a phone's network drops one of forty files).
+ * The body is read here too: a line that broke in the middle of a file failed the whole start ("Load failed", "The I/O read operation failed" on iPhones, Dec 2026). */
+export function grab(url: string): Promise<ArrayBuffer>;
+export function grab(url: string, as: 'blob'): Promise<Blob>;
+export async function grab(url: string, as?: 'blob'): Promise<ArrayBuffer | Blob> {
   let cache: RequestCache = 'default';
   for (let wait = 400; ; wait *= 3) {
-    const r = await fetch(versioned(url), { cache }).catch((e: unknown) => (wait > 4000 ? Promise.reject(new Error(`${url}: ${String(e)}`)) : null));
-    if (r?.ok) return r;
+    let r: Response | null = null;
+    try {
+      r = await fetch(versioned(url), { cache });
+      if (r.ok) return await (as ? r.blob() : r.arrayBuffer());
+    } catch (e) {
+      if (wait > 4000) throw new Error(`${url}: ${String(e)}`);
+      if (r) cache = 'reload'; // (it may be the browser's own copy that cannot be read)
+      r = null;
+    }
     if (wait > 4000 || (r && r.status < 500 && r.status !== 429 && r.status !== 404)) throw new Error(`${url}: ${r?.status}`);
     if (r?.status === 404) cache = 'reload'; // (past a "not there" that the browser may have kept)
     await new Promise((done) => setTimeout(done, wait));

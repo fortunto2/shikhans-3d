@@ -3,7 +3,8 @@ import { ancient, reef, ice, selectedYear } from './years/index.ts';
 import { board, flooding } from './sea/pilot.ts';
 import { trackFloor } from './years/rail.ts';
 import { bindYears } from './years/index.ts';
-import { bindRoom } from './room/main.ts';
+import { bindRoom, company } from './room/main.ts';
+import { say } from './counter/say.ts';
 import { onRescue } from './rescue.ts';
 import { savePose, takePose } from './stood.ts';
 import { falls } from './phone-guard.ts';
@@ -38,9 +39,6 @@ const ON: Record<HillKey, Spots> = { toratau: {
 }, yuraktau: {
   meadow: [HILLS.yuraktau.spawn.x, HILLS.yuraktau.spawn.z, 1.7, HILLS.yuraktau.spawn.yaw, 5], top: [-2, -12, 1.7, 90, -6], air: [-1200, 900, 220, -50, -14],
 } };
-
-type Say = (name: string, dims?: Record<string, string>, metrics?: Record<string, number>) => void;
-const say: Say = (...a) => (window as unknown as { sda?: Say }).sda?.(...a);
 
 type Numbers = Record<string, number>;
 
@@ -84,7 +82,9 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     }
     if (mode === 'akbuzat') { // (he is nobody's: the button calls him, one has to come near)
       if (rides.state?.mode === mode) return;
-      if (!rides.loose.call()) hint(T.akbuzat.none,4500); // (the beam over him says where: sign.ts)
+      const found = rides.loose.call();
+      say('akbuzat_called', { placement: found ? 'found' : 'none' });
+      if (!found) hint(T.akbuzat.none,4500); // (the beam over him says where: sign.ts)
       return;
     }
     rides.select(mode);
@@ -141,7 +141,16 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     show();
   };
   show();
-  if (!harness) setInterval(show, 250);
+  /** What he moves by. */
+  const way = (): string => rides?.state?.mode ?? (board.on ? 'sup' : controls.walking ? 'walk' : flooding() ? 'swim' : 'fly');
+  let ridden: string | undefined;
+  /** A ride he has got on, however he came to it: the button, a key, Akbuzat caught. */
+  const riding = (): void => {
+    const mode = rides?.state?.mode;
+    if (mode && mode !== ridden) say('mode_switched', { placement: mode });
+    ridden = mode;
+  };
+  if (!harness) setInterval(() => { show(); riding(); }, 250);
   let selected = HILL_KEY, jumping = false, trips = 0;
   const tabs = new Map<HillKey, HTMLButtonElement>(), spots: HTMLButtonElement[] = [];
   function travel(key: HillKey, name: string, [x, z, up, yaw, pitch]: NonNullable<Spots['top']>): boolean {
@@ -281,11 +290,11 @@ export function createPage({ ready: isReady, count, summit, controls, music, the
     if (document.hidden || !document.body.classList.contains('is-ready') || !seen || now - seen > 60000) return void ((last = now), card.frameMs());
     if (now - (last ||= now) < 30000) return;
     last = now;
-    say('forest_played', { placement: controls.walking ? 'walk' : 'fly', cell: `${Math.round(here.x / 500)},${Math.round(here.z / 500)}`, hill: here.key }, { seconds: 30, frame_ms: card.frameMs(), ...(startMarks.grass_at ? { grass_at: startMarks.grass_at } : {}), ...quality() });
+    say('forest_played', { placement: way(), cell: `${Math.round(here.x / 500)},${Math.round(here.z / 500)}`, hill: here.key }, { seconds: 30, ...company(controls), frame_ms: card.frameMs(), ...(startMarks.grass_at ? { grass_at: startMarks.grass_at } : {}), ...quality() });
   }, 2000);
   const ready = setInterval(() => {
     if (!document.body.classList.contains('is-ready')) return;
     clearInterval(ready);
-    say('forest_loaded', { placement: touch ? (falls ? 'phone_lite' : 'phone') : 'desktop', card: card.maker, hill: HILL_KEY }, { load_seconds: +(performance.now() / 1000).toFixed(1), ...steps() });
+    say('forest_loaded', { placement: touch ? (falls ? 'phone_lite' : 'phone') : 'desktop', card: card.maker, hill: HILL_KEY, site: location.hostname }, { load_seconds: +(performance.now() / 1000).toFixed(1), ...steps() });
   }, 200);
 }

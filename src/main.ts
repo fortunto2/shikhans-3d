@@ -3,6 +3,7 @@ import { falls, fellAt, tooHeavy } from './phone-guard.ts'; // (first: it may as
 import { touch } from './crew.ts';
 import './lean-three.ts';
 import { T } from './text.ts';
+import { refused, watchStart } from './counter/start.ts';
 import * as THREE from 'three/webgpu';
 import { createTerrain } from './terrain.ts';
 import { loadFloorMaps } from './ground/floor.ts';
@@ -36,6 +37,7 @@ if (params.get('help') === '1') document.body.classList.add('show-help'); // (th
 // shadowShift: debug offset of the shadow-map centre (harness sweeps)
 const demo: DemoState = (window.__demo = { ready: false, error: null, shadowShift: new THREE.Vector3() });
 const ui = new LoadingScreen();
+watchStart(() => demo.ready || document.body.classList.contains('is-ready'));
 demo.loadLog = ui.entries; // (the harness's --load: the boot's timeline)
 
 // ---------------------------------------------------------------- WebGPU first
@@ -96,12 +98,15 @@ async function start(adapterReady: Promise<GPUAdapter | null>) {
 /** No WebGPU here: say so, with the way to the ordinary page. */
 async function webgl(reason: string): Promise<void> {
   demo.error = reason;
+  refused('no_webgpu');
   ui.fail(reason, T.noGpu);
 }
 
 const fail = (e: unknown): void => {
   console.error(e);
   demo.error = String(e instanceof Error ? (e.stack ?? e) : e);
+  refused('failed');
   ui.fail(e, T.failed);
 };
+if (tooHeavy) refused('too_heavy');
 (tooHeavy ? Promise.resolve(ui.fail(`${falls} starts ended at: ${fellAt}`, T.tooHeavy)) : adapterReady ? start(adapterReady) : webgl('WebGPU is not available in this browser.')).catch(fail);

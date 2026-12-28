@@ -23,8 +23,7 @@ export let field: Float32Array<ArrayBuffer>, phase = 1;
 let from: Float32Array, to: Int16Array;
 
 async function load() {
-  const r=await grab('./valley/years.bin');
-  const b=await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+  const b=await new Response(new Blob([await grab('./valley/years.bin')]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const header=new DataView(b);
   const offset=8+2*count*(years.length-1);
   if (header.getUint32(0)!==0x53484b33 || header.getUint16(4,true)!==width ||

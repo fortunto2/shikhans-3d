@@ -18,7 +18,7 @@ for (const [size, reject] of [[2048,false],[2048,true],[4096,false]]) {
   road[1] = 11; road[2] = 22;
   const run = Function('createImageBitmap','OffscreenCanvas','grab','unpack',
     code.slice(code.indexOf('async function colour'), code.indexOf('let receiveStrip')) + ';return colour');
-  const pixels = await run(decode, Canvas, async () => ({blob() {}}), () => road)('', size, null);
+  const pixels = await run(decode, Canvas, async () => ({}), () => road)('', size, null);
   assert.deepEqual(calls, size === 4096 ? [undefined] : reject ? [2048,undefined] : [2048]);
   assert.equal(pixels[7], size === 4096 ? 11 : 22);
   assert.ok(closed);

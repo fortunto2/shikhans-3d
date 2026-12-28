@@ -4,7 +4,7 @@ import { stripTypeScriptTypes } from 'node:module';
 import { put } from './hold/saves.ts';
 const code = stripTypeScriptTypes(readFileSync(new URL('./rescue.ts', import.meta.url), 'utf8'))
   .replace(/^import .*$/gm, '').replaceAll('export ', '');
-const page = Function('sessionStorage','window','recoveryPrefix','fell','setTimeout','location',
+const page = Function('sessionStorage','say','recoveryPrefix','fell','setTimeout','location',
   code + ';return { rescue, onRescue }');
 for (const mode of ['blocked','ignored','private','unreadable','ok']) {
   let value, reloads=0, stops=0, saves=0, marks=0;
@@ -14,7 +14,7 @@ for (const mode of ['blocked','ignored','private','unreadable','ok']) {
   }};
   globalThis.localStorage = mode === 'private' ? storage : {setItem(){ saves++; }};
   for (let i=0;i<3;i++) {
-    const { rescue, onRescue } = page(storage,{},'test',()=>marks++,fn=>fn(),{reload(){reloads++}});
+    const { rescue, onRescue } = page(storage,()=>{},'test',()=>marks++,fn=>fn(),{reload(){reloads++}});
     onRescue(()=>put('story','progress'));
     rescue('device',()=>stops++);
     rescue('encoder',()=>stops++);

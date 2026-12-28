@@ -24,9 +24,9 @@ export const lying = uniform(1);
 const wheat = new Uint8Array(N*N/8);
 
 // (Node's tests read the rules without a page: nothing to download from)
-export const fieldsReady = typeof document === 'undefined' ? Promise.resolve() : grab('./valley/fields.bin').then(async response => {
+export const fieldsReady = typeof document === 'undefined' ? Promise.resolve() : grab('./valley/fields.bin').then(async packed => {
   const endFieldsStream = audit?.begin('decode', 'fields stream');
-  const stream = response.body!.pipeThrough(new DecompressionStream('gzip'));
+  const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip'));
   const reader = stream.getReader(), whole = new Uint8Array(fileWords*4);
   let offset = 0;
   for (;;) {

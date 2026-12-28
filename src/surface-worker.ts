@@ -15,7 +15,7 @@ const unpack = async (b: ArrayBuffer) => {
 };
 
 async function masks(root: string, cover: ArrayBuffer) {
-  const [bytes, d] = await Promise.all([grab(root + 'surface.bin').then(r => r.arrayBuffer()).then(unpack), unpack(cover)]);
+  const [bytes, d] = await Promise.all([grab(root + 'surface.bin').then(unpack), unpack(cover)]);
   if (bytes.length !== 641 * 1681 * 7 || d.length !== 1281 * 1281 * 4) throw new Error('Unexpected valley surface dimensions');
   const data = new Uint8Array(1282 * 2962 * 4);
   for (let j = 0, k = 0; j < 1281; j++) for (let i = 0; i < 1281; i++, k += 4) {
@@ -46,7 +46,7 @@ async function masks(root: string, cover: ArrayBuffer) {
 }
 
 async function colour(url: string, size: number, road: ArrayBuffer) {
-  const [img, d] = await Promise.all([grab(url + 'colour.jpg').then(r => r.blob()).then(b =>
+  const [img, d] = await Promise.all([grab(url + 'colour.jpg', 'blob').then(b =>
     size < 4096 ? createImageBitmap(b, { resizeWidth: size, resizeHeight: size, resizeQuality: 'high' })
       .catch(() => createImageBitmap(b)) : createImageBitmap(b)), unpack(road)]);
   if (d.length !== 4096 * 4096) throw new Error('Unexpected road dimensions');

@@ -1,5 +1,5 @@
 import worklet from './processor.js?url&no-inline';
-import { versioned } from '../grab.ts';
+import { grab } from '../grab.ts';
 import { isTouchDevice } from '../touch.ts';
 import { SEED } from '../seed.ts';
 import { controls, cues, defaults } from './layout.ts';
@@ -58,10 +58,7 @@ export class Valley {
   private async connect(ctx: AudioContext) {
     const start = performance.now();
     const [bytes] = await Promise.all([
-      fetch(versioned('sound/valley.wasm')).then((response) => {
-        if (!response.ok) throw Error('Valley HTTP ' + response.status);
-        return response.arrayBuffer();
-      }),
+      grab('sound/valley.wasm'),
       ctx.audioWorklet.addModule(worklet),
     ]);
     const node = new AudioWorkletNode(ctx, 'valley', {

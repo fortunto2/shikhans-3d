@@ -1,3 +1,4 @@
+import { say } from './counter/say.ts';
 const guarded = new WeakSet<GPUDevice>(), counted = new Set<string>();
 export function guardPipelines(d: GPUDevice, fail: () => void, simplify: () => void) {
   if (guarded.has(d)) return;
@@ -20,7 +21,7 @@ export function guardPipelines(d: GPUDevice, fail: () => void, simplify: () => v
         if (kind === 'Render' && /^(terrain|resolve|RenderPipeline)$/.test(name)) fail();
         const placement = name.replace(/[^\w-]/g, '_').slice(0, 32);
         if (counted.has(placement)) return; counted.add(placement);
-        (window as Window & { sda?: (...args: unknown[]) => void }).sda?.('forest_pipeline_failed', { placement });
+        say('forest_pipeline_failed', { placement });
       }
       if (!suffix) push('validation');
       try { const p = Reflect.apply(create, d, [descriptor]); if (suffix) p.catch(report); return p; }

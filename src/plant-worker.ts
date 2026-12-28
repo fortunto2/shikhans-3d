@@ -25,8 +25,8 @@ export type PackedTile = { tile: number; trees: Uint32Array; bushes: Uint32Array
 export type PlantReply<T = TilePlants> = T | FarReply | { done: true } | { error: string };
 
 async function survey(job: StartStream) {
-  const load = (name: string) => grab(job.url + name).then(r => r.arrayBuffer()).then(unpack);
-  const shared = (name: string) => grab(job.root + name).then(r => r.arrayBuffer()).then(unpack);
+  const load = (name: string) => grab(job.url + name).then(unpack);
+  const shared = (name: string) => grab(job.root + name).then(unpack);
   const [hill, cover, road, detail, wide, river, far] = await Promise.all([load('hill.bin'), load('cover.bin'), load('road.bin'),
     HILLS[job.key].carved ? load('detail.bin') : new ArrayBuffer(0), shared('strip.bin'), shared('banks.bin'), shared('far.bin')]);
   supplyValley(job.key, [wide, hill, cover, road, far, detail, river]);
@@ -79,7 +79,7 @@ scope.onmessage = async ({ data }) => {
     if (typeof data !== 'number' && data.far) {
       // (without the file the distance is bald, as it was, and the page starts all the same)
       try {
-        const file = await grab(data.far.url).then(r => r.arrayBuffer()).then(unpack);
+        const file = await grab(data.far.url).then(unpack);
         const end = audit?.begin("parse","far wood");
         const wood = readFarWood(new Uint8Array(file), keys, centre, config, data.far.every);
         end?.();

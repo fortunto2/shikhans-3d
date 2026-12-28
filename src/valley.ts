@@ -12,7 +12,7 @@ import { HILLS, hill as place, HILL_KEY, setHill, type HillKey } from './hill.ts
 // z south, metres. Heights: 1/64 m over the valley's lowest ground.
 /** Where the hill's files are. */
 export const LAND = HILL_KEY === 'toratau' ? './valley/' : `./valley/${HILL_KEY}/`;
-const load = (f: string): Promise<ArrayBuffer> => grab(LAND + f).then((r) => r.arrayBuffer());
+const load = (f: string): Promise<ArrayBuffer> => grab(LAND + f);
 export const unpack = (b: ArrayBuffer): Promise<ArrayBuffer> => {
   const end = audit?.begin('decode', 'gzip ' + b.byteLength);
   const p = new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -42,7 +42,7 @@ export const PARCELS = { n: 2048, d: bytes0 };
  * The unpacked files. The page downloads them, a worker gets them from the page (handValley): when each of ten workers fetched its own,
  * Safari, which does not join equal requests, downloaded 50 MB instead of 5 and started 10 s later.
  */
-const page = typeof document !== 'undefined', loaded = page ? ['strip.bin', 'hill.bin', 'cover.bin', 'road.bin', 'far.bin', ...(place.carved ? ['detail.bin'] : [])].map(f => f === 'strip.bin' || f === 'far.bin' ? grab('./valley/' + f).then(r => r.arrayBuffer()) : load(f)) : [];
+const page = typeof document !== 'undefined', loaded = page ? ['strip.bin', 'hill.bin', 'cover.bin', 'road.bin', 'far.bin', ...(place.carved ? ['detail.bin'] : [])].map(f => f === 'strip.bin' || f === 'far.bin' ? grab('./valley/' + f) : load(f)) : [];
 /**
  * When work that needs no download may start. Safari's downloads (HTTP/3) starve while a dozen workers compute: 5 MB took 1.5 s on an idle
  * Mac, 4 s beside ten busy workers and 10 s beside the whole start. There the files come first; other browsers do both at once.
@@ -53,8 +53,8 @@ export const packedSurface = () => Promise.all(loaded.splice(0).slice(2, 4));
 // The atlas was baked against the same strip by land/banks.mjs.
 function pageFiles(): Promise<ArrayBuffer[]> {
   const grids = loaded.map(file => file.then(unpack));
-  const banks = grab('./valley/banks.bin').then(r => r.arrayBuffer()).then(unpack);
-  const river = Promise.all([grids[0], grab('./valley/course.json').then(r => r.arrayBuffer())]).then(([relief, bytes]) => {
+  const banks = grab('./valley/banks.bin').then(unpack);
+  const river = Promise.all([grids[0], grab('./valley/course.json')]).then(([relief, bytes]) => {
     const wide = stripGrid(relief);
     const endRiver = audit?.begin('parse', 'river');
     makeCourse(bytes, (x, z) => wideAt(wide, x, z));
@@ -84,7 +84,7 @@ const files: Promise<ArrayBuffer[]> = page ? pageFiles() : new Promise(resolve =
 });
 // Start the local survey and planting without waiting for the additional
 // country download. Only the strip and far terrain bakes need this buffer.
-const full = page ? Promise.all([files, grab('./valley/country.bin').then(r => r.arrayBuffer()).then(unpack)])
+const full = page ? Promise.all([files, grab('./valley/country.bin').then(unpack)])
   .then(([local, outer]) => [...local, outer]) : files;
 /** Gives a worker that reads this module its copy (`relief`: the heights alone, the bank profile is applied after interpolation); its job may be posted before. */
 export const handValley = (w: Worker, relief = false, fine = true, country = false): Promise<void> => (country ? full : files).then(all => {

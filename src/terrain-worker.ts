@@ -54,10 +54,10 @@ function mips(data: Uint8Array<ArrayBuffer>, width: number) {
 }
 
 async function fineSurvey({ key, n, size, url, wide, far }: FineJob) {
-  const get = (name: string) => grab(url + name).then(r => r.arrayBuffer()).then(unpack);
+  const get = (name: string) => grab(url + name).then(unpack);
   const { carved, half } = HILLS[key];
   const [grid, detail, image] = await Promise.all([get('hill.bin'), carved ? get('detail.bin') : new ArrayBuffer(0),
-    grab(url + 'kind.jpg').then(r => r.blob()).then(b => createImageBitmap(b))]);
+    grab(url + 'kind.jpg', 'blob').then(b => createImageBitmap(b))]);
   const empty = new ArrayBuffer(0);
   supplyValley(key, [wide, grid, empty, empty, far, detail, empty]);
   await valleyReady;

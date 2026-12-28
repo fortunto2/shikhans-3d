@@ -21,9 +21,7 @@ import {bonesPerPerson} from './pose.ts';
 export const stride = bonesPerPerson;
 export const limit = 192;
 export async function wardrobe(hold = false, reserves = false) {
-  const response = await grab(hold ? './hold/people.bin' : './people/valley.bin');
-  if (!response.ok) throw Error('Failed to load the people mesh (' + response.status + ')');
-  const bytes = await response.arrayBuffer();
+  const bytes = await grab(hold ? './hold/people.bin' : './people/valley.bin');
   if (bytes.byteLength > (hold ? 2800000 : 1500000)) throw Error('Oversize people mesh');
   const view = new DataView(bytes);
   const side=192;

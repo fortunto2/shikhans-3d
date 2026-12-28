@@ -26,9 +26,7 @@ import { stride } from './measure.ts';
 export { stride };
 export const limit = 192;
 export async function wardrobe() {
-  const response = await grab('./people/valley.bin');
-  if (!response.ok) throw Error('Failed to load the people mesh (' + response.status + ')');
-  const bytes = await response.arrayBuffer();
+  const bytes = await grab('./people/valley.bin');
   if (bytes.byteLength > 2200000) throw Error('Oversize people mesh');
   const view = new DataView(bytes);
   let cursor = 0;

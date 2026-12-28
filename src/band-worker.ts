@@ -10,8 +10,7 @@ export interface Band {
   colour: Uint8Array<ArrayBuffer>; mask: Uint8Array<ArrayBuffer>; canopy: Uint8Array<ArrayBuffer>;
 }
 async function read(url: string) {
-  const r = await grab(url);
-  return new Uint8Array(await new Response(r.body!.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+  return new Uint8Array(await new Response(new Blob([await grab(url)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 }
 let previous = '', road: Uint8Array, cover: Uint8Array, picture: Blob;
 
@@ -23,7 +22,7 @@ const bake = async ({ data }: MessageEvent<BandJob>) => {
       previous = '';
       structuredClone(null, { transfer: [road.buffer, cover.buffer] });
     }
-    [road, cover, picture] = await Promise.all([read(url + 'road.bin'), read(url + 'cover.bin'), grab(url + 'colour.jpg').then(r => r.blob())]);
+    [road, cover, picture] = await Promise.all([read(url + 'road.bin'), read(url + 'cover.bin'), grab(url + 'colour.jpg', 'blob')]);
     previous = url;
   }
   const left = Math.round(-x / 3.125), top = Math.round((row * 800 - z + 6400) / 3.125);

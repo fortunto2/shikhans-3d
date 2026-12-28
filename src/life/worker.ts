@@ -39,11 +39,9 @@ self.onmessage=async ({data:base}:MessageEvent<string>)=>{
   const table=grab(base+'animals.json');
   bake('horse',horse());
   const spec: {unit:number;kinds:Record<string,{poses:string[];levels:{vertices:number;triangles:number}[]}>} =
-    await (await table).json();
+    JSON.parse(new TextDecoder().decode(await table));
   await Promise.all(Object.entries(spec.kinds).map(async ([key,kind])=>{
-    const res = await grab(base+key+'.bin');
-    if (!res.ok) throw Error('Missing '+key);
-    const buf = await res.arrayBuffer();
+    const buf = await grab(base+key+'.bin');
     const {vertices,triangles} = kind.levels[0], n=vertices*3;
     const index = new Uint16Array(buf,0,triangles*3);
     const color = Float32Array.from(new Uint8Array(buf,index.byteLength,n),v=>v<11?v/3294.6:((v/255+.055)/1.055)**2.4);

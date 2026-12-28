@@ -16,6 +16,9 @@ async function until(what, probe, ms = 20000) {
 async function visitor(name, x, options, known) {
   const context = await browser.newContext(options);
   if (known) await context.addInitScript((name) => localStorage.setItem('me', JSON.stringify({ name, flag:true })), name);
+  // The counter's script never comes: what the page says to it stays in the queue, is read here, and nothing is sent.
+  await context.route('https://analytics.superduperai.co/**', (r) => r.abort());
+  await context.addInitScript(() => { const sda = (window.sda = (...a) => sda.q.push(a)); sda.q = []; });
   const page = await context.newPage();
   page.on('pageerror', (e) => errors.push(name+': '+e.message));
   page.on('websocket', (ws) => ws.on('framesent', (f) => frames.push(String(f.payload))));
@@ -29,6 +32,7 @@ async function visitor(name, x, options, known) {
   log(name, 'is in the valley');
   return page;
 }
+const counted = (page) => page.evaluate(() => window.sda.q.map((a) => Array.from(a)));
 const said = (page) => page.locator('.said > div').allInnerTexts();
 try {
   const phone = { viewport:{ width:390, height:844 }, hasTouch:true, isMobile:true };
@@ -73,6 +77,11 @@ try {
   await b.getByRole('button', { name:'Свернуть чат' }).click();
   await b.waitForTimeout(700);
   await b.screenshot({ path:out+'/phone-lying.png' });
+  const told = await counted(a), names = told.map(([name]) => name);
+  for (const name of ['forest_loaded', 'people_met', 'name_chosen', 'chat_opened', 'chat_sent', 'chat_heard', 'person_visited']) assert.ok(names.includes(name), 'counted: '+name);
+  assert.deepEqual(told.find(([name]) => name==='chat_sent').slice(1), [{ placement:'opening' }, { listeners:1 }]);
+  assert.doesNotMatch(JSON.stringify([told, await counted(b)]), /Айгуль|Ильдар|костру|Иду|тропы/, 'no names, no words');
+  log('counted', names.join(' '));
   await a.reload();
   await until('back', () => a.evaluate(() => !!window.__demo?.ready), 120000);
   await a.click('#b_room');

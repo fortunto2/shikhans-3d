@@ -1,5 +1,6 @@
 import { ancient } from '../years/index.ts';
 import type { FlyControls } from '../controls.ts';
+import { say } from '../counter/say.ts';
 import { sites } from './sites.ts';
 import { wet } from '../ride/controller.ts';
 import { heightAt } from '../valley.ts';
@@ -46,6 +47,7 @@ export function camp(c:FlyControls,people:Map<number,Peer>){
       if(occupied(x,z)||wet(x,z)) continue;
       arrive(x,z,yaw,Math.atan2(heightAt(fire.x,fire.z)-heightAt(x,z)-seatEye+.54,radius));
       seat={x,z,yaw};
+      say('fire_sat');
       sunset=localHour.value;
       break;
     }

@@ -31,9 +31,7 @@ self.onmessage = async (e: MessageEvent<LayerJob>) => {
     }
     if (url === 'stone') px = stonePixels(size);
     else {
-      const res = await grab(url);
-      if (!res.ok) throw new Error(`${url}: HTTP ${res.status}`);
-      const img = await createImageBitmap(await res.blob());
+      const img = await createImageBitmap(await grab(url, 'blob'));
       const canvas = new OffscreenCanvas(size, size);
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) throw new Error('No 2D canvas context in a worker.');

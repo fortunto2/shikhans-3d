@@ -1,6 +1,7 @@
 import type { FlyControls } from '../controls.ts';
 import { button, put, type Menu } from '../menu.ts';
 import { T } from '../text.ts';
+import { sayOnce } from '../counter/say.ts';
 import { field } from './field.ts';
 import { longest, type Line, type Talk } from './talk.ts';
 import { called } from './names.ts';
@@ -42,6 +43,7 @@ export function talkWindow(side:HTMLElement, c:FlyControls, menu:Menu, net:Valle
   }
   /** Folded or open: as he left it. */
   function keep(on:boolean) {
+    if (on) sayOnce('chat_opened');
     show(on);
     try { localStorage.setItem('chat', on ? '1' : '0'); } catch { /* session only */ }
   }

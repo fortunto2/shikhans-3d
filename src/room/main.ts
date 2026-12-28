@@ -1,3 +1,4 @@
+import { say,sayOnce } from '../counter/say.ts';
 import { board } from '../sea/pilot.ts';
 import { resting } from './batch.ts';
 import type * as T from 'three/webgpu';
@@ -18,7 +19,10 @@ import { flags } from './flag.ts';
 import { Talk } from './talk.ts';
 import { reef,tide,yearNow } from '../years/index.ts';
 
-const rooms=new WeakMap<FlyControls,{mount(menu:Menu):void}>();
+const rooms=new WeakMap<FlyControls,{mount(menu:Menu):void;company():Company}>();
+/** How many others are in the valley, and how many of them within sight: for the counter. */
+export type Company={people:number;near:number};
+export const company=(c:FlyControls):Company=>rooms.get(c)?.company() ?? {people:0,near:0};
 export function bindRoom(c:FlyControls,menu:Menu){ rooms.get(c)?.mount(menu); }
 
 export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object3D)=>Promise<void>) {
@@ -49,6 +53,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
       if(!enabled){net.peers.clear();net.self=undefined;}
       return;
     }
+    say('room_switched',{placement:enabled?'together':'alone'});
     try { localStorage.setItem('alone',enabled?'0':'1'); } catch { /* session only */ }
     if(!harness && q.get('room')!=='off') net.connect(enabled);
   }
@@ -128,6 +133,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
       const [k,x,z]=r, sitting=k===1 && r[5]===1.2;
       if(d<=50 && !near.has(p.id)){
         near.add(p.id);
+        sayOnce('people_met',{},{people:net.peers.size});
         hud.ping(p.id);
         audio.hello(Math.atan2(x-pos.x,pos.z-z)*180/Math.PI,d);
       } else if(d>54) near.delete(p.id);
@@ -181,7 +187,7 @@ export function room(c:FlyControls,scene:T.Scene,music:Music,prepare:(o:T.Object
     if(sea){ own[0]=board.on?3:7; own[6]=tide; } // (swims, or stands on the board)
     net.send(own,performance.now());
   }
-  const result={frame,mount,away};
+  const result={frame,mount,away,company:()=>({people:net.peers.size,near:near.size})};
   rooms.set(c,result);
   return result;
 }

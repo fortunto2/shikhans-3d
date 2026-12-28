@@ -10,7 +10,7 @@ export interface Shape { xyz:Int16Array; rgb:Uint8Array; index:Uint16Array }
 // The original image atlases are discarded. The village shader lays its generated
 // wood, masonry and gravel over the tints with the same sun and night lighting.
 export async function shapes() {
-  const bytes = await unpack(await (await grab('./valley/built.bin')).arrayBuffer());
+  const bytes = await unpack(await grab('./valley/built.bin'));
   const models = new Map<string,Shape>(), view = new DataView(bytes);
   for (let p=0; p<bytes.byteLength;) {
     const name = new TextDecoder().decode(new Uint8Array(bytes,p,12)).replace(/\0+$/, '');

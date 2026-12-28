@@ -38,7 +38,7 @@ const linear = <T extends THREE.Texture>(t: T, wrap: THREE.Wrapping = THREE.Clam
   t.minFilter = THREE.LinearMipmapLinearFilter;
   t.generateMipmaps = true;
   t.anisotropy = 4;
-  t.needsUpdate = true;
+  if (t.image) t.needsUpdate = true; // (a picture still on its way: three.js asks it whether it is complete, and there is nobody to ask)
   return t;
 };
 const normals = linear(new THREE.DataArrayTexture(new Uint8Array(N * N * 4 * SQUARES.length), N, N, SQUARES.length));
@@ -128,7 +128,7 @@ export const steepness = (n: Vec3): Float => sqrt(max(float(1).sub(n.y.mul(n.y))
 // ---------------------------------------------------------------- pictures and masks
 const picture = (f: string, space: THREE.ColorSpace = THREE.SRGBColorSpace) => {
   const t = new THREE.Texture();
-  const ready = grab(LAND + f).then((r) => r.blob()).then((b) => (phone && f === 'kind.jpg' ? createImageBitmap(b, { resizeWidth: 1201, resizeHeight: 1201, resizeQuality: 'high' }) : createImageBitmap(b))).then((image) => {
+  const ready = grab(LAND + f, 'blob').then((b) => (phone && f === 'kind.jpg' ? createImageBitmap(b, { resizeWidth: 1201, resizeHeight: 1201, resizeQuality: 'high' }) : createImageBitmap(b))).then((image) => {
     t.image = image;
     t.needsUpdate = true;
   });
@@ -145,7 +145,7 @@ const far = countryPicture;
 // No oblique multi-tap filtering for the 39 m parcel map.
 far.anisotropy = 1;
 far.colorSpace = THREE.SRGBColorSpace;
-const countryReady = grab('./valley/countryCover.bin').then(r => r.arrayBuffer()).then(unpack).then(buffer => {
+const countryReady = grab('./valley/countryCover.bin').then(unpack).then(buffer => {
   if (buffer.byteLength !== 1024 + 2048 ** 2) throw new Error('Bad country palette');
   const palette = new Uint32Array(buffer, 0, 256), pixels = new Uint32Array(COUNTRY ** 2);
   const parcels = PARCELS.d = new Uint8Array(buffer, 1024);

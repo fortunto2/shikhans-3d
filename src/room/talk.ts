@@ -1,3 +1,4 @@
+import { say as count, sayOnce } from '../counter/say.ts';
 import { seal, type Seal } from './seal.ts';
 import { today, type Peer, type Valley } from './wire.ts';
 
@@ -36,6 +37,8 @@ export class Talk {
   private muted = new Set<number>();
   private times:number[] = [];
   private met = new Map<string, number>();
+  /** Someone has spoken to him: what he says next is an answer. */
+  private spoken = false;
   private net:Valley;
   private called:(p:Peer)=>string;
   constructor(net:Valley, called:(p:Peer)=>string) {
@@ -56,6 +59,7 @@ export class Talk {
   rename(p:Profile) {
     const next = { name:tidy(p.name, longestName), flag:p.flag };
     if (next.name===this.me.name && next.flag===this.me.flag) return;
+    if (next.name && next.name!==this.me.name) sayOnce('name_chosen');
     this.me = next;
     try { localStorage.setItem('me', JSON.stringify(this.me)); } catch { /* session only */ }
     this.introduce();
@@ -75,6 +79,7 @@ export class Talk {
     this.times.push(now);
     const letters = await Promise.all(to.map(async (p) => [p.id, await this.seal!.close(p.key!, from, p.id, text)]));
     if (this.net.id!==from || !this.net.post(['say', letters])) return false; // (the connection was made anew meanwhile)
+    count('chat_sent', { placement:this.spoken ? 'answer' : 'opening' }, { listeners:to.length }); // (that a line was said, never the line)
     this.keep({ from, ends:to.map((p) => p.id), who:'', text, at:now, read:now });
     return true;
   }
@@ -110,6 +115,7 @@ export class Talk {
     if (!this.lines.every(stays)) this.lines = this.lines.filter(stays);
   }
   mute(id:number) {
+    count('person_muted');
     this.muted.add(id);
     this.lines = this.lines.filter((l) => l.from!==id);
     const p = this.net.peers.get(id);
@@ -121,6 +127,8 @@ export class Talk {
     let text:string;
     try { text = tidy(await this.seal.open(p.key, from, own, sealed), longest); } catch { return; }
     if (!text || this.muted.has(from)) return;
+    this.spoken = true;
+    sayOnce('chat_heard');
     p.said = { text, until:performance.now()+shown };
     this.keep({ from, ends:[from], who:this.called(p), text, at:performance.now() });
     this.unread++;

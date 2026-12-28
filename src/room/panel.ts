@@ -1,4 +1,5 @@
 import { button,put,type Menu } from '../menu.ts';
+import { say } from '../counter/say.ts';
 import { EN,T } from '../text.ts';
 import type { FlyControls } from '../controls.ts';
 import type { camp } from './camp.ts';
@@ -29,16 +30,19 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:Retur
   const you=()=>net.self===undefined?T.offline:T.seen+(talk.me.name || names[net.self]);
   function wave(){
     menu.open(null);
-    tell(actions.wave()?T.waving:T.onFoot);
+    const waved=actions.wave();
+    if(waved) say('person_waved');
+    tell(waved?T.waving:T.onFoot);
   }
-  function visit(id:number){
+  function visit(id:number,from:'list'|'talk'){
     const who=net.peers.get(id);
     if(!who || who.row[9]!==today) return tell(T.gone);
     actions.meet(who);
+    say('person_visited',{placement:from});
     menu.open(null);
     tell(called(who)+T.here+you());
   }
-  const own=profile(box,c,menu,net,talk), right=side(c,menu,net,talk,visit);
+  const own=profile(box,c,menu,net,talk), right=side(c,menu,net,talk,id=>visit(id,'talk'));
   const line=put(box,'div','','row');
   button(line,T.wave,wave);
   line.style.marginBlock='12px';
@@ -70,7 +74,7 @@ export function panel(c:FlyControls,menu:Menu,net:Valley,talk:Talk,actions:Retur
       if(p.row[9]!==today) continue;
       let b=rows.get(id);
       if(!b){
-        b=button(crowd,'',()=>visit(id));
+        b=button(crowd,'',()=>visit(id,'list'));
         rows.set(id,b);
       }
       const d=Math.hypot(pos.x-p.row[1],pos.z-p.row[2]);

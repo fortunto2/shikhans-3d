@@ -1,4 +1,5 @@
 // Every word on the page, Russian and English (?lang=en, or a browser that has no Russian).
+import { say } from './counter/say.ts';
 import { HILL_KEY } from './hill.ts';
 
 const q = new URLSearchParams(location.search).get('lang');
@@ -306,5 +307,5 @@ for (const [sel, text] of [['[data-title]', title], ['[data-about]', T.about], [
 for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-home]')) a.href = (location.hostname === '127.0.0.1' ? 'https://shihans3d.com' : '') + (EN ? '/en/' : '/');
 for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-quest]')) {
   if (EN) a.href = '/hold/?lang=en';
-  a.addEventListener('click', () => (window as unknown as { sda?: (...a: unknown[]) => void }).sda?.('quest_opened', { placement: a.dataset.quest! }));
+  a.addEventListener('click', () => say('quest_opened', { placement: a.dataset.quest! }));
 }

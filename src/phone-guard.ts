@@ -3,6 +3,7 @@
 // Imported first by main.ts: the modules after it read the lighter numbers from the address.
 import { touch } from './crew.ts';
 import { onMark } from './marks.ts';
+import { say } from './counter/say.ts';
 
 // A failed game start must not lower the next walk's graphics.
 export const recoveryPrefix = globalThis.document?.documentElement?.dataset?.chapter === 'hold' ? 'toratau.hold.' : 'toratau.';
@@ -42,7 +43,7 @@ export function fell(stage: string): void {
   held = true;
 }
 
-if (fellAt) (window as unknown as { sda?: (...a: unknown[]) => void }).sda?.('forest_crashed', { placement: fellAt, falls: String(falls) });
+if (fellAt) say('forest_crashed', { placement: fellAt, falls: String(falls) });
 if (touch && tooHeavy) leave(''); // (asked again, the lightest start tries once more)
 else if (touch) {
   const asked = location.search, light = LIGHTER[falls - 1];

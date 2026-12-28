@@ -145,3 +145,20 @@ test('a newcomer is told of once, by his name; who was here before or came strai
   t.mock.timers.tick(1500);
   assert.equal(talk.news.length, 1);
 });
+
+test('the counter learns that a line was said and to how many, never the line or a name', async () => {
+  const told = [];
+  globalThis.window.sda = (...a) => told.push(a);
+  try {
+    const v = valley(), a = await v.enter(1, 0), b = await v.enter(2, 5);
+    await v.enter(3, 10);
+    assert.equal(await a.say('Идём к костру?'), true);
+    await settle(() => b.lines.length);
+    assert.equal(await b.say('Иду'), true);
+    await settle(() => a.lines.length>1);
+    assert.deepEqual(told.filter(([name]) => name==='chat_sent'),
+      [['chat_sent', { placement:'opening' }, { listeners:2 }], ['chat_sent', { placement:'answer' }, { listeners:2 }]]);
+    assert.equal(told.filter(([name]) => name==='chat_heard').length, 1, 'once a page');
+    assert.doesNotMatch(JSON.stringify(told), /костру|Иду|N[123]/);
+  } finally { delete globalThis.window.sda; }
+});

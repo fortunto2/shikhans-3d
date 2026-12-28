@@ -68,8 +68,8 @@ export function starField() {
     if (mesh) mesh.visible = stars.value > 0;
     if (requested || stars.value <= 0) return;
     requested = true;
-    grab(import.meta.env.BASE_URL + 'sky/bsc5.bin').then(async response => {
-      mesh = points(new DataView(await response.arrayBuffer()));
+    grab(import.meta.env.BASE_URL + 'sky/bsc5.bin').then(bytes => {
+      mesh = points(new DataView(bytes));
       scene.add(mesh);
     }).catch(error => console.warn('Star catalogue unavailable', error));
   };
