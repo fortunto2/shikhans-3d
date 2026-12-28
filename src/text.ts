@@ -133,6 +133,7 @@ const RU_TEXT = {
   back: '← На главную', places: 'Места', walk: 'Идти', fly: 'Лететь', sound: 'Звуки', theme: 'Музыка', stats: 'Цифры', full: 'Во весь экран',
   tip: 'Щёлкните по картинке, чтобы смотреть мышью. WASD или стрелки: идти, Shift: быстрее, пробел дважды: взлететь.', tipTouch: 'Слева идти: нажмите стрелку или тяните. Пальцем по картинке смотреть. Справа вверх, вниз, бег, бинокль.',
   touch: { move: 'Идти', up: 'Вверх', down: 'Вниз', run: 'Бег', zoom: 'Бинокль' },
+  mirrorAsk: 'Открывается медленно?', mirrorGo: 'Зеркало в России',
   noGpu: 'В этом браузере нет WebGPU, а без него столько деревьев не нарисовать. Подойдут свежий Chrome или Edge, а на iPhone Safari с iOS 26. Фильм и снимки долины есть на главной.',
   buildHill: 'Построить гору · B', anew: 'Вырастить заново', note: 'Большинство карстовых воронок расставлено по опубликованной плотности карста, а не по обмеру. Форма горы и лес по обмерам и снимкам. Уступы, трещины, ракушки, породы и ветви деревьев придуманы: их выращивает зерно, сейчас №', credits: 'Чем сделано',
   season: 'Время года', summer: 'Лето', autumn: 'Золотая осень',
@@ -278,6 +279,7 @@ export const EN_TEXT: typeof RU_TEXT = {
   back: '← Home', places: 'Places', walk: 'Walk', fly: 'Fly', sound: 'Sounds', theme: 'Music', stats: 'Numbers', full: 'Full screen',
   tip: 'Click the picture to look with the mouse. WASD or arrows: walk, Shift: faster, Space twice: take off.', tipTouch: 'Left: press an arrow or drag to walk. Drag the picture to look. Right: up, down, run, binoculars.',
   touch: { move: 'Walk', up: 'Up', down: 'Down', run: 'Run', zoom: 'Binoculars' },
+  mirrorAsk: 'Slow to open?', mirrorGo: 'A mirror in Russia',
   noGpu: 'This browser has no WebGPU, and this many trees need it. A recent Chrome or Edge will do, and on iPhone Safari with iOS 26. The film and the pictures are on the home page.',
   buildHill: 'Build the hill · B', anew: 'Grow it anew', note: 'Most sinkholes are placed by the published density of the karst, not by survey. The hill and the woods follow surveys and pictures. Ledges, cracks, shells, the kinds of trees and their branches are invented: they grow from a seed, now no.', credits: 'Made with',
   season: 'Season', summer: 'Summer', autumn: 'Golden autumn',
@@ -301,7 +303,7 @@ export const stage = (p: number): string => T.stages[p >= 1 ? 4 : p > 0.75 ? 3 :
 document.documentElement.lang = EN ? 'en' : 'ru';
 const title = T.title[HILL_KEY];
 document.title = title;
-for (const [sel, text] of [['[data-title]', title], ['[data-about]', T.about], ['[data-home]', T.back], ['[data-quest]', T.play], ['[data-quest-about]', T.quest], ['[data-loading-status]', T.stages[0]]] as const)
+for (const [sel, text] of [['[data-title]', title], ['[data-about]', T.about], ['[data-home]', T.back], ['[data-quest]', T.play], ['[data-quest-about]', T.quest], ['[data-loading-status]', T.stages[0]], ['[data-mirror-ask]', T.mirrorAsk], ['[data-mirror-go]', T.mirrorGo]] as const)
   for (const el of document.querySelectorAll(sel)) el.textContent = text;
 // (the program for a computer serves the valley alone, on 127.0.0.1: its home is the site)
 for (const a of document.querySelectorAll<HTMLAnchorElement>('a[data-home]')) a.href = (location.hostname === '127.0.0.1' ? 'https://shihans3d.com' : '') + (EN ? '/en/' : '/');

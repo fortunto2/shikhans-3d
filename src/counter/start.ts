@@ -2,6 +2,7 @@
 import { startMarks } from '../marks.ts';
 import { browserOf } from './browser.ts';
 import { sayOnce } from './say.ts';
+import { russianClock } from '../slow/clock.ts';
 
 const here = () => ({ seconds: Math.round(performance.now() / 100) / 10 });
 let over = false;
@@ -10,7 +11,7 @@ export const ended = (): void => void (over = true);
 /** In what the page was opened, before anything is loaded: whether WebGPU is there (`absent`: the browser has none; `no_adapter`: it has, and gives no card). */
 export function opened(adapter: Promise<GPUAdapter | null> | undefined): void {
   const tell = (webgpu: 'on' | 'absent' | 'no_adapter'): void =>
-    sayOnce('forest_opened', { placement: webgpu, browser: browserOf(navigator.userAgent) }, { cores: navigator.hardwareConcurrency || 0, pixel_ratio: devicePixelRatio });
+    sayOnce('forest_opened', { placement: webgpu, browser: browserOf(navigator.userAgent), clock: russianClock() ? 'russia' : 'other', site: location.hostname }, { cores: navigator.hardwareConcurrency || 0, pixel_ratio: devicePixelRatio });
   if (!adapter) return tell('absent');
   adapter.then((a) => tell(a ? 'on' : 'no_adapter'), () => tell('no_adapter'));
 }
