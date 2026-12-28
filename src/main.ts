@@ -3,7 +3,7 @@ import { falls, fellAt, tooHeavy } from './phone-guard.ts'; // (first: it may as
 import { touch } from './crew.ts';
 import './lean-three.ts';
 import { T } from './text.ts';
-import { refused, watchStart } from './counter/start.ts';
+import { opened, refused, watchStart } from './counter/start.ts';
 import * as THREE from 'three/webgpu';
 import { createTerrain } from './terrain.ts';
 import { loadFloorMaps } from './ground/floor.ts';
@@ -45,6 +45,7 @@ demo.loadLog = ui.entries; // (the harness's --load: the boot's timeline)
 // the same failure panel as a browser without WebGPU.
 const gpu = params.get('nogpu') === '1' || params.get('webgl') === '1' ? undefined : navigator.gpu;
 const adapterReady = gpu?.requestAdapter({ powerPreference: 'high-performance' });
+opened(adapterReady);
 
 const scene = Promise.resolve<SceneName>('forest');
 demo.sceneName = 'forest';

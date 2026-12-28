@@ -78,7 +78,7 @@ try {
   await b.waitForTimeout(700);
   await b.screenshot({ path:out+'/phone-lying.png' });
   const told = await counted(a), names = told.map(([name]) => name);
-  for (const name of ['forest_loaded', 'people_met', 'name_chosen', 'chat_opened', 'chat_sent', 'chat_heard', 'person_visited']) assert.ok(names.includes(name), 'counted: '+name);
+  for (const name of ['forest_opened', 'forest_loaded', 'people_met', 'name_chosen', 'chat_opened', 'chat_sent', 'chat_heard', 'person_visited']) assert.ok(names.includes(name), 'counted: '+name);
   assert.deepEqual(told.find(([name]) => name==='chat_sent').slice(1), [{ placement:'opening' }, { listeners:1 }]);
   assert.doesNotMatch(JSON.stringify([told, await counted(b)]), /Айгуль|Ильдар|костру|Иду|тропы/, 'no names, no words');
   log('counted', names.join(' '));
